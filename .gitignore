@@ -42,3 +42,6 @@ prisma/dev.db
 
 # Claude Code local overrides (personal, not shared)
 .claude/settings.local.json
+
+# Superpowers brainstorming companion (local mockup files)
+.superpowers/
