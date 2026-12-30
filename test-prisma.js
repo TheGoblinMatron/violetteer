@@ -1,5 +1,4 @@
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
+import { prisma } from './server/lib/prisma.js';
 
 async function main() {
   const plants = await prisma.plant.findMany();

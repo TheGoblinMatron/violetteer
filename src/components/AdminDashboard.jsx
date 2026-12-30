@@ -176,28 +176,28 @@ export default function AdminDashboard() {
               Statistics Overview
             </Typography>
             <Grid container spacing={3} sx={{ mb: 4 }}>
-              <Grid item xs={6} sm={3}>
+              <Grid size={{ xs: 6, sm: 3 }}>
                 <Box sx={{ textAlign: 'center' }}>
                   <People sx={{ fontSize: 32, color: 'primary.main', mb: 0.5 }} />
                   <Typography variant="h5">{stats.totalUsers.toLocaleString()}</Typography>
                   <Typography variant="body2" color="text.secondary">Registered Users</Typography>
                 </Box>
               </Grid>
-              <Grid item xs={6} sm={3}>
+              <Grid size={{ xs: 6, sm: 3 }}>
                 <Box sx={{ textAlign: 'center' }}>
                   <LocalFlorist sx={{ fontSize: 32, color: 'success.main', mb: 0.5 }} />
                   <Typography variant="h5">{stats.totalCatalogPlants.toLocaleString()}</Typography>
                   <Typography variant="body2" color="text.secondary">Catalog Varieties</Typography>
                 </Box>
               </Grid>
-              <Grid item xs={6} sm={3}>
+              <Grid size={{ xs: 6, sm: 3 }}>
                 <Box sx={{ textAlign: 'center' }}>
                   <Collections sx={{ fontSize: 32, color: 'secondary.main', mb: 0.5 }} />
                   <Typography variant="h5">{stats.totalCollectedPlants.toLocaleString()}</Typography>
                   <Typography variant="body2" color="text.secondary">Plants in Collections</Typography>
                 </Box>
               </Grid>
-              <Grid item xs={6} sm={3}>
+              <Grid size={{ xs: 6, sm: 3 }}>
                 <Box sx={{ textAlign: 'center' }}>
                   <Box
                     sx={{

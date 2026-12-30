@@ -12,10 +12,9 @@
  * 4. Processes in batches to avoid overwhelming the database
  */
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../server/lib/prisma.js';
 import { generateDescription } from '../server/lib/plantDescription.js';
 
-const prisma = new PrismaClient();
 const BATCH_SIZE = 100;
 
 async function backfillDescriptions() {

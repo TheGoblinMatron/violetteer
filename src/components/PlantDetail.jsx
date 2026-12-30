@@ -194,7 +194,7 @@ export default function PlantDetail({
         {/* 3-Column Grid Layout */}
         <Grid container spacing={3} sx={{ flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
           {/* Column 1: Photo Gallery */}
-          <Grid item xs={12} md={4} sx={{ minWidth: 0 }}>
+          <Grid size={{ xs: 12, md: 4 }} sx={{ minWidth: 0 }}>
             {/* Primary photo (or fallback) */}
             {plant.primaryPhoto ? (
               <Box>
@@ -294,7 +294,7 @@ export default function PlantDetail({
           </Grid>
 
           {/* Column 2: Name & Description */}
-          <Grid item xs={12} md={5} sx={{ minWidth: 0 }}>
+          <Grid size={{ xs: 12, md: 5 }} sx={{ minWidth: 0 }}>
             {/* Plant name & description */}
             <Paper sx={{ p: 3, mb: 3 }}>
               <Typography variant="h4" component="h1" sx={{ fontWeight: 500, color: 'heading' }}>
@@ -397,7 +397,7 @@ export default function PlantDetail({
           </Grid>
 
           {/* Column 3: Community Stats & User Lists */}
-          <Grid item xs={12} md={3} sx={{ minWidth: 0, flexShrink: 0 }}>
+          <Grid size={{ xs: 12, md: 3 }} sx={{ minWidth: 0, flexShrink: 0 }}>
             {/* Community Stats */}
             <Paper sx={{ p: 3, mb: 3 }}>
               <Typography variant="h6" gutterBottom>

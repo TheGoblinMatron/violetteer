@@ -21,10 +21,8 @@
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware } from "better-auth/api";
-import { PrismaClient } from "@prisma/client";
+import { prisma } from "./prisma.js";
 import { sendPasswordReset, sendVerificationEmail } from "./email.js";
-
-const prisma = new PrismaClient();
 
 // Where the app lives — used by better-auth for absolute URLs in
 // callbacks, password-reset links, verification links, etc.

@@ -6,10 +6,8 @@
  * Usage: node prisma/create-admin.js
  */
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../server/lib/prisma.js';
 import { scryptSync, randomBytes } from 'crypto';
-
-const prisma = new PrismaClient();
 
 // Better Auth uses scrypt for password hashing
 // Format: hash:salt

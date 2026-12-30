@@ -184,7 +184,7 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
                               </Box>
                             }
                             secondary={plant.hybridizer || plant.habit}
-                            secondaryTypographyProps={{ variant: 'caption' }}
+                            slotProps={{ secondary: { variant: 'caption' } }}
                           />
                         </ListItemButton>
                       </ListItem>

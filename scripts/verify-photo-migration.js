@@ -4,8 +4,7 @@
  * and BEFORE the drop_legacy_plant_photo_columns migration — the sanity
  * sample compares against Plant.imageUrl, which is dropped after Task 24.
  */
-import { PrismaClient } from '@prisma/client';
-const prisma = new PrismaClient();
+import { prisma } from '../server/lib/prisma.js';
 
 async function main() {
   // Counts by source

@@ -6,12 +6,10 @@
  */
 
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../server/lib/prisma.js';
 import sharp from 'sharp';
 import fs from 'fs';
 import path from 'path';
-
-const prisma = new PrismaClient();
 
 // Paths
 const PHOTOS_DIR = '/Users/sara/Documents/FirstClass/Photos';

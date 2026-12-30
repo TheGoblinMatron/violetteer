@@ -1,7 +1,7 @@
 import express from 'express';
 import cors from 'cors';
-import rateLimit from 'express-rate-limit';
-import { PrismaClient } from '@prisma/client';
+import { rateLimit } from 'express-rate-limit';
+import { prisma } from './lib/prisma.js';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './lib/auth.js';
 import { requireAuth, optionalAuth, requireAdmin } from './middleware/auth.js';
@@ -12,7 +12,6 @@ import { randomUUID } from 'crypto';
 import multer from 'multer';
 
 const app = express();
-const prisma = new PrismaClient();
 const PORT = 3001;
 
 // Configure multer for handling file uploads (memory storage)
@@ -88,12 +87,7 @@ const authLimiter = rateLimit({
   message: { error: 'Too many requests, please try again in a few minutes.' },
 });
 
-const authHandler = toNodeHandler(auth);
-app.use('/api/auth', authLimiter, (req, res, next) => {
-  // Better Auth expects the path without the /api/auth prefix
-  // but since we're mounting at /api/auth, the full URL is preserved
-  authHandler(req, res);
-});
+app.use('/api/auth', authLimiter, toNodeHandler(auth));
 
 // ===== USER PROFILES =====
 
@@ -809,7 +803,8 @@ app.post('/api/lists', requireAuth, async (req, res) => {
         description,
         color,
         isPublic: isPublic || false
-      }
+      },
+      include: { listPlants: true }
     });
     res.json(list);
   } catch (error) {
