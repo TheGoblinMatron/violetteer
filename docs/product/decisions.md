@@ -1,0 +1,41 @@
+# Product decision log
+
+Last reviewed: 2026-08-18
+
+| ID | Status | Decision | Rationale |
+|---|---|---|---|
+| PD-001 | Decided | Collection and wishlist management is the product's daily-use core. | Most casual users primarily need to know what they own or want. |
+| PD-002 | Decided | New accounts receive a collection and wishlist automatically. | The core workflow should require no setup. |
+| PD-003 | Decided | Cultivar identity and a user's personally tracked plant are separate records. | Personal notes, history, and NOIDs must not modify the catalog. |
+| PD-004 | Decided | `RecNum` is legacy provenance, not a permanent cultivar identity. | It is an artifact of the First Class database. |
+| PD-005 | Decided | Every imported cultivar receives a new permanent platform identifier. | Stable identity must outlive source-system row numbers and status changes. |
+| PD-006 | Decided | A recognized unregistered listing may later become registered without changing cultivar identity. | Standing changes; identity does not. |
+| PD-007 | Decided | Registrar judgment controls inclusion of recognized-but-unregistered plants in the MVL. | This reflects current AVSA practice. |
+| PD-008 | Decided | Official names remain as published until an approved official correction. | Search assistance must not silently rewrite authoritative data. |
+| PD-009 | Decided | User-entered synonyms are informal search aliases, not co-equal official names. | They improve discovery without implying AVSA authority. |
+| PD-010 | Decided | Original-script, transliterated, and translated names should be modeled distinctly. | International plants may circulate under any of these labels. |
+| PD-011 | Decided | A NOID is a personal plant without a catalog relationship and is not globally surfaced. | Uncertainty should not create provisional public catalog records. |
+| PD-012 | Proposed | Verified hybridizers may publish clearly unofficial cultivar pages and supplemental notes. | Delegated stewardship enriches the catalog without transferring control of AVSA fields. |
+| PD-013 | Decided | Account identity, administrative roles, AVSA membership, and paid catalog entitlements are separate concepts. | One changing status must not accidentally grant or revoke unrelated authority. |
+| PD-014 | Decided | Initially offer one paid catalog subscription with member and nonmember pricing. | A single product reduces launch and migration complexity. |
+| PD-015 | Decided | Paid access is individual and account-based, with reasonable multi-device use. | Avoid device-bound keys and shared club passwords. |
+| PD-016 | Decided | Existing customers retain purchased update time and receive a six-month introductory subscription afterward. | Transition should not consume already purchased value. |
+| PD-017 | Decided | A manually assisted beta and customer transition is acceptable. | Current user volume is low enough that imperfect legacy records need not block launch. |
+| PD-018 | Decided | The recovered First Class SQLite data is an initial import source, not automatically the definitive registry. | Available sources are fragmented and may later conflict with registrar data. |
+| PD-019 | Decided | Violetteer is a reference prototype; a production platform may be built separately and migrate selected concepts/data. | Neither the current frontend nor schema should constrain the intended product. |
+| PD-020 | Proposed | Club capabilities should attach to named officers' personal accounts, not a shared login or club laptop. | This improves security, continuity, and device flexibility. |
+| PD-021 | Decided | The AVSA data platform and Violetteer collector product are separate logical products connected through a supported API. | Catalog authority, entitlements, and publication rules must support multiple clients without being coupled to one frontend. |
+| PD-022 | Decided | The Violetteer frontend will be redesigned from collector journeys rather than visually reskinning the prototype component tree. | The current UI is useful evidence but is not the desired product experience. |
+| PD-023 | Proposed | Registry administration and club/show operation use separate workspaces while sharing accounts, platform services, and an appropriate design system. | Specialized operational tools should not burden the everyday collector navigation. |
+| PD-024 | Decided | Entries-style club, show, judging, award, competition-card, and offline show functions are a separate later product area; registry maintenance has higher priority. | Show operations should not expand or delay the smallest collector product or the authoritative registry foundation. |
+| PD-025 | Decided | The new platform owns a shared account and sign-in system for members and nonmembers; the existing AVSA member area is only a possible membership-verification integration. | Authentication and collection ownership must not depend on an external system that may not provide a usable or reliable integration. |
+
+## Open decisions
+
+- Exact subscription price, renewal behavior, and offline authorization duration
+- Initial public/member/paid visibility choices for collections and wishlists
+- Whether printing is entirely paid or includes a limited free option
+- Detailed registry correction and publication workflow
+- Club officer privileges and organizational entitlements
+- Show rules, judging model, offline multi-device behavior, and conflict handling
+- Scope and moderation policy for public grower notes and community photos

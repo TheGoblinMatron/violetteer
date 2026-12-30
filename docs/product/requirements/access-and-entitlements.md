@@ -1,0 +1,74 @@
+# Access and entitlements
+
+Status: **Initial consumer policy decided**  
+Last reviewed: 2026-08-18
+
+## Model
+
+Keep these independent:
+
+- **Account:** who the person is
+- **Role:** what the person may administer or manage
+- **AVSA membership:** verified organizational relationship used for eligibility or pricing
+- **Entitlement:** paid or granted access to restricted catalog content
+- **Temporary beta access:** transitional access with its own source and expiration
+
+An expired subscription must not revoke an administrative role, and an AVSA role must not implicitly grant paid personal access unless policy explicitly says so.
+
+## Initial capability matrix
+
+| Capability | Visitor | Free account | Paid account |
+|---|---:|---:|---:|
+| Landing/editorial content | Yes | Yes | Yes |
+| Search by name, translation, or alias | No | Yes | Yes |
+| Official name | No | Yes | Yes |
+| Registration number, when applicable | No | Yes | Yes |
+| Remaining MVL fields | No | No | Yes |
+| Official catalog photos | No | No | Yes |
+| Collection and wishlist | No | Yes | Yes |
+| Personal CSV import/export | No | Yes | Yes |
+| Custom personal-label printing | No | No | Yes |
+
+This is the confirmed initial direction; specific preview and printing policy may be refined later.
+
+Competition-card and show-document printing belong to the separate later Entries-style product area and are not included in this matrix.
+
+## Requirements
+
+### ACC-001 — One initial paid product
+
+**Decided.** Start with one catalog subscription. AVSA members and nonmembers may pay different prices for the same features.
+
+### ACC-002 — Individual access
+
+**Decided.** Paid access attaches to an individual account rather than a computer or shared passcode. Reasonable use on several personal devices should be supported.
+
+### ACC-003 — Expiration behavior
+
+**Decided.** When paid access expires, personal collections, wishlists, notes, photos, links, and history remain intact. Restricted MVL fields and official photos return to the free view.
+
+### ACC-004 — Membership verification
+
+**Proposed.** Verify AVSA membership through an external membership-system integration. Cache the member identifier, verification state, membership expiration when available, last verification time, and source so a temporary integration outage does not cause abrupt access or pricing changes.
+
+### ACC-005 — Transition entitlement
+
+**Decided.** Existing First Class and Entries customers retain access through the end of their purchased update period and then receive a complimentary six-month introductory subscription.
+
+### ACC-006 — Manual exceptions
+
+**Decided.** Beta eligibility and ambiguous legacy claims may be handled manually. Every manually granted entitlement should record who granted it, when, for how long, its source, and the reason.
+
+### ACC-007 — Clubs
+
+**Proposed for later.** Club capabilities should attach to named officers' personal accounts and be reassignable when officers change. Do not require a shared account, shared password, or club-owned laptop. Club-purpose access need not equal a complimentary full personal subscription.
+
+### ACC-008 — Platform-owned accounts
+
+**Decided.** The new platform owns accounts and sign-in for members and nonmembers. The existing AVSA website member area is not required for authentication or launch. It may later be integrated as a membership-verification source; manual verification remains an acceptable fallback.
+
+## Legacy distinction
+
+The current system is a perpetual local catalog snapshot with time-limited updates. The proposed system is active/inactive service access: an expired user retains personal data but loses restricted catalog details. This difference must be disclosed clearly during transition.
+
+An offline client will require a limited, periodically renewed authorization mechanism so downloading a catalog does not accidentally create permanent unrestricted access.

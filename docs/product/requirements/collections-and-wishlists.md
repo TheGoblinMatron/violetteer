@@ -1,0 +1,70 @@
+# Collections and wishlists
+
+Status: **Core direction decided; details remain open**  
+Last reviewed: 2026-08-18
+
+## User outcome
+
+A casual collector can quickly record whether they own or want a cultivar. A power user can retain history, notes, photos, locations, and eventually individual specimens without imposing that complexity on everyone.
+
+## Requirements
+
+### COL-001 — Default lists
+
+**Decided.** Every new account must automatically receive `My Collection` and `My Wishlist`.
+
+### COL-002 — Catalog-linked and self-defined plants
+
+**Decided.** A user must be able to track either:
+
+- A plant linked to a canonical cultivar
+- A private self-defined plant, including a NOID such as “Purple NOID”
+
+Self-defined plants must not become globally searchable cultivars merely because a user created them.
+
+### COL-003 — Preserve history
+
+**Decided.** Marking a plant as no longer owned must preserve its notes, photos, acquisition information, and removal reason. Reacquiring the cultivar should be capable of reactivating or relating to that history.
+
+### COL-004 — Lightweight default model
+
+**Decided.** The initial experience should support a simple cultivar-level relationship. User-defined tags may represent lifecycle concepts such as propagation, mature, blooming, lost, sold, or gifted.
+
+### COL-005 — Optional organization
+
+**Proposed.** Collection entries may have a freeform location. Individual specimen tracking can be added later and should be opt-in; when enabled, location belongs to the specimen.
+
+### COL-006 — Visibility
+
+**Decided direction.** Collections and wishlists require user-controlled visibility and should begin private. The initial visibility vocabulary remains open. Individual entries may be made more private than their parent list, and private notes must remain private regardless of list visibility.
+
+### COL-007 — Notes and photos
+
+**Decided direction.** Notes and photos begin private. A user may eventually explicitly publish an individual item to a cultivar page without exposing the rest of the collection entry. Published contributions must remain clearly separate from official AVSA content and support attribution, moderation, reporting, editing, and withdrawal.
+
+### COL-008 — Wishlist scope
+
+**Decided.** The initial wishlist is a lightweight set of saved cultivars with optional personal notes or priority. Following, trades, and offers are later features.
+
+### COL-009 — Export and import
+
+**Proposed.** Free users should be able to import and export CSV data for their own collection. Exports must include only catalog fields the user is entitled to view and must not provide a route for extracting the paid catalog.
+
+## Core acceptance journey
+
+```text
+Find cultivar
+→ view an allowed search result
+→ add to collection or wishlist
+→ optionally add a private note, photo, tag, or location
+→ optionally print or export according to entitlement
+→ later mark no longer owned without losing history
+```
+
+## Later capabilities
+
+- Multiple named collections
+- Optional specimen and propagation tracking
+- Structured growing-condition context for shared notes
+- Wishlist following, trades, and offers
+- Aggregate collection popularity subject to privacy
