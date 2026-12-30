@@ -3,10 +3,14 @@ import process from 'node:process';
 
 export function validateRuntime(env) {
   if (env.NODE_ENV !== 'production') return;
+  // The Worker reads private media with its own binding. Only omit the
+  // API's write credentials as a pair when uploads are explicitly paused.
+  const readOnly = env.DISABLE_UPLOADS === 'true' &&
+    !env.R2_ACCESS_KEY_ID && !env.R2_SECRET_ACCESS_KEY;
   for (const key of [
     'DATABASE_URL', 'FRONTEND_URL', 'BETTER_AUTH_SECRET', 'RESEND_API_KEY',
     'CF_ACCESS_ISSUER', 'CF_ACCESS_AUD', 'R2_ACCOUNT_ID', 'R2_BUCKET',
-    'R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY',
+    ...(readOnly ? [] : ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']),
   ]) {
     if (!env[key]?.trim() || env[key].startsWith('REPLACE_')) {
       throw new Error(`Missing production setting: ${key}`);
