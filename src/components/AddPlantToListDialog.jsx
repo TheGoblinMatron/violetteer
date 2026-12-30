@@ -212,7 +212,7 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
                 )}
               </>
             ) : (
-              <Box sx={{ py: 1.5, px: 2, textAlign: 'center', bgcolor: 'grey.50', borderRadius: 1 }}>
+              <Box sx={{ py: 1.5, px: 2, textAlign: 'center', bgcolor: 'background.inset', borderRadius: 1 }}>
                 <Typography variant="body2" color="text.secondary">
                   No matches found
                 </Typography>
@@ -232,7 +232,7 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
         )}
 
         {allPlantsLoading && (
-          <Box sx={{ mt: 1.5, py: 1, px: 2, display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: 'grey.50', borderRadius: 1 }}>
+          <Box sx={{ mt: 1.5, py: 1, px: 2, display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: 'background.inset', borderRadius: 1 }}>
             <CircularProgress size={16} />
             <Typography variant="caption" color="text.secondary">
               Loading catalog...

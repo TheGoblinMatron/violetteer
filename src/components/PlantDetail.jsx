@@ -36,6 +36,7 @@ import {
 } from '@mui/icons-material';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
+import { blossomChip } from '../theme';
 import PlantFormDialog from './PlantFormDialog';
 import CreateListDialog from './CreateListDialog';
 import ArchiveUploadDialog from './admin/ArchiveUploadDialog.jsx';
@@ -223,11 +224,11 @@ export default function PlantDetail({
                   display: 'flex',
                   alignItems: 'center',
                   justifyContent: 'center',
-                  bgcolor: 'grey.100',
+                  bgcolor: 'background.placeholder',
                   borderRadius: 1,
                 }}
               >
-                <LocalFlorist sx={{ fontSize: 80, color: 'grey.300' }} />
+                <LocalFlorist sx={{ fontSize: 80, color: 'placeholderIcon' }} />
               </Box>
             )}
 
@@ -296,7 +297,7 @@ export default function PlantDetail({
           <Grid item xs={12} md={5} sx={{ minWidth: 0 }}>
             {/* Plant name & description */}
             <Paper sx={{ p: 3, mb: 3 }}>
-              <Typography variant="h4" component="h1" sx={{ fontWeight: 500, color: 'success.dark' }}>
+              <Typography variant="h4" component="h1" sx={{ fontWeight: 500, color: 'heading' }}>
                 {plant.name}
               </Typography>
 
@@ -375,18 +376,13 @@ export default function PlantDetail({
                       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
                         {plantTags.map((plantTag) => {
                           const tag = plantTag.tag;
-                          // Determine if this is a light color that needs dark text
-                          const isLightColor = tag.name === 'white' || tag.name === 'yellow' || tag.name === 'lavender';
                           return (
                             <Chip
                               key={plantTag.id}
                               label={tag.displayName}
                               size="small"
                               sx={{
-                                bgcolor: tag.color || 'grey.200',
-                                color: isLightColor ? 'text.primary' : (tag.color ? 'white' : 'text.primary'),
-                                border: tag.color === '#FFFFFF' ? '1px solid' : 'none',
-                                borderColor: 'grey.400',
+                                ...blossomChip(tag.color),
                                 fontWeight: 500,
                               }}
                             />

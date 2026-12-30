@@ -97,14 +97,14 @@ export default function PlantCard({
               width: 48,
               height: 48,
               borderRadius: 1,
-              bgcolor: 'grey.100',
+              bgcolor: 'background.placeholder',
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
               flexShrink: 0,
             }}
           >
-            <LocalFlorist sx={{ fontSize: 24, color: 'grey.300' }} />
+            <LocalFlorist sx={{ fontSize: 24, color: 'placeholderIcon' }} />
           </Box>
         )}
 
@@ -216,10 +216,10 @@ export default function PlantCard({
               display: 'flex',
               alignItems: 'center',
               justifyContent: 'center',
-              bgcolor: 'grey.100',
+              bgcolor: 'background.placeholder',
             }}
           >
-            <LocalFlorist sx={{ fontSize: 48, color: 'grey.300' }} />
+            <LocalFlorist sx={{ fontSize: 48, color: 'placeholderIcon' }} />
           </Box>
         )}
         <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 }, minWidth: 0, overflow: 'hidden' }}>

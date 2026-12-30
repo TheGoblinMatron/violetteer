@@ -11,6 +11,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
+  useTheme,
   Container,
   Typography,
   Box,
@@ -30,7 +31,6 @@ import {
   PieChart,
   Pie,
   Cell,
-  Legend,
   Tooltip,
   ResponsiveContainer,
   BarChart,
@@ -47,6 +47,17 @@ import { useAuth } from '../context/AuthContext';
 export default function AdminDashboard() {
   const { isAdmin, isAuthenticated, loading: authLoading } = useAuth();
   const navigate = useNavigate();
+  const { palette } = useTheme();
+  const tooltipProps = {
+    contentStyle: {
+      backgroundColor: palette.background.paper,
+      borderColor: palette.divider,
+      fontSize: 12,
+      padding: '4px 8px',
+    },
+    itemStyle: { color: palette.text.primary },
+    cursor: { fill: palette.action.hover },
+  };
 
   const [stats, setStats] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -234,7 +245,7 @@ export default function AdminDashboard() {
                             <text
                               x={x}
                               y={y}
-                              fill="#333"
+                              fill={palette.text.primary}
                               textAnchor={x > cx ? 'start' : 'end'}
                               dominantBaseline="central"
                               fontSize={12}
@@ -243,7 +254,7 @@ export default function AdminDashboard() {
                             </text>
                           );
                         }}
-                        labelLine={{ stroke: '#666' }}
+                        labelLine={{ stroke: palette.text.secondary }}
                       >
                         {stats.colorStats.map((entry, index) => {
                           const isLightColor = entry.name === 'white' || entry.color === '#FFFFFF';
@@ -259,7 +270,7 @@ export default function AdminDashboard() {
                       </Pie>
                       <Tooltip
                         formatter={(value, name) => [`${value} plants`, name]}
-                        contentStyle={{ fontSize: 12, padding: '4px 8px' }}
+                        {...tooltipProps}
                       />
                     </PieChart>
                   </ResponsiveContainer>
@@ -290,13 +301,15 @@ export default function AdminDashboard() {
                       layout="vertical"
                       margin={{ top: 5, right: 20, left: 80, bottom: 5 }}
                     >
-                      <CartesianGrid strokeDasharray="3 3" />
+                      <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" />
                       <XAxis
+                        stroke={palette.text.secondary}
                         type="number"
                         domain={[0, 'auto']}
                         tickFormatter={(value) => value.toFixed(1)}
                       />
                       <YAxis
+                        stroke={palette.text.secondary}
                         type="category"
                         dataKey="displayName"
                         width={70}
@@ -310,9 +323,9 @@ export default function AdminDashboard() {
                             'Index',
                           ];
                         }}
-                        contentStyle={{ fontSize: 12, padding: '4px 8px' }}
+                        {...tooltipProps}
                       />
-                      <ReferenceLine x={1} stroke="#666" strokeDasharray="3 3" />
+                      <ReferenceLine x={1} stroke={palette.text.secondary} strokeDasharray="3 3" />
                       <Bar dataKey="collectionIndex" name="Collection Index">
                         {stats.colorStats
                           .filter((c) => c.collectionIndex > 0)
@@ -351,10 +364,10 @@ export default function AdminDashboard() {
               <Box sx={{ height: 300 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={stats.sticktiteYearStats}>
-                    <CartesianGrid strokeDasharray="3 3" />
-                    <XAxis dataKey="year" />
-                    <YAxis allowDecimals={false} />
-                    <Tooltip contentStyle={{ fontSize: 12, padding: '4px 8px' }} />
+                    <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" />
+                    <XAxis stroke={palette.text.secondary} dataKey="year" />
+                    <YAxis stroke={palette.text.secondary} allowDecimals={false} />
+                    <Tooltip {...tooltipProps} />
                     <Line
                       type="monotone"
                       dataKey="count"

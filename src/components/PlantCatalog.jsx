@@ -36,6 +36,7 @@ import {
   FormControlLabel,
 } from '@mui/material';
 import { Add, Search, ViewList, ViewHeadline, TuneRounded, ExpandMore, ExpandLess } from '@mui/icons-material';
+import { blossomChip } from '../theme';
 import PlantFormDialog from './PlantFormDialog';
 import PlantCard from './PlantCard';
 import { useAuth } from '../context/AuthContext';
@@ -285,10 +286,10 @@ export default function PlantCatalog({
             sx={{
               mb: 2,
               p: 1.5,
-              bgcolor: 'grey.50',
+              bgcolor: 'background.inset',
               borderRadius: 1,
               border: '1px solid',
-              borderColor: 'grey.200',
+              borderColor: 'outline',
             }}
           >
             {/* Color filter chips */}
@@ -305,10 +306,7 @@ export default function PlantCatalog({
                     size="small"
                     onClick={() => handleToggleTag(tag.name)}
                     sx={{
-                      bgcolor: isSelected ? tag.color : 'transparent',
-                      color: isSelected
-                        ? (tag.name === 'white' || tag.name === 'yellow' || tag.name === 'lavender' ? 'text.primary' : 'white')
-                        : 'text.secondary',
+                      ...(isSelected ? blossomChip(tag.color) : { bgcolor: 'transparent', color: 'text.secondary' }),
                       border: '1px solid',
                       borderColor: tag.color === '#FFFFFF' ? 'grey.400' : tag.color,
                       fontWeight: isSelected ? 600 : 400,
@@ -391,15 +389,11 @@ export default function PlantCatalog({
                 onDelete={() => handleToggleTag(tagName)}
                 size="small"
                 sx={{
-                  bgcolor: tag.color,
-                  color: tag.name === 'white' || tag.name === 'yellow' || tag.name === 'lavender' ? 'text.primary' : 'white',
-                  border: tag.color === '#FFFFFF' ? '1px solid' : 'none',
-                  borderColor: 'grey.400',
+                  ...blossomChip(tag.color),
                   '& .MuiChip-deleteIcon': {
-                    color: tag.name === 'white' || tag.name === 'yellow' || tag.name === 'lavender' ? 'text.secondary' : 'rgba(255,255,255,0.7)',
-                    '&:hover': {
-                      color: tag.name === 'white' || tag.name === 'yellow' || tag.name === 'lavender' ? 'text.primary' : 'white',
-                    },
+                    color: 'inherit',
+                    opacity: 0.7,
+                    '&:hover': { color: 'inherit', opacity: 1 },
                   },
                 }}
               />

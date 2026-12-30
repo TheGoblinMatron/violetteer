@@ -15,6 +15,8 @@
  * BEFORE: ~330 lines with inline fetch calls
  * AFTER: ~120 lines focused on routing/layout
  */
+import { GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
+import { darkTheme, lightTheme } from './theme';
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useParams, useNavigate } from 'react-router-dom';
 import Layout from './components/Layout';
@@ -39,12 +41,24 @@ import { useUserPlants } from './hooks/useUserPlants';
  * BrowserRouter must wrap everything that uses routing.
  */
 export default function App() {
+  const dark = useMediaQuery('(prefers-color-scheme: dark)');
+  const theme = dark ? darkTheme : lightTheme;
+
   return (
-    <AuthProvider>
-      <BrowserRouter>
-        <AppContent />
-      </BrowserRouter>
-    </AuthProvider>
+    <ThemeProvider theme={theme}>
+      <GlobalStyles styles={{
+        ':root': {
+          colorScheme: theme.palette.mode,
+          color: dark ? theme.palette.text.primary : '#213547',
+          backgroundColor: theme.palette.background.default,
+        },
+      }} />
+      <AuthProvider>
+        <BrowserRouter>
+          <AppContent />
+        </BrowserRouter>
+      </AuthProvider>
+    </ThemeProvider>
   );
 }
 

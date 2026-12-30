@@ -42,7 +42,7 @@ export default function ResetPasswordPage() {
             <Alert severity="error" sx={{ mt: 2 }}>
               This page needs a reset token to work. Please use the link from your
               password-reset email, or{' '}
-              <Link component={RouterLink} to="/forgot-password">request a new link</Link>.
+              <Link color="inherit" component={RouterLink} to="/forgot-password">request a new link</Link>.
             </Alert>
           </CardContent>
         </Card>
