@@ -380,7 +380,7 @@ export default function PrintLabelsDialog({ open, onClose, plants }) {
             flexWrap: 'wrap',
             gap: 1,
             p: 2,
-            bgcolor: 'grey.100',
+            bgcolor: 'background.placeholder',
             borderRadius: 1,
           }}
         >
@@ -402,6 +402,7 @@ export default function PrintLabelsDialog({ open, onClose, plants }) {
                 gap: includeQrCode ? 0.5 : 0,
                 overflow: 'hidden',
                 bgcolor: 'white',
+                color: 'rgba(0, 0, 0, 0.87)',
               }}
             >
               {/* QR Code */}
@@ -457,7 +458,7 @@ export default function PrintLabelsDialog({ open, onClose, plants }) {
                   <Typography
                     sx={{
                       fontSize: '0.85em',
-                      color: 'text.secondary',
+                      color: 'rgba(0, 0, 0, 0.6)',
                       fontStyle: 'italic',
                       mb: 0.25,
                       overflow: 'hidden',
@@ -473,7 +474,7 @@ export default function PrintLabelsDialog({ open, onClose, plants }) {
                   <Typography
                     sx={{
                       fontSize: '0.8em',
-                      color: 'text.secondary',
+                      color: 'rgba(0, 0, 0, 0.6)',
                       lineHeight: 1.2,
                       overflow: 'hidden',
                       display: '-webkit-box',

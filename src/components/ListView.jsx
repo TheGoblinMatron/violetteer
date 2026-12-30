@@ -198,7 +198,7 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
                 />
 
                 {/* Personal notes section - compact */}
-                <Box sx={{ mt: 1, p: 1, bgcolor: 'grey.50', borderRadius: 1 }}>
+                <Box sx={{ mt: 1, p: 1, bgcolor: 'background.inset', borderRadius: 1 }}>
                   {editingNotes[listPlant.id] ? (
                     <Box>
                       <TextField

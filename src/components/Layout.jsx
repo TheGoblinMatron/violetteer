@@ -140,7 +140,7 @@ export default function Layout({ children, lists = [], onCreateList }) {
               onClick={handleLogoClick}
             >
               <Yard sx={{ fontSize: 40, color: 'success.main' }} />
-              <Typography variant="h4" component="h1" color="success.dark">
+              <Typography variant="h4" component="h1" sx={{ color: 'heading' }}>
                 Violetteer
               </Typography>
             </Box>

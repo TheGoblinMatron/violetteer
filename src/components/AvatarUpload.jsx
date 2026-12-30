@@ -166,7 +166,7 @@ export default function AvatarUpload({ currentImage, displayName, onUploadSucces
             bgcolor: 'background.paper',
             boxShadow: 1,
             '&:hover': {
-              bgcolor: 'grey.100',
+              bgcolor: 'background.placeholder',
             },
           }}
           onClick={(e) => setMenuAnchor(e.currentTarget)}
