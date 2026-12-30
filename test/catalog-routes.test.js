@@ -2,12 +2,15 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import process from 'node:process';
 import test from 'node:test';
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import { hashPassword } from 'better-auth/crypto';
+import sharp from 'sharp';
+import worker from '../deploy/worker.js';
 import { catalogAccess } from '../server/lib/auth-helpers.js';
 import { sessionDeadline } from '../src/lib/catalog-session.js';
 import { catalogSelect } from '../server/lib/catalog.js';
@@ -62,6 +65,7 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     BETTER_AUTH_SECRET: randomUUID(), BETTER_AUTH_URL: 'http://localhost:3001',
     FRONTEND_URL: 'http://localhost:5173', RESEND_API_KEY: '', DO_SPACES_BUCKET: '',
     R2_BUCKET: 'test-preview', R2_ACCOUNT_ID: 'b'.repeat(32), R2_ACCESS_KEY_ID: 'fake', R2_SECRET_ACCESS_KEY: 'fake',
+    DISABLE_UPLOADS: 'false',
     DO_SPACES_REGION: 'test', DO_SPACES_ENDPOINT: 'example.invalid',
   });
   const { prisma: db } = await import('../server/lib/prisma.js');
@@ -122,6 +126,51 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     } });
   }
   await db.plant.update({ where: { id: 1 }, data: { primaryPhotoId: 1 } });
+
+  await t.test('a private avatar survives the Worker round trip only for its owner until deletion', async t => {
+    const config = JSON.parse(readFileSync(new URL('../wrangler.json', import.meta.url), 'utf8'));
+    const bucket = config.r2_buckets.find(b => b.bucket_name === 'violetteer-preview');
+    const objects = new Map();
+    t.mock.method(S3Client.prototype, 'send', async command => {
+      const { Bucket, Key, Body } = command.input;
+      assert.equal(Bucket, 'test-preview');
+      if (command instanceof PutObjectCommand) objects.set(Key, { body: Body });
+      else if (command instanceof DeleteObjectCommand) objects.delete(Key);
+      else assert.fail('Unexpected storage operation');
+    });
+    const get = t.mock.fn(key => objects.get(key));
+    const env = { API_ORIGIN: 'https://test.ondigitalocean.app', [bucket.binding]: { get } };
+    const localFetch = globalThis.fetch;
+    t.mock.method(globalThis, 'fetch', (target, init) =>
+      localFetch(new URL(target.pathname, base), { ...init, duplex: 'half' }));
+    function viaWorker(actor, path, method = 'GET', body) {
+      return worker.fetch(new Request(new URL(path, process.env.FRONTEND_URL), {
+        method, body, headers: { 'Cf-Access-Jwt-Assertion': 'test', cookie: cookies[actor] || '' },
+      }), env);
+    }
+
+    await db.user.update({ where: { id: 'free' }, data: { profileIsPublic: false } });
+    const image = await sharp({ create: { width: 40, height: 30, channels: 3, background: 'purple' } }).png().toBuffer();
+    const form = new FormData();
+    form.append('avatar', new Blob([image], { type: 'image/png' }), 'test.png');
+    const endpoint = '/api/users/me/avatar';
+    const upload = await viaWorker('free', endpoint, 'POST', form);
+    assert.equal(upload.status, 200);
+    const path = (await upload.json()).image;
+    assert.equal(path, '/api/media/avatars/free.webp');
+    assert.equal((await viaWorker('visitor', path)).status, 401);
+    assert.equal((await viaWorker('paid', path)).status, 404);
+    assert.equal(get.mock.callCount(), 0);
+    const photo = await viaWorker('free', path);
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers.get('cache-control'), 'private, no-store');
+    const { format, width, height } = await sharp(await photo.arrayBuffer()).metadata();
+    assert.deepEqual([format, width, height], ['webp', 200, 200]);
+    assert.equal((await viaWorker('free', endpoint, 'DELETE')).status, 200);
+    assert.equal(objects.size, 0);
+    assert.equal((await viaWorker('free', path)).status, 404);
+    assert.equal(get.mock.callCount(), 1);
+  });
 
   await t.test('private image reads enforce the current account grant for both sizes', async () => {
     const baseKey = 'archive-photos/1/abc';
