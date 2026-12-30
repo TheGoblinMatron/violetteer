@@ -2,6 +2,8 @@
 
 Violetteer is a reference prototype for African violet collectors to discover cultivars and manage collections and wishlists. The [product documentation](docs/product/README.md) describes the intended AVSA platform and collector experience. The prototype implements only part of that direction.
 
+See [private preview delivery](docs/deployment.md) for GitHub checks, DigitalOcean, Cloudflare Access and recovery.
+
 ## Working with Codex
 
 Start with [AGENTS.md](AGENTS.md) for the requirements map, code entry points, data safeguards and verification checklist. To request the [dependency review skill](.agents/skills/secure-installer/SKILL.md) directly, try this prompt.
@@ -15,9 +17,9 @@ Use npm with Node.js 22.18+ on the 22.x line or Node.js 24. The API uses Postgre
 1. Review dependencies with the installation skill before running `npm run install:safe` from the repository root. The project blocks lifecycle scripts by default in `.npmrc`. The setup command runs `npm install`, rebuilds only the allowlisted packages and generates the Prisma client. If you use `npm ci` instead, run `./node_modules/.bin/prisma generate` afterward. Review any lockfile changes.
 2. For the API, copy `.env.example` to `.env` if absent. Point `DATABASE_URL` at a dedicated local PostgreSQL database. Check for a shell override before applying migrations. Keep credentials local.
 3. Run `./node_modules/.bin/prisma migrate deploy` against the dedicated development database before starting the API. This applies pending migrations, including the nullable `Account.idToken` column required by Better Auth. Skip seeding for normal setup. The seed script deletes existing data.
-4. Start `npm run server` and `npm run dev -- --strictPort` in separate terminals. Open [localhost:5173](http://localhost:5173). The frontend calls the API at `http://localhost:3001`, and the API allows the frontend origin on port 5173.
+4. Start `npm run server` and `npm run dev -- --strictPort` in separate terminals. Open [localhost:5173](http://localhost:5173). Vite forwards same-origin `/api` requests to the loopback API on port 3001.
 
-Leave `RESEND_API_KEY` unset for local development. Verification and password reset links appear in the server console and should stay private. Leave `DO_SPACES_BUCKET` unset unless testing uploads with an isolated DigitalOcean Space. The prototype uploads public objects.
+Leave `RESEND_API_KEY` unset for local development. Verification and password reset links appear in the server console and should stay private. Leave `DO_SPACES_BUCKET` unset unless testing uploads with an isolated DigitalOcean Space. The legacy local Spaces path uploads public objects. Hosted previews use private R2.
 
 The npm overrides select patched versions of `effect` and `mysql2` where Prisma 7.10.1 pins earlier releases. Recheck both overrides on the next Prisma update.
 

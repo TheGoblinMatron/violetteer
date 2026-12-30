@@ -52,7 +52,7 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
     const timer = setTimeout(async () => {
       try {
         const params = new URLSearchParams({ search: query, limit: '5' });
-        const response = await catalogFetch(`http://localhost:3001/api/plants?${params}`, { signal: controller.signal });
+        const response = await catalogFetch(`/api/plants?${params}`, { signal: controller.signal });
         if (!response.ok) throw new Error();
         const { plants, total } = await response.json();
         if (!controller.signal.aborted) setRemote({ query, plants, total });

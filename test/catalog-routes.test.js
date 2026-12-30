@@ -61,6 +61,7 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
   Object.assign(process.env, {
     BETTER_AUTH_SECRET: randomUUID(), BETTER_AUTH_URL: 'http://localhost:3001',
     FRONTEND_URL: 'http://localhost:5173', RESEND_API_KEY: '', DO_SPACES_BUCKET: '',
+    R2_BUCKET: 'test-preview', R2_ACCOUNT_ID: 'b'.repeat(32), R2_ACCESS_KEY_ID: 'fake', R2_SECRET_ACCESS_KEY: 'fake',
     DO_SPACES_REGION: 'test', DO_SPACES_ENDPOINT: 'example.invalid',
   });
   const { prisma: db } = await import('../server/lib/prisma.js');
@@ -121,6 +122,22 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     } });
   }
   await db.plant.update({ where: { id: 1 }, data: { primaryPhotoId: 1 } });
+
+  await t.test('private image reads enforce the current account grant for both sizes', async () => {
+    const baseKey = 'archive-photos/1/abc';
+    const imageUrl = '/api/media/' + baseKey + '-main.webp';
+    const thumbnailUrl = '/api/media/' + baseKey + '-thumb.webp';
+    const photo = await db.plantPhoto.create({ data: { source: 'ARCHIVE', plantId: 1, imageUrl, thumbnailUrl } });
+    for (const path of [imageUrl, thumbnailUrl]) {
+      const url = new URL(path, base);
+      for (const actor of ['free', 'expired', 'admin', 'paid']) {
+        const response = await fetch(url, { headers: { cookie: cookies[actor] } });
+        assert.equal(response.status, actor === 'paid' ? 204 : 404);
+        assert.equal(response.headers.get('x-violetteer-media'), actor === 'paid' ? path.slice('/api/media/'.length) : null);
+      }
+    }
+    await db.plantPhoto.delete({ where: { id: photo.id } });
+  });
 
   await t.test('visitor cannot browse, enumerate, or use mutations as a read', async () => {
     for (const path of ['/plants', '/plants/all', '/plants/1', '/plants/1/photos',

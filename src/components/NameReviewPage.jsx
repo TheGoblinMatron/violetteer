@@ -4,7 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import NameReviewQueue from './NameReviewQueue';
 import './NameReview.css';
 
-const endpoint = 'http://localhost:3001/api/admin/name-reviews';
+const endpoint = '/api/admin/name-reviews';
 
 async function request(catalogFetch, path, options) {
   const response = await catalogFetch(endpoint + path, options);

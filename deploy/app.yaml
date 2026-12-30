@@ -1,0 +1,87 @@
+# Copy to .deploy/app.yaml (ignored) before replacing any values.
+name: violetteer-preview
+region: nyc
+databases:
+  - name: db
+    engine: PG
+    production: true
+    cluster_name: REPLACE_EXISTING_CLUSTER
+    db_name: violetteer_preview
+    db_user: violetteer_preview
+envs:
+  - key: DATABASE_URL
+    scope: RUN_TIME
+    type: SECRET
+    value: ${db.DATABASE_URL}
+  - key: DATABASE_CA_CERT
+    scope: RUN_TIME
+    type: SECRET
+    value: ${db.CA_CERT}
+ingress:
+  rules:
+    - match:
+        path:
+          prefix: /
+      component:
+        name: api
+services:
+  - name: api
+    github:
+      repo: TheGoblinMatron/violetteer
+      branch: preview
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-1gb-fixed
+    http_port: 8080
+    health_check:
+      http_path: /healthz
+      initial_delay_seconds: 5
+      period_seconds: 15
+      timeout_seconds: 5
+    envs:
+      - key: FRONTEND_URL
+        scope: RUN_TIME
+        value: https://preview.example.com
+      - key: CF_ACCESS_ISSUER
+        scope: RUN_TIME
+        value: https://REPLACE_TEAM.cloudflareaccess.com
+      - key: CF_ACCESS_AUD
+        scope: RUN_TIME
+        value: REPLACE_APPLICATION_AUD
+      - key: BETTER_AUTH_SECRET
+        scope: RUN_TIME
+        type: SECRET
+        value: REPLACE_AUTH_SECRET
+      - key: RESEND_API_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: REPLACE_RESEND_KEY
+      - key: R2_ACCOUNT_ID
+        scope: RUN_TIME
+        value: REPLACE_ACCOUNT_ID
+      - key: R2_BUCKET
+        scope: RUN_TIME
+        value: violetteer-preview
+      - key: R2_ACCESS_KEY_ID
+        scope: RUN_TIME
+        type: SECRET
+        value: REPLACE_R2_KEY
+      - key: R2_SECRET_ACCESS_KEY
+        scope: RUN_TIME
+        type: SECRET
+        value: REPLACE_R2_SECRET
+      - key: DISABLE_UPLOADS
+        scope: RUN_TIME
+        value: "false"
+jobs:
+  - name: migrate
+    kind: PRE_DEPLOY
+    github:
+      repo: TheGoblinMatron/violetteer
+      branch: preview
+      deploy_on_push: true
+    dockerfile_path: Dockerfile
+    instance_count: 1
+    instance_size_slug: apps-s-1vcpu-0.5gb
+    run_command: sh deploy/with-db.sh npm run db:deploy

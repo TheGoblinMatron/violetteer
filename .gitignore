@@ -45,3 +45,10 @@ prisma/dev.db
 
 # Superpowers brainstorming companion (local mockup files)
 .superpowers/
+
+# Local deployment configuration and Cloudflare tooling
+.wrangler/
+.dev.vars*
+.env.*
+!.env.example
+.deploy/

@@ -119,7 +119,7 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
       uploadData.append('photo', file);
       uploadData.append('affirmedOwnWork', 'true');
 
-      const response = await catalogFetch(`http://localhost:3001/api/plants/${plant.id}/photos/upload`, {
+      const response = await catalogFetch(`/api/plants/${plant.id}/photos/upload`, {
         method: 'POST',
         body: uploadData,
       });

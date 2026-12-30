@@ -25,7 +25,7 @@ import {
   MoreVert,
 } from '@mui/icons-material';
 
-const API_URL = 'http://localhost:3001/api';
+const API_URL = '/api';
 
 export default function AvatarUpload({ currentImage, displayName, onUploadSuccess }) {
   const [uploading, setUploading] = useState(false);

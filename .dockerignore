@@ -1,0 +1,16 @@
+**
+!package.json
+!package-lock.json
+!.npmrc
+!server/
+!server/**
+!prisma/
+!prisma/schema.prisma
+!prisma/migrations/
+!prisma/migrations/**
+!deploy/
+!deploy/with-db.sh
+!prisma.config.js
+!prisma/database-url.js
+!shared/
+!shared/**

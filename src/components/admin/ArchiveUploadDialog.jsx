@@ -45,7 +45,7 @@ export default function ArchiveUploadDialog({ open, onClose, plantId, onUploaded
       formData.append('attributionNote', attributionNote.trim());
       if (caption.trim()) formData.append('caption', caption.trim());
 
-      const res = await fetch('http://localhost:3001/api/admin/photos/archive', {
+      const res = await fetch('/api/admin/photos/archive', {
         method: 'POST',
         credentials: 'include',
         body: formData,

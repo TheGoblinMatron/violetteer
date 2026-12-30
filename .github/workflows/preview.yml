@@ -1,0 +1,70 @@
+name: Preview delivery
+
+on:
+  pull_request:
+    branches: [main]
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: Check out the exact revision of this public repository
+        run: |
+          git init -q
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Select preinstalled Node 24 and PostgreSQL
+        run: |
+          node_bin=$(find "$RUNNER_TOOL_CACHE/node" -path '*/24.*/x64/bin/node' | sort -V | tail -1)
+          test -x "$node_bin"
+          dirname "$node_bin" >> "$GITHUB_PATH"
+          pg_config --bindir >> "$GITHUB_PATH"
+      - name: Install locked dependencies and generate Prisma
+        run: |
+          node --version
+          npm ci --ignore-scripts --no-audit --no-fund
+          npm rebuild --ignore-scripts=false @prisma/engines prisma
+          ./node_modules/.bin/prisma generate
+      - name: Exercise account boundaries and disposable database migrations
+        run: CATALOG_ROUTE_TESTS=1 npm test
+      - name: Check deployment code and build the frontend
+        run: |
+          ./node_modules/.bin/eslint deploy/worker.js server/lib/runtime.js test/deployment.test.js
+          npm run build
+          if grep -rl 'localhost:3001' dist; then exit 1; fi
+      - name: Exercise the release container and private origin
+        run: sh deploy/test-container.sh
+
+  promote:
+    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+    needs: verify
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    timeout-minutes: 3
+    concurrency: violetteer-preview
+    steps:
+      - name: Advance the hosts' source branch only for a verified main tip
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          refs="repos/$GITHUB_REPOSITORY/git"
+          if [ "$(gh api "$refs/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]; then
+            echo 'A newer main revision is already in review. Skipping.'
+            exit 0
+          fi
+          if gh api "$refs/ref/heads/preview" --silent 2>/dev/null; then
+            gh api --method PATCH "$refs/refs/heads/preview" -f sha="$GITHUB_SHA" -F force=false --silent
+          else
+            gh api --method POST "$refs/refs" -f ref=refs/heads/preview -f sha="$GITHUB_SHA" --silent
+          fi
+          test "$(gh api "$refs/ref/heads/preview" --jq .object.sha)" = "$GITHUB_SHA"
+          echo "Promoted \`$GITHUB_SHA\` to preview. Check both providers for rollout status." >> "$GITHUB_STEP_SUMMARY"

@@ -82,7 +82,7 @@ export default function AdminDashboard() {
     try {
       setLoading(true);
       setError(null);
-      const response = await fetch('http://localhost:3001/api/admin/stats', {
+      const response = await fetch('/api/admin/stats', {
         credentials: 'include',
       });
 
@@ -103,7 +103,7 @@ export default function AdminDashboard() {
     try {
       setRefreshing(true);
       // Clear cache first
-      await fetch('http://localhost:3001/api/admin/stats/refresh', {
+      await fetch('/api/admin/stats/refresh', {
         method: 'POST',
         credentials: 'include',
       });
