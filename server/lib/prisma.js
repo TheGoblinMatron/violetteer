@@ -6,6 +6,6 @@ import { databaseUrl } from '../../prisma/database-url.js';
 if (!databaseUrl) throw new Error('DATABASE_URL is required');
 
 const schema = new URL(databaseUrl).searchParams.get('schema') || 'public';
-const adapter = new PrismaPg({ connectionString: databaseUrl }, { schema });
+const adapter = new PrismaPg({ connectionString: databaseUrl, max: 5 }, { schema });
 
 export const prisma = new PrismaClient({ adapter });

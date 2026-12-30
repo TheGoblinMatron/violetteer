@@ -26,7 +26,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.{js,jsx}'],
+    files: ['src/**/*.{js,jsx}', 'deploy/worker.js'],
     languageOptions: { globals: globals.browser },
   },
   {

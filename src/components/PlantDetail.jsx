@@ -70,7 +70,7 @@ export default function PlantDetail({
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
-      const url = `http://localhost:3001/api/plants/${encodeURIComponent(id)}`;
+      const url = `/api/plants/${encodeURIComponent(id)}`;
       try {
         const response = await catalogFetch(url, { signal });
         if (!response.ok) {

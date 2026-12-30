@@ -9,7 +9,7 @@ import { useState, useEffect, useCallback } from 'react';
 
 import { useAuth } from '../context/AuthContext';
 
-const API_URL = 'http://localhost:3001/api';
+const API_URL = '/api';
 
 export function useTags(category = null) {
   const { catalogFetch, fullCatalog } = useAuth();

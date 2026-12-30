@@ -1,22 +1,22 @@
-/**
- * Digital Ocean Spaces Helper
- *
- * Handles image uploads to DO Spaces with Sharp processing.
- * Creates two versions of each image:
- *   - Main (1024px max width) - for detail pages
- *   - Thumbnail (300x300px) - for catalog grid
- *
- * LEARNING NOTES:
- *   - DO Spaces is S3-compatible, so we use the AWS SDK
- *   - Sharp is a fast image processing library (much faster than ImageMagick)
- *   - We process images server-side before upload for consistent quality
- */
-
+// Hosted previews use a dedicated private R2 bucket. Keep the legacy Spaces
+// path for local development only. Never store expiring signed URLs in Postgres.
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import process from 'node:process';
 import sharp from 'sharp';
 
-// Initialize S3 client for Digital Ocean Spaces
-const s3Client = new S3Client({
+export const usesR2 = Boolean(process.env.R2_BUCKET);
+const bucket = process.env.R2_BUCKET || process.env.DO_SPACES_BUCKET;
+export const storageConfigured = Boolean(bucket);
+
+const s3Client = new S3Client(usesR2 ? {
+  endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+  region: 'auto',
+  requestChecksumCalculation: 'WHEN_REQUIRED',
+  credentials: {
+    accessKeyId: process.env.R2_ACCESS_KEY_ID,
+    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY,
+  },
+} : {
   endpoint: `https://${process.env.DO_SPACES_ENDPOINT}`,
   region: process.env.DO_SPACES_REGION,
   credentials: {
@@ -24,6 +24,11 @@ const s3Client = new S3Client({
     secretAccessKey: process.env.DO_SPACES_SECRET_KEY,
   },
 });
+
+export function validMediaKey(key) {
+  // No generic bucket access or original/archive source documents.
+  return usesR2 && /^(?:avatars\/[a-zA-Z0-9_-]+|(?:archive|user)-photos\/\d+\/[a-f0-9-]+-(?:main|thumb))\.webp$/.test(key);
+}
 
 /**
  * Upload a single processed image to Spaces
@@ -33,7 +38,7 @@ async function uploadSingleImage(buffer, key, options = {}) {
   const { width, height, fit = 'cover', quality = 80 } = options;
 
   // Process with Sharp
-  let processed = sharp(buffer);
+  let processed = sharp(buffer, { limitInputPixels: 50_000_000 });
 
   if (width || height) {
     processed = processed.resize({
@@ -52,15 +57,15 @@ async function uploadSingleImage(buffer, key, options = {}) {
 
   // Upload to Spaces
   await s3Client.send(new PutObjectCommand({
-    Bucket: process.env.DO_SPACES_BUCKET,
+    Bucket: bucket,
     Key: key,
     Body: optimizedBuffer,
     ContentType: 'image/webp',
-    ACL: 'public-read',
-    CacheControl: 'max-age=31536000', // Cache for 1 year
+    ...(!usesR2 && { ACL: 'public-read' }),
+    CacheControl: usesR2 ? 'private, no-store' : 'max-age=31536000',
   }));
 
-  return `${process.env.DO_SPACES_CDN_URL}/${key}`;
+  return usesR2 ? `/api/media/${key}` : `${process.env.DO_SPACES_CDN_URL}/${key}`;
 }
 
 /**
@@ -121,7 +126,7 @@ export async function uploadAvatar(buffer, userId) {
 export async function deleteImage(key) {
   try {
     await s3Client.send(new DeleteObjectCommand({
-      Bucket: process.env.DO_SPACES_BUCKET,
+      Bucket: bucket,
       Key: key,
     }));
   } catch (error) {
@@ -157,7 +162,7 @@ export async function deleteImageVersions(baseKey) {
  */
 export function getKeyFromUrl(url) {
   if (!url) return null;
-  const cdnUrl = process.env.DO_SPACES_CDN_URL;
+  const cdnUrl = usesR2 ? '/api/media' : process.env.DO_SPACES_CDN_URL;
   if (url.startsWith(cdnUrl)) {
     return url.slice(cdnUrl.length + 1); // +1 for the trailing slash
   }

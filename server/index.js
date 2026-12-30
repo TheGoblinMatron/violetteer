@@ -15,11 +15,50 @@ import {
   reviewSelect, userPlantInclude,
 } from './lib/catalog.js';
 import { generateDescription } from './lib/plantDescription.js';
-import { uploadAvatar, uploadImageVersions, deleteImage } from './lib/spaces.js';
+import { accessGate } from './lib/runtime.js';
+import { uploadAvatar, uploadImageVersions, deleteImage, storageConfigured, usesR2, validMediaKey } from './lib/spaces.js';
 import { randomUUID } from 'crypto';
 import multer from 'multer';
 
 export const app = express();
+const hosted = process.env.NODE_ENV === 'production';
+
+app.get('/healthz', async (_req, res) => {
+  try {
+    await prisma.$queryRaw`SELECT 1`;
+    res.sendStatus(200);
+  } catch {
+    res.sendStatus(503);
+  }
+});
+
+app.use((_req, res, next) => {
+  res.set('Cache-Control', 'private, no-store');
+  next();
+});
+if (hosted) {
+  app.use(accessGate(process.env.CF_ACCESS_ISSUER, process.env.CF_ACCESS_AUD));
+}
+
+// Key hosted limits by a signed tester identity, never a caller-supplied IP.
+function requestLimit(max, windowMs) {
+  return rateLimit({
+    max, windowMs, standardHeaders: true, legacyHeaders: false,
+    ...(hosted && { keyGenerator: req => req.tester }),
+    message: { error: 'Too many requests, please try again later.' },
+  });
+}
+
+if (hosted) app.use(requestLimit(600, 60_000));
+const uploadLimit = requestLimit(30, 60_000);
+function allowUpload(req, res, next) {
+  if (process.env.DISABLE_UPLOADS === 'true') {
+    return res.status(503).json({ error: 'Uploads temporarily disabled' });
+  }
+  return hosted ? uploadLimit(req, res, next) : next();
+}
+
+
 
 // Configure multer for handling file uploads (memory storage)
 const upload = multer({
@@ -37,70 +76,39 @@ const upload = multer({
   },
 });
 
-/**
- * CORS CONFIGURATION
- *
- * For authentication to work, we need:
- * 1. credentials: true - Allows cookies to be sent cross-origin
- * 2. origin: explicit URL - Can't use '*' with credentials
- *
- * WHY THIS MATTERS:
- * - Your frontend runs on localhost:5173 (Vite)
- * - Your backend runs on localhost:3001 (Express)
- * - These are different "origins" (different ports)
- * - Browsers block cross-origin cookie sharing by default
- * - This config explicitly allows it for your frontend
- */
 app.use(cors({
   origin: process.env.FRONTEND_URL || 'http://localhost:5173',
   credentials: true,
 }));
-app.use('/api', (req, res, next) => {
-  res.set('Cache-Control', 'private, no-store');
-  next();
-});
-
-/**
- * BETTER AUTH ROUTES
- *
- * This mounts ALL authentication endpoints:
- * - POST /api/auth/sign-up/email - Register new user
- * - POST /api/auth/sign-in/email - Login with email/password
- * - POST /api/auth/sign-out - Logout (clears session)
- * - GET  /api/auth/get-session - Get current user's session
- *
- * The toNodeHandler() converts Better Auth's web-standard handler
- * to work with Express's request/response objects.
- *
- * For Express 5, we need to use the router.use() pattern
- * to properly mount a catch-all handler.
- */
-/**
- * Rate-limit /api/auth/* to slow brute-force attempts at sign-in,
- * password-reset email enumeration, and verification-resend spam.
- *
- * 100 req / 15 min / IP is loose enough for active testing AND for
- * the frontend's get-session polling, while still hard-capping any
- * brute-force attempt at a reasonable rate. We can tighten with a
- * per-endpoint limit later (stricter on /sign-in than /get-session).
- *
- * trustProxy is read from app.set('trust proxy', ...) — currently
- * unset, so the limiter uses req.ip which is the direct connection.
- * When deploying behind a proxy (DO App Platform, nginx, etc.), set
- * `app.set('trust proxy', 1)` so the limiter sees the real client IP.
- */
-const authLimiter = rateLimit({
-  windowMs: 15 * 60 * 1000,
-  max: 100,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many requests, please try again in a few minutes.' },
-});
-
+const authLimiter = requestLimit(100, 15 * 60_000);
 app.use('/api/auth', authLimiter, toNodeHandler(auth));
 
 app.use(express.json());
 registerNameReviewRoutes(app, prisma, requireAdmin);
+
+if (usesR2) {
+  // The Worker reads the private object only after the same grant and
+  // publication checks used by the catalog. Never hand out a bucket URL.
+  app.get('/api/media/*path', requireAuth, async (req, res) => {
+    const key = req.params.path.join('/');
+    if (!validMediaKey(key)) return res.sendStatus(404);
+    const url = '/api/media/' + key;
+    const allowed = key.startsWith('avatars/')
+      ? await prisma.user.findFirst({
+          where: { image: url, OR: [{ profileIsPublic: true }, { id: req.user.id }] },
+          select: { id: true },
+        })
+      : await prisma.plantPhoto.findFirst({
+          where: {
+            AND: [catalogPhotos(req.fullCatalog).where, { OR: [{ imageUrl: url }, { thumbnailUrl: url }] }],
+            plant: publishedPlant,
+          },
+          select: { id: true },
+        });
+    if (!allowed) return res.sendStatus(404);
+    res.set('X-Violetteer-Media', key).status(204).end();
+  });
+}
 
 // ===== USER PROFILES =====
 
@@ -260,20 +268,20 @@ app.get('/api/users/check-username/:username', async (req, res) => {
  * UPLOAD avatar image
  *
  * Accepts multipart form data with an image file.
- * Uploads to DO Spaces and updates user.image field.
+ * Uploads to object storage and updates user.image field.
  */
-app.post('/api/users/me/avatar', requireAuth, upload.single('avatar'), async (req, res) => {
+app.post('/api/users/me/avatar', requireAuth, allowUpload, upload.single('avatar'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No image file provided' });
     }
 
-    // Check if DO Spaces is configured
-    if (!process.env.DO_SPACES_BUCKET) {
+    // Check if object storage is configured
+    if (!storageConfigured) {
       return res.status(500).json({ error: 'Image upload not configured' });
     }
 
-    // Upload to DO Spaces (200x200 avatar)
+    // Upload to object storage (200x200 avatar)
     const imageUrl = await uploadAvatar(req.file.buffer, req.user.id);
 
     // Update user's image URL in database
@@ -300,8 +308,8 @@ app.post('/api/users/me/avatar', requireAuth, upload.single('avatar'), async (re
  */
 app.delete('/api/users/me/avatar', requireAuth, async (req, res) => {
   try {
-    // Delete from DO Spaces if configured
-    if (process.env.DO_SPACES_BUCKET) {
+    // Delete from object storage if configured
+    if (storageConfigured) {
       try {
         await deleteImage(`avatars/${req.user.id}.webp`);
       } catch (spacesError) {
@@ -1055,9 +1063,9 @@ app.post('/api/plants/:plantId/photos', requireAuth, (req, res) => {
  *
  * Accepts multipart form data with an image file.
  * Creates main (1024px) and thumbnail (300x300) versions.
- * Uploads to DO Spaces and creates PlantPhoto record.
+ * Uploads to object storage and creates PlantPhoto record.
  */
-app.post('/api/plants/:plantId/photos/upload', requireAuth, upload.single('photo'), async (req, res) => {
+app.post('/api/plants/:plantId/photos/upload', requireAuth, allowUpload, upload.single('photo'), async (req, res) => {
   try {
     const plantId = parseInt(req.params.plantId);
 
@@ -1072,8 +1080,8 @@ app.post('/api/plants/:plantId/photos/upload', requireAuth, upload.single('photo
       return res.status(400).json({ error: 'You must affirm this is your own photo to upload.' });
     }
 
-    // Check if DO Spaces is configured
-    if (!process.env.DO_SPACES_BUCKET) {
+    // Check if object storage is configured
+    if (!storageConfigured) {
       return res.status(500).json({ error: 'Image upload not configured' });
     }
 
@@ -1130,7 +1138,7 @@ app.post('/api/plants/:plantId/photos/upload', requireAuth, upload.single('photo
  * Used for historical / permissioned photos where the photographer is not
  * the uploader. Requires photographerName + attributionNote (free text).
  */
-app.post('/api/admin/photos/archive', requireAdmin, upload.single('photo'), async (req, res) => {
+app.post('/api/admin/photos/archive', requireAdmin, allowUpload, upload.single('photo'), async (req, res) => {
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No image file provided' });
@@ -1144,7 +1152,7 @@ app.post('/api/admin/photos/archive', requireAdmin, upload.single('photo'), asyn
       return res.status(400).json({ error: 'attributionNote is required for archive uploads' });
     }
 
-    if (!process.env.DO_SPACES_BUCKET) {
+    if (!storageConfigured) {
       return res.status(500).json({ error: 'Image upload not configured' });
     }
 
@@ -1486,13 +1494,16 @@ app.post('/api/admin/stats/refresh', requireAdmin, async (req, res) => {
 // Avoid exposing Prisma errors, query arguments or stack traces to clients.
 app.use((error, req, res, next) => {
   if (res.headersSent) return next(error);
+  if (error.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Image too large' });
   if (error.code === 'P2025') return res.status(404).json({ error: 'Record not found' });
   res.status(error.status || 500).json({ error: 'Request failed' });
 });
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 3001);
-  app.listen(port, () => {
-    console.log(`Server running on http://localhost:${port}`);
+  const server = app.listen(port, hosted ? '0.0.0.0' : '127.0.0.1', error => {
+    if (error) throw error;
+    console.log(`Server listening on port ${server.address().port}`);
   });
+  process.once('SIGTERM', () => server.close(() => prisma.$disconnect()));
 }

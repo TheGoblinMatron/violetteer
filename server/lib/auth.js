@@ -26,20 +26,9 @@ import { createAuthMiddleware } from "better-auth/api";
 import { prisma } from "./prisma.js";
 import { sendPasswordReset, sendVerificationEmail } from "./email.js";
 
-// Where the app lives — used by better-auth for absolute URLs in
-// callbacks, password-reset links, verification links, etc.
-// In dev this is the backend port; in prod this would be e.g.
-// https://violetteer.com (configured via .env).
-const BASE_URL = process.env.BETTER_AUTH_URL || "http://localhost:3001";
-
-// Where the FRONTEND lives — used for trustedOrigins (CORS-equivalent
-// for auth requests) AND for constructing callback URLs in verification
-// emails. The Vite dev server runs on 5173; prod overrides via env.
+// Vite in development and Cloudflare in staging both proxy /api on the UI origin.
 const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
-const FRONTEND_URLS = [
-  "http://localhost:5173",
-  process.env.FRONTEND_URL,
-].filter(Boolean);
+const BASE_URL = process.env.BETTER_AUTH_URL || FRONTEND_URL;
 
 export const auth = betterAuth({
   // The canonical URL where this auth instance is reachable. Used to
@@ -106,7 +95,7 @@ export const auth = betterAuth({
 
   // Frontend URLs that are allowed to make auth requests.
   // Add prod frontend origin via FRONTEND_URL env var when deploying.
-  trustedOrigins: FRONTEND_URLS,
+  trustedOrigins: [FRONTEND_URL],
 
   // Session configuration
   session: {
