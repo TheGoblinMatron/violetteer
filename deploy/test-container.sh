@@ -36,7 +36,7 @@ api=$(docker run -d --network "container:$db" -e DATABASE_URL -e DATABASE_CA_CER
   -e CF_ACCESS_ISSUER=https://example.cloudflareaccess.com \
   -e BETTER_AUTH_SECRET=local-disposable-test-secret-123456789 \
   -e R2_ACCOUNT_ID=1234567890abcdef1234567890abcdef -e R2_BUCKET=preview \
-  -e R2_ACCESS_KEY_ID=test -e R2_SECRET_ACCESS_KEY=test -e RESEND_API_KEY=test "$image")
+  -e DISABLE_UPLOADS=true -e RESEND_API_KEY=test "$image")
 docker exec "$api" node --input-type=module -e '
   const base = "http://127.0.0.1:8080";
   for (let i = 0; i < 30; i++) {

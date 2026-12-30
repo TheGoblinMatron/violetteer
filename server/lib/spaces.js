@@ -6,7 +6,8 @@ import sharp from 'sharp';
 
 export const usesR2 = Boolean(process.env.R2_BUCKET);
 const bucket = process.env.R2_BUCKET || process.env.DO_SPACES_BUCKET;
-export const storageConfigured = Boolean(bucket);
+export const storageConfigured = Boolean(bucket && (!usesR2 ||
+  (process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY)));
 
 const s3Client = new S3Client(usesR2 ? {
   endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,

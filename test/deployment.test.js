@@ -30,6 +30,17 @@ test('hosted API fails closed with incomplete or unsafe settings', () => {
   ]) assert.throws(() => validateRuntime({ ...preview, ...changes }));
 });
 
+test('only a deliberate upload pause permits omitting both R2 write keys', () => {
+  const paused = { ...preview, DISABLE_UPLOADS: 'true', R2_ACCESS_KEY_ID: undefined, R2_SECRET_ACCESS_KEY: undefined };
+  validateRuntime(paused);
+  validateRuntime({ ...preview, DISABLE_UPLOADS: 'true' });
+  for (const changes of [
+    { DISABLE_UPLOADS: undefined }, { DISABLE_UPLOADS: 'false' }, { DISABLE_UPLOADS: '1' },
+    { R2_ACCESS_KEY_ID: 'partial' }, { R2_SECRET_ACCESS_KEY: 'partial' },
+    { R2_BUCKET: '' }, { R2_ACCOUNT_ID: '' }, { CF_ACCESS_AUD: '' }, { RESEND_API_KEY: '' },
+  ]) assert.throws(() => validateRuntime({ ...paused, ...changes }));
+});
+
 test('direct requests and invalid Access assertions cannot enter the prototype', async () => {
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const gate = accessGate(preview.CF_ACCESS_ISSUER, preview.CF_ACCESS_AUD, publicKey);
