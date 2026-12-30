@@ -7,6 +7,7 @@
     "dev": "vite",
     "server": "nodemon --env-file=.env server/index.js",
     "build": "vite build",
+    "test": "prisma generate && node --test \"test/**/*.test.js\" scripts/test-auth-helpers.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "install:safe": "npm install && npm rebuild --ignore-scripts=false @prisma/engines fsevents prisma && prisma generate && echo '\\n✓ install:safe complete — trusted native packages rebuilt'",
@@ -17,8 +18,7 @@
     "generate-test-users": "node prisma/generate-test-users.js",
     "recalculate-popularity": "node prisma/recalculate-popularity.js",
     "upload-catalog-photos": "node --env-file=.env prisma/upload-catalog-photos.js",
-    "migrate-photos": "node --env-file=.env prisma/migrate-to-spaces.js",
-    "test": "prisma generate && node --test test/*.test.js scripts/test-auth-helpers.mjs"
+    "migrate-photos": "node --env-file=.env prisma/migrate-to-spaces.js"
   },
   "dependencies": {
     "@aws-sdk/client-s3": "^3.1199.0",

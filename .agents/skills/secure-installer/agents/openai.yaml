@@ -1,0 +1,4 @@
+interface:
+  display_name: "Secure Installer"
+  short_description: "Review dependencies before installation or activation"
+  default_prompt: "Use $secure-installer to review the proposed dependency changes before installation."

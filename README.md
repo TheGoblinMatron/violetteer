@@ -1,38 +1,34 @@
 # Violetteer
 
+Violetteer is a reference prototype for African violet collectors to discover cultivars and manage collections and wishlists. The [product documentation](docs/product/README.md) describes the intended AVSA platform and collector experience. The prototype implements only part of that direction.
+
+## Working with Codex
+
+Start with [AGENTS.md](AGENTS.md) for the requirements map, code entry points, data safeguards and verification checklist. To request the [dependency review skill](.agents/skills/secure-installer/SKILL.md) directly, try this prompt.
+
+> Use `$secure-installer` to review the locked dependencies before setup.
+
 ## Local setup
 
-Use Node.js 24 or another version supported by the `engines` field in
-`package.json`. Run `npm run install:safe` to install dependencies, run the
-allowlisted build scripts, and generate the Prisma client. A plain `npm ci`
-skips lifecycle scripts. Run `npx prisma generate` after it.
+Use npm with Node.js 22.18+ on the 22.x line or Node.js 24. The API uses PostgreSQL. The frontend build and automated tests work without a database or credentials.
 
-Copy `.env.example` to `.env` and set `DATABASE_URL` to a local PostgreSQL
-database. Apply migrations with `npx prisma migrate deploy` before starting
-the updated server. The Better Auth upgrade requires a nullable
-`Account.idToken` column. Start the API with `npm run server` and the UI with
-`npm run dev` in separate terminals.
+1. Review dependencies with the installation skill before running `npm run install:safe` from the repository root. The project blocks lifecycle scripts by default in `.npmrc`. The setup command runs `npm install`, rebuilds only the allowlisted packages and generates the Prisma client. If you use `npm ci` instead, run `./node_modules/.bin/prisma generate` afterward. Review any lockfile changes.
+2. For the API, copy `.env.example` to `.env` if absent. Point `DATABASE_URL` at a dedicated local PostgreSQL database. Check for a shell override before applying migrations. Keep credentials local.
+3. Run `./node_modules/.bin/prisma migrate deploy` against the dedicated development database before starting the API. This applies pending migrations, including the nullable `Account.idToken` column required by Better Auth. Skip seeding for normal setup. The seed script deletes existing data.
+4. Start `npm run server` and `npm run dev -- --strictPort` in separate terminals. Open [localhost:5173](http://localhost:5173). The frontend calls the API at `http://localhost:3001`, and the API allows the frontend origin on port 5173.
 
-Run `npm test` for offline tests and `npm run build` for the production bundle.
-The Prisma CLI and application share the database URL. Only database operations
-require credentials.
+Leave `RESEND_API_KEY` unset for local development. Verification and password reset links appear in the server console and should stay private. Leave `DO_SPACES_BUCKET` unset unless testing uploads with an isolated DigitalOcean Space. The prototype uploads public objects.
 
-The npm overrides select patched versions of `effect` and `mysql2` where Prisma
-7.10.1 pins earlier releases. Recheck both overrides on the next Prisma update.
+The npm overrides select patched versions of `effect` and `mysql2` where Prisma 7.10.1 pins earlier releases. Recheck both overrides on the next Prisma update.
 
-## React + Vite
+## Checks
 
-This template provides a minimal setup to get React working in Vite with HMR and some ESLint rules.
+| Command | Coverage |
+| --- | --- |
+| `npm test` | Prisma client generation, Node tests under `test/**/*.test.js` and the authorization helper smoke checks |
+| `node scripts/test-auth-helpers.mjs` | Authorization helpers alone, with no dependency setup |
+| `npm run build` | Vite production build of the frontend |
+| `npm run lint` | Repository-wide ESLint checks, including existing violations |
+| `./node_modules/.bin/prisma validate` | Prisma schema validation with `DATABASE_URL` set |
 
-Currently, two official plugins are available:
-
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Babel](https://babeljs.io/) (or [oxc](https://oxc.rs) when used in [rolldown-vite](https://vite.dev/guide/rolldown)) for Fast Refresh
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/) for Fast Refresh
-
-## React Compiler
-
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
-
-## Expanding the ESLint configuration
-
-If you are developing a production application, we recommend using TypeScript with type-aware lint rules enabled. Check out the [TS template](https://github.com/vitejs/vite/tree/main/packages/create-vite/template-react-ts) for information on how to integrate TypeScript and [`typescript-eslint`](https://typescript-eslint.io) in your project.
+Keep database inspection scripts separate from automated tests. In particular, `test-prisma.js` reads and prints every plant.
