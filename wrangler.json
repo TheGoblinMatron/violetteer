@@ -12,11 +12,5 @@
       "/api/*"
     ]
   },
-  "keep_vars": true,
-  "r2_buckets": [
-    {
-      "binding": "MEDIA",
-      "bucket_name": "violetteer-preview"
-    }
-  ]
+  "keep_vars": true
 }

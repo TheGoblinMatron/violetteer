@@ -37,9 +37,11 @@ jobs:
         run: CATALOG_ROUTE_TESTS=1 npm test
       - name: Check deployment code and build the frontend
         run: |
-          ./node_modules/.bin/eslint deploy/worker.js server/lib/runtime.js test/deployment.test.js
-          npm run build
+          ./node_modules/.bin/eslint deploy/worker.js server/lib/runtime.js test/deployment.test.js test/worker-publish.test.js
+          npm run build:worker
           if grep -rl 'localhost:3001' dist; then exit 1; fi
+          sh -n deploy/publish-worker.sh
+          WRANGLER_SEND_METRICS=false ./deploy/cloudflare/node_modules/.bin/wrangler deploy --dry-run --outdir .deploy/worker
       - name: Exercise the release container and private origin
         run: sh deploy/test-container.sh
 

@@ -32,6 +32,7 @@ export default {
     if (response.status !== 204 || !incoming.pathname.startsWith('/api/media/')) return response;
     const key = response.headers.get('X-Violetteer-Media');
     if (!key || incoming.pathname !== '/api/media/' + key) return new Response(null, { status: 404 });
+    if (!env.MEDIA) return new Response(null, { status: 503, headers: { 'Cache-Control': 'no-store' } });
     const object = await env.MEDIA.get(key);
     if (!object) return new Response(null, { status: 404 });
     return new Response(object.body, {

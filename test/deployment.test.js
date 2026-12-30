@@ -119,6 +119,9 @@ test('Worker reads only the exact private object authorized by the API', async t
   assert.equal((await worker.fetch(req, env)).status, 404);
   assert.equal(get.mock.callCount(), 0);
   result.mock.mockImplementation(async () => approved(key));
+  const unavailable = await worker.fetch(req, { API_ORIGIN: env.API_ORIGIN });
+  assert.equal(unavailable.status, 503);
+  assert.equal(unavailable.headers.get('cache-control'), 'no-store');
   const photo = await worker.fetch(req, env);
   assert.equal(await photo.text(), 'image');
   assert.equal(photo.headers.get('cache-control'), 'private, no-store');

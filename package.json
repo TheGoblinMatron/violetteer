@@ -9,6 +9,8 @@
     "db:deploy": "prisma migrate deploy",
     "server": "nodemon --env-file=.env server/index.js",
     "build": "vite build",
+    "build:worker": "npm --prefix deploy/cloudflare ci --ignore-scripts --no-audit --no-fund && npm run build",
+    "deploy:worker": "sh deploy/publish-worker.sh",
     "test": "prisma generate && node --test \"test/**/*.test.js\" scripts/test-auth-helpers.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
