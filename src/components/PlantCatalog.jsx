@@ -1,43 +1,10 @@
-/**
- * PlantCatalog.jsx - Browse plants with pagination
- *
- * PAGINATION EXPLAINED:
- * Instead of loading all 5,000+ plants at once (slow!), we load 50 at a time.
- * The user clicks page numbers to navigate through the catalog.
- *
- * HOW IT WORKS:
- * 1. Parent (App.jsx) passes `pagination` object with metadata
- * 2. Parent passes `onPageChange` function to fetch different pages
- * 3. We render MUI's Pagination component
- * 4. When user clicks a page, we call onPageChange(pageNumber)
- * 5. Parent fetches that page and passes new `plants` array
- */
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
+import { Button, Chip, IconButton, Pagination, Tooltip, useMediaQuery } from '@mui/material';
 import {
-  Alert,
-  Container,
-  Grid,
-  Box,
-  Typography,
-  Button,
-  TextField,
-  InputAdornment,
-  Pagination,
-  Chip,
-  FormControl,
-  Select,
-  MenuItem,
-  useMediaQuery,
-  useTheme,
-  IconButton,
-  Tooltip,
-  Collapse,
-  Switch,
-  FormControlLabel,
-} from '@mui/material';
-import { Add, Search, ViewList, ViewHeadline, TuneRounded, ExpandMore, ExpandLess } from '@mui/icons-material';
-import { blossomChip } from '../theme';
+  Add, Search, GridViewRounded, ViewListRounded, NotesRounded, TuneRounded,
+  KeyboardArrowDownRounded, ChevronLeft, ChevronRight,
+} from '@mui/icons-material';
 import PlantFormDialog from './PlantFormDialog';
 import PlantCard from './PlantCard';
 import { useAuth } from '../context/AuthContext';
@@ -59,9 +26,11 @@ export default function PlantCatalog({
   // Use URL search params to persist filter state across navigation
   const [searchParams, setSearchParams] = useSearchParams();
 
-  // Detect mobile viewport for list vs grid view
-  const theme = useTheme();
-  const isMobile = useMediaQuery(theme.breakpoints.down('sm'));
+  const wide = useMediaQuery('(min-width: 900px)');
+  const small = useMediaQuery('(max-width: 599px)');
+  const narrowSearch = useMediaQuery('(max-width: 515px)');
+  const [listView, setListView] = useState(false);
+  const [filtersOpen, setFiltersOpen] = useState(false);
 
   // Parse state from URL search params
   const activeFilters = searchParams.get('q')?.split(',').filter(Boolean) || [];
@@ -70,17 +39,14 @@ export default function PlantCatalog({
   const selectedTags = fullCatalog ? searchParams.get('tags')?.split(',').filter(Boolean) || [] : [];
   const currentPage = parseInt(searchParams.get('page')) || 1;
 
-  // searchInput = what the user is typing (not yet applied)
   const [searchInput, setSearchInput] = useState('');
 
-  // Verbose mode for mobile list view (show full description vs just name)
-  const [verboseList, setVerboseList] = useState(false);
+  const [showDescriptions, setShowDescriptions] = useState(false);
 
   // Color tag filters
   const { tags: colorTags } = useTags('color');
 
-  // Advanced search panel visibility - auto-open if tags are active
-  const [showAdvancedSearch, setShowAdvancedSearch] = useState(selectedTags.length > 0);
+  const filterCount = activeFilters.length + selectedTags.length + Number(hasPhotosOnly);
 
   /**
    * Update URL search params helper
@@ -111,7 +77,7 @@ export default function PlantCatalog({
     onPageChange(currentPage, activeFilters, sortBy, selectedTags, hasPhotosOnly);
   }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const handleAddPlant = (_newPlant) => {
+  const handleAddPlant = () => {
     setShowAddDialog(false);
   };
 
@@ -134,13 +100,7 @@ export default function PlantCatalog({
   const myCollectionList = lists.find((l) => l.name === 'My Collection');
   const wishlistList = lists.find((l) => l.name === 'Wishlist');
 
-  /**
-   * Handle page change from Pagination component
-   *
-   * MUI Pagination passes (event, page) - we only need page.
-   * Updates URL which triggers data fetch via useEffect.
-   */
-  const handlePageChange = (event, page) => {
+  const handlePageChange = (page) => {
     updateSearchParams({ page });
     // Scroll to top when changing pages for better UX
     window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -196,15 +156,6 @@ export default function PlantCatalog({
   };
 
   /**
-   * Handle Enter key in search field
-   */
-  const handleSearchKeyDown = (event) => {
-    if (event.key === 'Enter') {
-      handleSearch();
-    }
-  };
-
-  /**
    * Remove a specific filter (click X on chip)
    *
    * @param {string} filterToRemove - The filter term to remove
@@ -222,318 +173,170 @@ export default function PlantCatalog({
   };
 
   return (
-    <>
-      <Container maxWidth="lg">
-        {/* Header with search */}
-        <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', mb: 2 }}>
-          <TextField
-            size="small"
-            placeholder="Search plants..."
+    <main className={fullCatalog ? "catalog browse-width" : "catalog browse-width identity-only"} aria-label="Browse plants">
+      <form className="plant-search" role="search" onSubmit={(event) => {
+        event.preventDefault();
+        handleSearch();
+      }}>
+        <div className="search-field">
+          <Search fontSize="small" />
+          <input
+            type="search"
+            aria-label="Search names, Cyrillic, translations or aliases"
+            placeholder={narrowSearch ? 'Name' : 'Name, Cyrillic, translation or alias'}
             value={searchInput}
-            onChange={(e) => setSearchInput(e.target.value)}
-            onKeyDown={handleSearchKeyDown}
-            sx={{ flex: 1 }}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Search fontSize="small" />
-                  </InputAdornment>
-                ),
-                endAdornment: searchInput.trim() && (
-                  <InputAdornment position="end">
-                    <Button
-                      variant="contained"
-                      size="small"
-                      onClick={handleSearch}
-                    >
-                      Add Filter
-                    </Button>
-                  </InputAdornment>
-                ),
-              },
-            }}
+            onChange={(event) => setSearchInput(event.target.value)}
           />
-          {isAdmin && (
-            <Button
-              variant="contained"
-              color="success"
-              size="small"
-              startIcon={<Add />}
-              onClick={() => setShowAddDialog(true)}
-            >
-              Add Plant
-            </Button>
-          )}
-        </Box>
-
-        {fullCatalog && <>
-        {/* Advanced Search Toggle */}
-        <Box sx={{ mb: 1 }}>
-          <Button
-            size="small"
-            startIcon={<TuneRounded fontSize="small" />}
-            endIcon={showAdvancedSearch ? <ExpandLess fontSize="small" /> : <ExpandMore fontSize="small" />}
-            onClick={() => setShowAdvancedSearch(!showAdvancedSearch)}
-            sx={{
-              color: selectedTags.length > 0 ? 'primary.main' : 'text.secondary',
-              fontWeight: selectedTags.length > 0 ? 600 : 400,
-            }}
+          <button type="submit" className="search-submit">Search</button>
+        </div>
+        {fullCatalog && !wide && (
+          <button
+            type="button"
+            className="filter-toggle"
+            aria-expanded={filtersOpen}
+            aria-controls="catalog-filters"
+            onClick={() => setFiltersOpen(!filtersOpen)}
           >
-            Advanced Search
-            {selectedTags.length > 0 && ` (${selectedTags.length})`}
+            <TuneRounded fontSize="small" /> Filters{filterCount > 0 && ` (${filterCount})`}
+          </button>
+        )}
+        {isAdmin && (
+          <Button type="button" startIcon={<Add />} onClick={() => setShowAddDialog(true)}>
+            Add plant
           </Button>
-        </Box>
+        )}
+      </form>
 
-        {/* Collapsible Advanced Search Panel */}
-        <Collapse in={showAdvancedSearch}>
-          <Box
-            sx={{
-              mb: 2,
-              p: 1.5,
-              bgcolor: 'background.inset',
-              borderRadius: 1,
-              border: '1px solid',
-              borderColor: 'outline',
-            }}
-          >
-            {/* Color filter chips */}
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.5, alignItems: 'center' }}>
-              <Typography variant="caption" color="text.secondary" sx={{ mr: 0.5, minWidth: 50 }}>
-                Colors:
-              </Typography>
-              {colorTags.map((tag) => {
-                const isSelected = selectedTags.includes(tag.name);
+      {fullCatalog && <aside id="catalog-filters" aria-label="Filter plants" hidden={!wide && !filtersOpen}>
+        <div className="filter-heading">
+          <TuneRounded fontSize="small" />
+          <h2>Filters</h2>
+          {filterCount > 0 && <button type="button" onClick={handleClearAllFilters}>Clear all</button>}
+        </div>
+        <fieldset>
+          <legend>Bloom color</legend>
+          <div className="color-options">
+            {colorTags.map(tag => (
+              <label key={tag.id}>
+                <input
+                  type="checkbox"
+                  checked={selectedTags.includes(tag.name)}
+                  onChange={() => handleToggleTag(tag.name)}
+                />
+                <span className="color-swatch" style={{ backgroundColor: tag.color }} />
+                {tag.displayName}
+              </label>
+            ))}
+          </div>
+        </fieldset>
+        <label className="photo-option">
+          <input type="checkbox" checked={hasPhotosOnly} onChange={handleToggleHasPhotos} />
+          With photos only
+        </label>
+      </aside>}
+
+      <section className="catalog-results" aria-label="Search results">
+        <div className="results-toolbar">
+          <strong role="status">{pagination.total.toLocaleString()} {pagination.total === 1 ? 'plant' : 'plants'}</strong>
+          {filterCount > 0 && (
+            <div className="applied-filters">
+              {activeFilters.map(filter => (
+                <Chip key={filter} label={filter} size="small" onDelete={() => handleRemoveFilter(filter)} />
+              ))}
+              {selectedTags.map(tagName => {
+                const tag = colorTags.find(t => t.name === tagName);
                 return (
                   <Chip
-                    key={tag.id}
-                    label={tag.displayName}
+                    key={`color-${tagName}`}
+                    label={tag?.displayName || tagName}
+                    icon={<span className="color-swatch" style={{ backgroundColor: tag?.color }} />}
                     size="small"
-                    onClick={() => handleToggleTag(tag.name)}
-                    sx={{
-                      ...(isSelected ? blossomChip(tag.color) : { bgcolor: 'transparent', color: 'text.secondary' }),
-                      border: '1px solid',
-                      borderColor: tag.color === '#FFFFFF' ? 'grey.400' : tag.color,
-                      fontWeight: isSelected ? 600 : 400,
-                      '&:hover': {
-                        bgcolor: isSelected ? tag.color : `${tag.color}22`,
-                      },
-                    }}
+                    onDelete={() => handleToggleTag(tagName)}
                   />
                 );
               })}
-            </Box>
+              {hasPhotosOnly && <Chip label="With photos" size="small" onDelete={handleToggleHasPhotos} />}
+              {!wide && filterCount > 1 && (
+                <button type="button" onClick={handleClearAllFilters}>Clear all</button>
+              )}
+            </div>
+          )}
+          <div className="result-options">
+            {fullCatalog && <label className="plant-sort">
+              <select aria-label="Sort plants" value={sortBy} onChange={handleSortChange}>
+                <option value="popularity">Most popular</option>
+                <option value="name">A–Z</option>
+                <option value="recent">Recently added</option>
+              </select>
+              <KeyboardArrowDownRounded fontSize="small" />
+            </label>}
+            <div className="view-controls" role="group" aria-label="Results view">
+              <Tooltip title="Grid view">
+                <IconButton aria-label="Grid view" aria-pressed={!listView} onClick={() => setListView(false)}>
+                  <GridViewRounded fontSize="small" />
+                </IconButton>
+              </Tooltip>
+              <Tooltip title="List view">
+                <IconButton aria-label="List view" aria-pressed={listView} onClick={() => setListView(true)}>
+                  <ViewListRounded fontSize="small" />
+                </IconButton>
+              </Tooltip>
+              {fullCatalog && <Tooltip title={showDescriptions ? 'Hide descriptions' : 'Show descriptions'}>
+                <IconButton aria-label="Show descriptions" aria-pressed={showDescriptions} onClick={() => setShowDescriptions(!showDescriptions)}>
+                  <NotesRounded fontSize="small" />
+                </IconButton>
+              </Tooltip>}
+            </div>
+            {wide && pagination.totalPages > 1 && (
+              <div className="page-stepper">
+                <IconButton size="small" aria-label="Previous page" disabled={currentPage <= 1} onClick={() => handlePageChange(currentPage - 1)}>
+                  <ChevronLeft fontSize="small" />
+                </IconButton>
+                {currentPage} / {pagination.totalPages}
+                <IconButton size="small" aria-label="Next page" disabled={currentPage >= pagination.totalPages} onClick={() => handlePageChange(currentPage + 1)}>
+                  <ChevronRight fontSize="small" />
+                </IconButton>
+              </div>
+            )}
+          </div>
+        </div>
 
-            {/* Has Photos toggle */}
-            <FormControlLabel
-              control={
-                <Switch
-                  checked={hasPhotosOnly}
-                  onChange={handleToggleHasPhotos}
-                  size="small"
-                />
-              }
-              label={
-                <Typography variant="body2" color="text.secondary">
-                  Show only varieties with photos
-                </Typography>
-              }
-              sx={{ mt: 1.5, ml: 0 }}
-            />
-          </Box>
-        </Collapse>
-        </>}
-
-        {/* Sort + Active Filter Chips + Results count */}
-        <Box sx={{ mb: 1.5, display: 'flex', flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
-          {/* Sort dropdown */}
-          {fullCatalog && <FormControl size="small" sx={{ minWidth: 130 }}>
-            <Select
-              value={sortBy}
-              onChange={handleSortChange}
-              displayEmpty
-              sx={{ fontSize: '0.875rem' }}
-            >
-              <MenuItem value="name">A–Z</MenuItem>
-              <MenuItem value="popularity">Most Popular</MenuItem>
-              <MenuItem value="recent">Recently Added</MenuItem>
-            </Select>
-          </FormControl>}
-
-          {/* Verbose/Compact toggle */}
-          <Tooltip title={verboseList ? 'Compact view' : 'Verbose view'}>
-            <IconButton
-              size="small"
-              onClick={() => setVerboseList(!verboseList)}
-              sx={{ ml: 0.5 }}
-            >
-              {verboseList ? <ViewList fontSize="small" /> : <ViewHeadline fontSize="small" />}
-            </IconButton>
-          </Tooltip>
-
-          <Typography variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-            {pagination.total.toLocaleString()} plants
-            {pagination.totalPages > 1 && ` • Page ${currentPage}/${pagination.totalPages}`}
-          </Typography>
-          {activeFilters.map((filter) => (
-            <Chip
-              key={filter}
-              label={filter}
-              onDelete={() => handleRemoveFilter(filter)}
-              color="primary"
-              variant="outlined"
-              size="small"
+        <div className={listView ? 'plant-list' : 'plant-grid'}>
+          {plants.map(plant => (
+            <PlantCard
+              key={plant.id}
+              plant={plant}
+              searchTerms={activeFilters}
+              verbose={showDescriptions || !fullCatalog}
+              isOwned={myCollectionList && isPlantInList(plant.id, myCollectionList.id)}
+              isWishlisted={wishlistList && isPlantInList(plant.id, wishlistList.id)}
+              onToggleOwned={myCollectionList && (() => handleToggleList(plant.id, myCollectionList.id))}
+              onToggleWishlist={wishlistList && (() => handleToggleList(plant.id, wishlistList.id))}
             />
           ))}
-          {selectedTags.map((tagName) => {
-            const tag = colorTags.find(t => t.name === tagName);
-            if (!tag) return null;
-            return (
-              <Chip
-                key={`tag-${tagName}`}
-                label={tag.displayName}
-                onDelete={() => handleToggleTag(tagName)}
-                size="small"
-                sx={{
-                  ...blossomChip(tag.color),
-                  '& .MuiChip-deleteIcon': {
-                    color: 'inherit',
-                    opacity: 0.7,
-                    '&:hover': { color: 'inherit', opacity: 1 },
-                  },
-                }}
-              />
-            );
-          })}
-          {hasPhotosOnly && (
-            <Chip
-              label="Has photos"
-              onDelete={handleToggleHasPhotos}
-              size="small"
-              color="secondary"
-              variant="outlined"
-            />
-          )}
-          {(activeFilters.length > 0 || selectedTags.length > 0 || hasPhotosOnly) && (activeFilters.length + selectedTags.length + (hasPhotosOnly ? 1 : 0) > 1) && (
-            <Button size="small" onClick={handleClearAllFilters} sx={{ minHeight: 0, py: 0 }}>
-              Clear all
-            </Button>
-          )}
-        </Box>
-
-        {/* Plant List (mobile) or Grid (tablet+) */}
-        {isMobile ? (
-          // List view for mobile
-          <Box sx={{ bgcolor: 'background.paper', borderRadius: 1, overflow: 'hidden' }}>
-            {plants.map((plant) => {
-              const inCollection =
-                myCollectionList && isPlantInList(plant.id, myCollectionList.id);
-              const inWishlist =
-                wishlistList && isPlantInList(plant.id, wishlistList.id);
-
-              return (
-                <PlantCard
-                  key={plant.id}
-                  plant={plant}
-                  variant="listItem"
-                  verbose={verboseList}
-                  isOwned={inCollection}
-                  isWishlisted={inWishlist}
-                  onToggleOwned={() =>
-                    myCollectionList && handleToggleList(plant.id, myCollectionList.id)
-                  }
-                  onToggleWishlist={() =>
-                    wishlistList && handleToggleList(plant.id, wishlistList.id)
-                  }
-                  showActions={true}
-                />
-              );
-            })}
-          </Box>
-        ) : (
-          // Grid view for tablet and desktop
-          <Grid container spacing={2}>
-            {plants.map((plant) => {
-              const inCollection =
-                myCollectionList && isPlantInList(plant.id, myCollectionList.id);
-              const inWishlist =
-                wishlistList && isPlantInList(plant.id, wishlistList.id);
-
-              return (
-                <Grid size={{ xs: 12, sm: 6, md: 4 }} key={plant.id}>
-                  <PlantCard
-                    plant={plant}
-                    variant="card"
-                    verbose={verboseList}
-                    isOwned={inCollection}
-                    isWishlisted={inWishlist}
-                    onToggleOwned={() =>
-                      myCollectionList && handleToggleList(plant.id, myCollectionList.id)
-                    }
-                    onToggleWishlist={() =>
-                      wishlistList && handleToggleList(plant.id, wishlistList.id)
-                    }
-                    showActions={true}
-                  />
-                </Grid>
-              );
-            })}
-          </Grid>
-        )}
-
-        {/* No results message */}
-        {error && (
-          <Alert severity="error" action={
-            <Button onClick={() => onPageChange(currentPage, activeFilters, sortBy, selectedTags, hasPhotosOnly)}>Retry</Button>
-          }>
-            Could not load the catalog.
-          </Alert>
-        )}
+        </div>
+        {error && <div role="alert">Could not load the catalog. <button onClick={() =>
+          onPageChange(currentPage, activeFilters, sortBy, selectedTags, hasPhotosOnly)}>Retry</button></div>}
         {!error && plants.length === 0 && (
-          <Box sx={{ textAlign: 'center', py: 8 }}>
-            <Typography variant="h6" color="text.secondary" gutterBottom>
-              No cultivars found
-            </Typography>
-            <Typography variant="body2" color="text.secondary">
-              Try removing some filters or using different search terms
-            </Typography>
-            {activeFilters.length > 0 && (
-              <Button onClick={handleClearAllFilters} sx={{ mt: 2 }}>
-                Clear All Filters
-              </Button>
-            )}
-          </Box>
+          <div className="empty-results">
+            <h2>No cultivars found</h2>
+            Try removing some filters or using different search terms.
+            {filterCount > 0 && <Button onClick={handleClearAllFilters}>Clear all filters</Button>}
+          </div>
         )}
-
-        {/* Pagination Controls */}
         {pagination.totalPages > 1 && (
-          <Box
-            sx={{
-              display: 'flex',
-              justifyContent: 'center',
-              mt: 4,
-              mb: 2,
-            }}
-          >
-            <Pagination
-              count={pagination.totalPages}  // Total number of pages
-              page={currentPage}              // Current page from URL (controlled)
-              onChange={handlePageChange}     // Called when user clicks a page
-              color="primary"
-              size="large"
-              showFirstButton                 // Show "go to first page" button
-              showLastButton                  // Show "go to last page" button
-            />
-          </Box>
+          <Pagination
+            count={pagination.totalPages}
+            page={currentPage}
+            onChange={(_, page) => handlePageChange(page)}
+            size={small ? 'small' : 'medium'}
+            siblingCount={small ? 0 : 1}
+            showFirstButton={!small}
+            showLastButton={!small}
+          />
         )}
-      </Container>
-
-      <PlantFormDialog
-        open={showAddDialog}
-        plant={null}
-        onClose={() => setShowAddDialog(false)}
-        onSubmit={handleAddPlant}
-      />
-    </>
+      </section>
+      <PlantFormDialog open={showAddDialog} plant={null} onClose={() => setShowAddDialog(false)} onSubmit={handleAddPlant} />
+    </main>
   );
 }

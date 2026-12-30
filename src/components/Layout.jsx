@@ -7,7 +7,6 @@
  */
 import { useState, useEffect } from 'react';
 import {
-  Container,
   Box,
   Typography,
   Tabs,
@@ -20,12 +19,13 @@ import {
   Divider,
   CircularProgress,
 } from '@mui/material';
-import { Yard, Add, Person, Logout, Login, Settings, AdminPanelSettings } from '@mui/icons-material';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { Add, Logout, PersonOutlined, Settings, AdminPanelSettings, Translate } from '@mui/icons-material';
+import { Link, useNavigate, useLocation } from 'react-router-dom';
 import CreateListDialog from './CreateListDialog.jsx';
 import AuthDialog from './AuthDialog.jsx';
 import { useAuth } from '../context/AuthContext';
 import { useProfile } from '../hooks/useProfile';
+import './Catalog.css';
 
 export default function Layout({ children, lists = [], onCreateList }) {
   const navigate = useNavigate();
@@ -54,10 +54,6 @@ export default function Layout({ children, lists = [], onCreateList }) {
     }
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [location.search, isAuthenticated]);
-
-  const handleLogoClick = () => {
-    navigate('/');
-  };
 
   const handleTabChange = (event, newValue) => {
     navigate(newValue);
@@ -112,131 +108,15 @@ export default function Layout({ children, lists = [], onCreateList }) {
 
   return (
     <>
-      {/* Header - sticky so it stays visible when scrolling */}
-      <Box
-        sx={{
-          position: 'sticky',
-          top: 0,
-          zIndex: 1100,
-          bgcolor: 'background.paper',
-          borderBottom: 1,
-          borderColor: 'divider',
-          py: 2,
-        }}
-      >
-        <Container maxWidth="lg">
-          {/* Top row: Logo and Auth */}
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              mb: 2,
-            }}
-          >
-            {/* Logo */}
-            <Box
-              sx={{ display: 'flex', alignItems: 'center', gap: 1, cursor: 'pointer' }}
-              onClick={handleLogoClick}
-            >
-              <Yard sx={{ fontSize: 40, color: 'success.main' }} />
-              <Typography variant="h4" component="h1" sx={{ color: 'heading' }}>
-                Violetteer
-              </Typography>
-            </Box>
-
-            {/* Auth UI */}
-            <Box>
-              {loading ? (
-                <CircularProgress size={24} />
-              ) : isAuthenticated ? (
-                <>
-                  {/* User Avatar - clickable to open menu */}
-                  <IconButton onClick={handleUserMenuOpen}>
-                    <Avatar
-                      src={profile?.image}
-                      sx={{ bgcolor: 'primary.main', width: 36, height: 36 }}
-                    >
-                      {getUserInitials()}
-                    </Avatar>
-                  </IconButton>
-
-                  {/* User Menu Dropdown */}
-                  <Menu
-                    anchorEl={userMenuAnchor}
-                    open={Boolean(userMenuAnchor)}
-                    onClose={handleUserMenuClose}
-                    anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                    transformOrigin={{ vertical: 'top', horizontal: 'right' }}
-                  >
-                    <MenuItem
-                      onClick={() => {
-                        if (profile?.username) {
-                          handleUserMenuClose();
-                          navigate(`/user/${profile.username}`);
-                        }
-                      }}
-                      sx={{
-                        opacity: 1,
-                        cursor: profile?.username ? 'pointer' : 'default',
-                        '&:hover': {
-                          backgroundColor: profile?.username ? undefined : 'transparent',
-                        }
-                      }}
-                    >
-                      <Box>
-                        <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
-                          {user?.name || 'User'}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {user?.email}
-                        </Typography>
-                      </Box>
-                    </MenuItem>
-                    <Divider />
-                    <MenuItem
-                      onClick={() => {
-                        handleUserMenuClose();
-                        navigate('/settings');
-                      }}
-                    >
-                      <Settings fontSize="small" sx={{ mr: 1 }} />
-                      Settings
-                    </MenuItem>
-                    {isAdmin && (
-                      <MenuItem
-                        onClick={() => {
-                          handleUserMenuClose();
-                          navigate('/admin');
-                        }}
-                      >
-                        <AdminPanelSettings fontSize="small" sx={{ mr: 1 }} />
-                        Admin Dashboard
-                      </MenuItem>
-                    )}
-                    <Divider />
-                    <MenuItem onClick={handleLogout}>
-                      <Logout fontSize="small" sx={{ mr: 1 }} />
-                      Sign Out
-                    </MenuItem>
-                  </Menu>
-                </>
-              ) : (
-                /* Login Button */
-                <Button
-                  variant="outlined"
-                  startIcon={<Login />}
-                  onClick={() => setShowAuthDialog(true)}
-                >
-                  Sign In
-                </Button>
-              )}
-            </Box>
-          </Box>
-
+      <header className="site-header">
+        <nav className="site-nav browse-width" aria-label="Main">
+          <Link className="site-brand" to="/">
+            <img src="/violet.svg" width="36" height="36" alt="" />
+            Violetteer
+          </Link>
           {/* Navigation Tabs */}
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-            <Tabs value={currentTabValue} onChange={handleTabChange} sx={{ flex: 1 }}>
+          <Box className="site-tabs">
+            <Tabs value={currentTabValue} onChange={handleTabChange} variant="scrollable" scrollButtons="auto" sx={{ flex: 1 }}>
               {tabs.map((tab) => (
                 <Tab key={tab.value} label={tab.label} value={tab.value} />
               ))}
@@ -252,8 +132,104 @@ export default function Layout({ children, lists = [], onCreateList }) {
               </IconButton>
             )}
           </Box>
-        </Container>
-      </Box>
+          <Box sx={{ ml: 'auto' }}>
+            {loading ? (
+              <CircularProgress size={24} />
+            ) : isAuthenticated ? (
+              <>
+                {/* User Avatar - clickable to open menu */}
+                <IconButton aria-label="Account menu" onClick={handleUserMenuOpen}>
+                  <Avatar
+                    src={profile?.image}
+                    sx={{ bgcolor: 'primary.main', width: 36, height: 36 }}
+                  >
+                    {getUserInitials()}
+                  </Avatar>
+                </IconButton>
+
+                {/* User Menu Dropdown */}
+                <Menu
+                  anchorEl={userMenuAnchor}
+                  open={Boolean(userMenuAnchor)}
+                  onClose={handleUserMenuClose}
+                  anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
+                  transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                >
+                  <MenuItem
+                    onClick={() => {
+                      if (profile?.username) {
+                        handleUserMenuClose();
+                        navigate(`/user/${profile.username}`);
+                      }
+                    }}
+                    sx={{
+                      opacity: 1,
+                      cursor: profile?.username ? 'pointer' : 'default',
+                      '&:hover': {
+                        backgroundColor: profile?.username ? undefined : 'transparent',
+                      }
+                    }}
+                  >
+                    <Box>
+                      <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+                        {user?.name || 'User'}
+                      </Typography>
+                      <Typography variant="caption" color="text.secondary">
+                        {user?.email}
+                      </Typography>
+                    </Box>
+                  </MenuItem>
+                  <Divider />
+                  <MenuItem
+                    onClick={() => {
+                      handleUserMenuClose();
+                      navigate('/settings');
+                    }}
+                  >
+                    <Settings fontSize="small" sx={{ mr: 1 }} />
+                    Settings
+                  </MenuItem>
+                  {isAdmin && (
+                    <MenuItem
+                      onClick={() => {
+                        handleUserMenuClose();
+                        navigate('/admin');
+                      }}
+                    >
+                      <AdminPanelSettings fontSize="small" sx={{ mr: 1 }} />
+                      Admin Dashboard
+                    </MenuItem>
+                  )}
+                  {isAdmin && (
+                    <MenuItem onClick={() => {
+                      handleUserMenuClose();
+                      navigate('/admin/name-reviews');
+                    }}>
+                      <Translate fontSize="small" sx={{ mr: 1 }} />
+                      Review grower names
+                    </MenuItem>
+                  )}
+                  <Divider />
+                  <MenuItem onClick={handleLogout}>
+                    <Logout fontSize="small" sx={{ mr: 1 }} />
+                    Sign Out
+                  </MenuItem>
+                </Menu>
+              </>
+            ) : (
+              /* Login Button */
+              <Button
+                variant="outlined"
+                startIcon={<PersonOutlined />}
+                sx={{ textTransform: 'none', borderRadius: 2, color: 'var(--plum)', borderColor: 'var(--stroke)' }}
+                onClick={() => setShowAuthDialog(true)}
+              >
+                Sign in
+              </Button>
+            )}
+          </Box>
+        </nav>
+      </header>
 
       {/* Page Content - flex: 1 ensures it fills remaining space */}
       <Box sx={{ flex: 1, py: 3 }}>

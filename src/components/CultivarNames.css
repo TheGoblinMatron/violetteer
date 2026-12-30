@@ -1,0 +1,69 @@
+.cultivar-detail {
+  display: grid;
+  gap: 22px;
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-areas: "names" "photo" "facts" "community";
+  align-items: start;
+}
+.cultivar-photo { grid-area: photo; }
+.cultivar-facts { grid-area: facts; }
+.cultivar-community { grid-area: community; }
+.cultivar-names {
+  grid-area: names;
+  --accent: light-dark(#67418a, #dfc3fa);
+  --secondary: light-dark(#6a6371, #c6c0ce);
+  color: light-dark(#33273e, #f1ecf6);
+  overflow-wrap: anywhere;
+}
+.listing-info, .listing-title, .grower-names dt, .grower-names dd {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.listing-info {
+  color: var(--secondary);
+  font-size: .78rem;
+  font-weight: 550;
+}
+.listing-info span:first-child {
+  text-transform: uppercase;
+  letter-spacing: .09em;
+  font-size: .7rem;
+}
+.listing-title h1 {
+  font: 600 clamp(1.55rem, 3vw, 2rem)/1.16 Georgia, serif;
+  margin: 5px 0 0;
+  letter-spacing: -.025em;
+}
+.grower-names {
+  background: light-dark(#f8f5fb, #272332);
+  border: 1px solid light-dark(#e7deef, #494155);
+  border-radius: 12px;
+  margin-top: 16px;
+  padding: 14px 16px;
+}
+.grower-names h2 { font-size: .875rem; color: var(--accent); margin: 0; }
+.grower-names dl { margin: 0; }
+.grower-names dl > div { margin-top: 10px; }
+.grower-names dl > div + div { border-top: 1px solid light-dark(#e7deef, #494155); padding-top: 10px; }
+.grower-names dt, .grower-names small { color: var(--secondary); font-size: .78rem; }
+.grower-names dt { flex-wrap: wrap; }
+.grower-names a { color: var(--accent); display: inline-flex; align-items: center; gap: 4px; }
+.grower-names a:hover { text-decoration: underline; }
+.grower-names dd { margin: 0; font-weight: 550; line-height: 1.3; }
+.grower-names small { display: block; margin-top: 8px; }
+.cultivar-names .MuiIconButton-root { color: var(--accent); flex-shrink: 0; }
+@media (min-width: 660px) {
+  .cultivar-detail {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr);
+    grid-template-areas: "photo names" "community facts";
+  }
+}
+@media (min-width: 1000px) {
+  .cultivar-detail {
+    grid-template-columns: minmax(0, 4fr) minmax(0, 5fr) minmax(0, 3fr);
+    grid-template-areas: "photo names community" "photo facts community";
+    grid-template-rows: auto 1fr;
+  }
+}

@@ -175,6 +175,42 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     assert.deepEqual(await request('admin', '/plants/1', 200, 'PUT', {}), identity);
   });
 
+  await t.test('admin reviews preserve the listing and respect account access', async () => {
+    const source = await db.plant.create({ data: {
+      name: 'ЕК-Белыи Танец', alias: 'EK-Belyi Tanets', recNum: 16809,
+      regNum: '10170', engTrans: 'Possibly: White Dance',
+    } });
+    const { id, regNum } = source;
+    const identityOnly = { id, name: source.alias, regNum };
+    const queue = '/admin/name-reviews';
+    const path = queue + '/' + id + '/cyrillic';
+    await request(null, queue, 401);
+    await request('paid', queue, 403);
+    const [spelling, translation] = await request('admin', queue);
+    assert.equal(spelling.listing, identityOnly.name);
+    assert.equal(translation.kind, 'english');
+    const body = { source: spelling.source, revision: 0, value: 'ЕК-Белый Танец' };
+    await request('free', path, 403, 'POST', body);
+    await request('admin', path, 201, 'POST', body);
+    await request('admin', path, 409, 'POST', body);
+    assert.deepEqual(await db.plant.findUnique({ where: { id } }), source);
+    for (const query of [source.name, body.value, 'White Dance']) {
+      const page = await request('free', '/plants?search=' + encodeURIComponent(query));
+      assert.deepEqual(page.plants, [identityOnly]);
+    }
+    assert.deepEqual(await request('admin', '/plants/' + id), identityOnly);
+    const paid = await request('paid', '/plants/' + id);
+    assert.equal(paid.names.additional[0].text, body.value);
+    assert.ok(paid.names.additional[0].reviewed);
+    assert.ok(paid.names.additional[1].suggested);
+    assert.ok(!('recNum' in paid || 'nameReviews' in paid));
+    await request('admin', '/plants/' + id, 409, 'PUT', { name: 'Other' });
+    await db.plant.update({ where: { id }, data: { contributionStatus: 'pending' } });
+    assert.deepEqual(await request('admin', queue), []);
+    await request('admin', path, 404, 'POST', body);
+    assert.equal((await request('free', '/plants?search=Tanets')).total, 0);
+  });
+
   await t.test('expiry preserves personal history, isolates owners and clears nested data', async () => {
     const session = await request('paid', '/auth/get-session');
     assert.equal(session.catalog.full, true);

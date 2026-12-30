@@ -1,6 +1,7 @@
 // ListView.jsx - Display plants in a specific list
-import { Container, Grid, Typography, Box, IconButton, TextField, Button, Chip } from '@mui/material';
+import { Container, Typography, Box, IconButton, TextField, Button, Chip } from '@mui/material';
 import { Close, Edit, Save, Cancel, Public, Lock, Settings, Add, Print } from '@mui/icons-material';
+import { useAuth } from '../context/AuthContext';
 import { useState } from 'react';
 import PlantCard from './PlantCard';
 import CreateListDialog from './CreateListDialog';
@@ -8,6 +9,7 @@ import AddPlantToListDialog from './AddPlantToListDialog';
 import PrintLabelsDialog from './PrintLabelsDialog';
 
 export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUserPlant, onAddToList, onUpdateList, onDeleteList, onCreateCustomPlant, lists, allPlantsLoading }) {
+  const { fullCatalog } = useAuth();
   const [editingNotes, setEditingNotes] = useState({});
   const [notesValues, setNotesValues] = useState({});
   const [showEditDialog, setShowEditDialog] = useState(false);
@@ -162,13 +164,13 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
         </Box>
         
         <Box sx={{ display: 'flex', gap: 1 }}>
-          <Button
+          {fullCatalog && <Button
             variant="outlined"
             startIcon={<Print />}
             onClick={() => setShowPrintDialog(true)}
           >
             Print Labels
-          </Button>
+          </Button>}
           <Button
             variant="contained"
             color="success"
@@ -180,79 +182,73 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
         </Box>
       </Box>
 
-      <Grid container spacing={2}>
+      <div className="plant-grid personal-grid">
         {list.listPlants.map((listPlant) => {
           const getPlantDisplay = (lp) => lp.userPlant.catalogPlant ?? { name: lp.userPlant.customName || 'Unavailable cultivar', hybridizer: lp.userPlant.customHybridizer, habit: lp.userPlant.customHabit, primaryPhoto: null };
           const plantDisplay = getPlantDisplay(listPlant);
           const customNotes = listPlant.userPlant?.customNotes;
           return (
-            <Grid size={{ xs: 12, sm: 6, md: 4 }} key={listPlant.id}>
-              <Box>
-                <PlantCard
-                  plant={plantDisplay}
-                  isOwned={false}
-                  isWishlisted={false}
-                  onRemove={() => onRemoveFromList(list.id, listPlant.userPlantId)}
-                  showActions={false}
-                  showRemove={true}
-                />
+            <Box key={listPlant.id}>
+              <PlantCard
+                plant={plantDisplay}
+                onRemove={() => onRemoveFromList(list.id, listPlant.userPlantId)}
+              />
 
-                {/* Personal notes section - compact */}
-                <Box sx={{ mt: 1, p: 1, bgcolor: 'background.inset', borderRadius: 1 }}>
-                  {editingNotes[listPlant.id] ? (
-                    <Box>
-                      <TextField
-                        fullWidth
-                        multiline
-                        rows={2}
-                        value={notesValues[listPlant.id] || ''}
-                        onChange={(e) => setNotesValues({ ...notesValues, [listPlant.id]: e.target.value })}
-                        placeholder="Add notes..."
+              {/* Personal notes section - compact */}
+              <Box sx={{ mt: 1, p: 1, bgcolor: 'background.inset', borderRadius: 1 }}>
+                {editingNotes[listPlant.id] ? (
+                  <Box>
+                    <TextField
+                      fullWidth
+                      multiline
+                      rows={2}
+                      value={notesValues[listPlant.id] || ''}
+                      onChange={(e) => setNotesValues({ ...notesValues, [listPlant.id]: e.target.value })}
+                      placeholder="Add notes..."
+                      size="small"
+                      sx={{ mb: 0.5 }}
+                    />
+                    <Box sx={{ display: 'flex', gap: 0.5 }}>
+                      <Button
                         size="small"
-                        sx={{ mb: 0.5 }}
-                      />
-                      <Box sx={{ display: 'flex', gap: 0.5 }}>
-                        <Button
-                          size="small"
-                          variant="contained"
-                          onClick={() => handleSaveNotes(list.id, listPlant.userPlantId, listPlant.id)}
-                          sx={{ minWidth: 0, px: 1.5 }}
-                        >
-                          Save
-                        </Button>
-                        <Button
-                          size="small"
-                          onClick={() => handleCancelEdit(listPlant.id)}
-                          sx={{ minWidth: 0, px: 1 }}
-                        >
-                          Cancel
-                        </Button>
-                      </Box>
-                    </Box>
-                  ) : (
-                    <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5 }}>
-                      <Typography
-                        variant="caption"
-                        color="text.secondary"
-                        sx={{ flex: 1, fontStyle: customNotes ? 'normal' : 'italic' }}
+                        variant="contained"
+                        onClick={() => handleSaveNotes(list.id, listPlant.userPlantId, listPlant.id)}
+                        sx={{ minWidth: 0, px: 1.5 }}
                       >
-                        {customNotes || 'No notes'}
-                      </Typography>
-                      <IconButton
+                        Save
+                      </Button>
+                      <Button
                         size="small"
-                        onClick={() => handleStartEditNotes(listPlant.id, customNotes)}
-                        sx={{ p: 0.25, ml: 0.5 }}
+                        onClick={() => handleCancelEdit(listPlant.id)}
+                        sx={{ minWidth: 0, px: 1 }}
                       >
-                        <Edit sx={{ fontSize: 14 }} />
-                      </IconButton>
+                        Cancel
+                      </Button>
                     </Box>
-                  )}
-                </Box>
+                  </Box>
+                ) : (
+                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5 }}>
+                    <Typography
+                      variant="caption"
+                      color="text.secondary"
+                      sx={{ flex: 1, overflowWrap: 'anywhere', fontStyle: customNotes ? 'normal' : 'italic' }}
+                    >
+                      {customNotes || 'No notes'}
+                    </Typography>
+                    <IconButton
+                      size="small"
+                      onClick={() => handleStartEditNotes(listPlant.id, customNotes)}
+                      sx={{ p: 0.25, ml: 0.5 }}
+                    >
+                      <Edit sx={{ fontSize: 14 }} />
+                    </IconButton>
+                  </Box>
+                )}
               </Box>
-            </Grid>
+            </Box>
           );
         })}
-      </Grid>
+      </div>
 
       {/* Edit List Dialog */}
       <CreateListDialog
@@ -274,11 +270,11 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
       />
 
       {/* Print Labels Dialog */}
-      <PrintLabelsDialog
+      {fullCatalog && <PrintLabelsDialog
         open={showPrintDialog}
         onClose={() => setShowPrintDialog(false)}
         plants={list.listPlants.map(lp => lp.userPlant.catalogPlant ?? { name: lp.userPlant.customName || 'Unavailable cultivar', hybridizer: lp.userPlant.customHybridizer, habit: lp.userPlant.customHabit, primaryPhoto: null })}
-      />
+      />}
     </Container>
   );
 }

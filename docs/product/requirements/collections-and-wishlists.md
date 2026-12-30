@@ -50,6 +50,12 @@ Self-defined plants must not become globally searchable cultivars merely because
 
 **Proposed.** Free users should be able to import and export CSV data for their own collection. Exports must include only catalog fields the user is entitled to view and must not provide a route for extracting the paid catalog.
 
+### COL-010 — Personal label names
+
+**Decided direction.** A grower can include the Cyrillic name and English translation on a personal label without changing the catalog listing. Label choices do not change the cultivar, publication status or access rights.
+
+**Prototype for review.** Require full catalog access for custom label printing and label CSVs. Keep the catalog name first. Offer separate optional lines for Cyrillic, English translation and alias when available. Omit missing and duplicate values. Exclude suggestions unless the grower opts in, then mark them with a question mark. Where suggested spellings differ, let the grower choose one per cultivar. Apply the same name choices to the preview, printout and label CSV. Custom plants retain the grower's own text.
+
 ## Core acceptance journey
 
 ```text

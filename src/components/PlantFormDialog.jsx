@@ -39,6 +39,9 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
   // Admin authority survives expiry. Never submit blanks for fields that the
   // server omitted from an existing record.
   const identityOnly = isEditing && !fullCatalog;
+  const protectedName = plant && (!!plant.regNum || !!plant.names?.additional.some(form => form.kind === 'cyrillic'));
+  const converted = plant?.alias && plant.alias === plant.name;
+  const proposedTranslation = /^Possibly:/i.test(plant?.engTrans);
   
   const [formData, setFormData] = useState({
     name: '',
@@ -180,11 +183,12 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
           {!photoOnly && <>
           <TextField
             label="Cultivar Name"
-            value={formData.name}
+            value={converted ? plant.names.listing : formData.name}
+            disabled={protectedName}
             onChange={handleChange('name')}
             required
             fullWidth
-            helperText="e.g., Aca's Lady Jane or Зимова Казка"
+            helperText={protectedName ? 'Catalog name corrections require registry review.' : "e.g., Aca's Lady Jane or Зимова Казка"}
           />
 
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
@@ -271,17 +275,19 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
                 <TextField
                   label="English Translation"
                   value={formData.engTrans}
+                  disabled={proposedTranslation}
                   onChange={handleChange('engTrans')}
                   fullWidth
-                  helperText="For non-English names, e.g., 'Winter Fairy Tale'"
+                  helperText={proposedTranslation ? 'Use Review grower names to correct this proposal.' : "For non-English names, e.g., 'Winter Fairy Tale'"}
                 />
 
                 <TextField
                   label="Alias / Alternative Name"
+                  disabled={converted}
                   value={formData.alias}
                   onChange={handleChange('alias')}
                   fullWidth
-                  helperText="Other names this cultivar is known by"
+                  helperText={converted ? 'The original listing is preserved here from the legacy import.' : 'Other names this cultivar is known by'}
                 />
 
                 <TextField

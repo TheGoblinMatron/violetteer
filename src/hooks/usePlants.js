@@ -134,6 +134,7 @@ export function usePlants() {
     try {
       const response = await catalogFetch(`${API_URL}/plants/${plantData.id}`, {
         method: 'PUT',
+        credentials: 'include',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(plantData),
       });
@@ -165,6 +166,7 @@ export function usePlants() {
     try {
       const response = await catalogFetch(`${API_URL}/plants/${plantId}`, {
         method: 'DELETE',
+        credentials: 'include',
       });
 
       if (!response.ok) {
@@ -189,7 +191,14 @@ export function usePlants() {
     return catalogPlants.find((p) => p.id === plantId);
   };
 
+  function applyReviewedNames(plantId, names) {
+    const update = plants => plants.map(plant => plant.id === plantId ? { ...plant, names } : plant);
+    setCatalogPlants(update);
+    setAllPlants(update);
+  }
+
   return {
+    applyReviewedNames,
     // State
     catalogPlants,
     allPlants,

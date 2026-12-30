@@ -1,3 +1,4 @@
+import CultivarNames from './CultivarNames';
 /**
  * PlantDetail.jsx - Ravelry-inspired plant detail page
  *
@@ -18,7 +19,6 @@ import {
   IconButton,
   Chip,
   TextField,
-  Grid,
   Tooltip,
 } from '@mui/material';
 import {
@@ -190,10 +190,9 @@ export default function PlantDetail({
           </Box>
         </Box>
 
-        {/* 3-Column Grid Layout */}
-        <Grid container spacing={3} sx={{ flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
-          {/* Column 1: Photo Gallery */}
-          <Grid size={{ xs: 12, md: 4 }} sx={{ minWidth: 0 }}>
+        <div className="cultivar-detail">
+          <CultivarNames plant={plant} />
+          <div className="cultivar-photo">
             {/* Primary photo (or fallback) */}
             {cover ? (
               <Box>
@@ -293,32 +292,13 @@ export default function PlantDetail({
                 />
               </>
             )}
-          </Grid>
-
-          {/* Column 2: Name & Description */}
-          <Grid size={{ xs: 12, md: 5 }} sx={{ minWidth: 0 }}>
-            {/* Plant name & description */}
-            <Paper sx={{ p: 3, mb: 3 }}>
-              <Typography variant="h4" component="h1" sx={{ fontWeight: 500, color: 'heading' }}>
-                {plant.name}
-              </Typography>
-
-              {/* Alias and English translation - directly under name */}
-              {plant.alias && (
-                <Typography variant="body2" color="text.secondary">
-                  Also known as: {plant.alias}
-                </Typography>
-              )}
-              {plant.engTrans && (
-                <Typography variant="body2" color="text.secondary">
-                  English: {plant.engTrans}
-                </Typography>
-              )}
-
-              {/* Compact description */}
-              <Typography variant="body1" sx={{ mt: 2, lineHeight: 1.6, wordWrap: 'break-word' }}>
-                {plant.description || (plant.regNum && `Registration number ${plant.regNum}`)}
-              </Typography>
+          </div>
+          <div className="cultivar-facts">
+            <Paper sx={{ p: 2.5, mb: 3 }}>
+              {fullCatalog && <Typography variant="subtitle2">Catalog description</Typography>}
+              {plant.description && <Typography variant="body1" sx={{ mt: 2, lineHeight: 1.6, wordWrap: 'break-word' }}>
+                {plant.description}
+              </Typography>}
               {!fullCatalog && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
                 Full descriptions and official photos require active catalog access.
               </Typography>}
@@ -399,10 +379,10 @@ export default function PlantDetail({
                 </Paper>
               );
             })()}
-          </Grid>
+          </div>
 
           {/* Column 3: Community Stats & User Lists */}
-          <Grid size={{ xs: 12, md: 3 }} sx={{ minWidth: 0, flexShrink: 0 }}>
+          <div className="cultivar-community">
             {/* Community Stats */}
             {fullCatalog && <Paper sx={{ p: 3, mb: 3 }}>
               <Typography variant="h6" gutterBottom>
@@ -558,8 +538,8 @@ export default function PlantDetail({
                 Create New List
               </Button>
             </Paper>
-          </Grid>
-        </Grid>
+          </div>
+        </div>
       </Container>
 
       {/* Dialogs */}

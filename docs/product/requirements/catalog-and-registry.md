@@ -41,6 +41,10 @@ Content from a lower-authority layer must never silently overwrite or visually i
 
 Aliases improve matching but are not official alternatives. Alias records should retain source and review state.
 
+**Decided.** Keep the published AVSA spelling as the primary name. When available, show Cyrillic script and English meaning separately for growers. A spelling in Latin letters can itself be the published listing. Do not repeat it as an alias or infer a translation from it.
+
+**Prototype for review.** Show copyable names under the catalog heading and a personal label preview. Distinguish grower sources from unverified suggestions. When an earlier conversion exchanged the First Class name and alias, use the source spelling for display only after matching both the source record and the original spelling. Preserve the raw fields. This source check does not establish AVSA approval.
+
 ### CAT-005 — Official corrections
 
 **Decided.** Known or suspected misspellings in official records remain displayed until the registration committee approves a correction. Search or authoring tools may suggest a correction without changing the official value.
@@ -52,6 +56,12 @@ Aliases improve matching but are not official alternatives. Alias records should
 ### CAT-007 — Search
 
 **Decided.** Signed-in users should be able to find cultivars through intelligent name search, including official names, translations, transliterations, accepted aliases, and common label variants. Matching through an alias must still present the official name as authoritative.
+
+**Prototype for review.** Catalog and add-to-list searches ignore case, spacing, dashes and apostrophes on handwritten labels. Show which additional name matched when the account has access to that field. Identity-only results show the catalog name and registration number while still supporting searches across all names. Return each cultivar once even if several names match, and keep different cultivars with identical labels separate. Require a choice between equally good matches when adding to a list. Unverified spellings may help find a record but must carry a suggestion label.
+
+**Result layout.** Grid results use fixed-width cards. The number of columns adapts to the available space. Short names, missing photos, and incomplete rows keep the same column alignment. A missing photo reserves the same area as a photograph and is clearly labeled.
+
+**Prototype for review.** Show bloom color and photo filters beside the results on wide screens and behind a Filters button on smaller screens. Keep applied filters visible with the results. Collectors can switch between a grid and a list and toggle descriptions in either view.
 
 ### CAT-008 — Hybridizer publication
 
@@ -72,6 +82,12 @@ Aliases improve matching but are not official alternatives. Alias records should
 ### CAT-012 — Publication control
 
 **Decided direction.** The platform must support catalog releases and prevent premature publication, including AVSA's magazine-first release requirement captured during discovery.
+
+### CAT-013 — Grower name review
+
+**Decided.** Administrators can approve or correct conflicting Cyrillic spellings and proposed English translations independently. These decisions apply to supplemental grower names only. Preserve the AVSA listing, source proposals, grower-owned labels and community contributions. An administrator's review does not imply AVSA approval.
+
+**Prototype for review.** Queue differing Cyrillic pairs and English proposals marked “Possibly:”. Record the reviewer, time, original proposal and successive decisions. An approved name replaces the suggestion in grower displays and label options. Keep original Cyrillic spellings searchable for handwritten labels. A changed proposal requires fresh review. Use the existing admin role for this prototype.
 
 ## Open areas
 

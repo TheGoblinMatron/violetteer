@@ -1,3 +1,5 @@
+import { registerNameReviewRoutes } from './lib/nameReviews.js';
+import { changesListing, findCatalogPage, withNames, catalogResult, listWithNames, userPlantWithNames } from './lib/catalogNames.js';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import express from 'express';
@@ -9,7 +11,7 @@ import { auth } from './lib/auth.js';
 import { requireAuth, optionalAuth, requireAdmin, requireCatalogEditor } from './middleware/auth.js';
 import { canDeletePhoto, canSetCoverPhoto } from './lib/auth-helpers.js';
 import {
-  catalogPhotos, catalogSelect, editableFields, listInclude, publishedPlant,
+  catalogPhotos, catalogReadSelect, editableFields, listInclude, publishedPlant,
   reviewSelect, userPlantInclude,
 } from './lib/catalog.js';
 import { generateDescription } from './lib/plantDescription.js';
@@ -98,6 +100,7 @@ const authLimiter = rateLimit({
 app.use('/api/auth', authLimiter, toNodeHandler(auth));
 
 app.use(express.json());
+registerNameReviewRoutes(app, prisma, requireAdmin);
 
 // ===== USER PROFILES =====
 
@@ -512,17 +515,6 @@ app.get('/api/plants', requireAuth, async (req, res) => {
     // Combine all filters into a single AND array for proper logic
     const andConditions = [];
 
-    // Search term filters
-    if (searchTerms.length > 0) {
-      searchTerms.forEach(term => {
-        andConditions.push({
-          OR: ['name', 'alias', 'engTrans'].map(field => ({
-            [field]: { contains: term, mode: 'insensitive' },
-          })),
-        });
-      });
-    }
-
     // Tag filters
     if (tagFilters.length > 0) {
       tagFilters.forEach(tagName => {
@@ -553,17 +545,10 @@ app.get('/api/plants', requireAuth, async (req, res) => {
     };
     const orderBy = orderByOptions[sortBy] || orderByOptions.name;
 
-    // Run two queries in parallel for efficiency
-    const [plants, total] = await Promise.all([
-      prisma.plant.findMany({
-        where,
-        orderBy,
-        skip,
-        take: limit,
-        select: catalogSelect(req.fullCatalog),
-      }),
-      prisma.plant.count({ where }),
-    ]);
+    const { plants, total } = await findCatalogPage(prisma, {
+      where, searchTerms, sortBy, orderBy: [...orderBy, { id: 'asc' }], skip, limit,
+      select: catalogReadSelect(req.fullCatalog), full: req.fullCatalog,
+    });
 
     // Calculate total pages
     const totalPages = Math.ceil(total / limit);
@@ -586,9 +571,9 @@ app.get('/api/plants/all', requireAuth, async (req, res) => {
     const plants = await prisma.plant.findMany({
       orderBy: { name: 'asc' },
       where: publishedPlant,
-      select: catalogSelect(req.fullCatalog),
+      select: catalogReadSelect(req.fullCatalog),
     });
-    res.json(plants);
+    res.json(plants.map(row => catalogResult(row, req.fullCatalog)));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -600,7 +585,7 @@ app.get('/api/plants/:id', requireAuth, async (req, res) => {
 
   const plant = await prisma.plant.findUnique({
     where: { id: plantId, ...publishedPlant },
-    select: catalogSelect(req.fullCatalog, true),
+    select: catalogReadSelect(req.fullCatalog, true),
   });
   if (!plant) return res.status(404).json({ error: 'Plant not found' });
 
@@ -609,7 +594,7 @@ app.get('/api/plants/:id', requireAuth, async (req, res) => {
       where: { userPlant: { catalogPlantId: plantId }, list: { name: 'Wishlist' } },
     });
   }
-  res.json(plant);
+  res.json(catalogResult(plant, req.fullCatalog));
 });
 
 app.post('/api/plants', requireCatalogEditor, async (req, res) => {
@@ -618,9 +603,9 @@ app.post('/api/plants', requireCatalogEditor, async (req, res) => {
     const generatedDescription = generateDescription(plantData);
     const plant = await prisma.plant.create({
       data: { ...plantData, description: generatedDescription },
-      select: catalogSelect(req.fullCatalog),
+      select: catalogReadSelect(req.fullCatalog),
     });
-    res.json(plant);
+    res.json(catalogResult(plant, req.fullCatalog));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -654,9 +639,18 @@ app.put('/api/plants/:id', requireCatalogEditor, async (req, res) => {
       return res.status(404).json({ error: 'Plant not found' });
     }
 
-    // Merge current data with updates to generate accurate description
+    const listing = withNames(currentPlant).names?.listing ?? currentPlant.name;
+    // The identity-only editor sees the projected listing, never the raw conversion.
+    if (updateData.name === listing) delete updateData.name;
+    if (changesListing(currentPlant, updateData)) {
+      return res.status(409).json({ error: 'A catalog name correction requires registry review.' });
+    }
+    if (/^Possibly:/i.test(currentPlant.engTrans) && 'engTrans' in updateData &&
+        updateData.engTrans !== currentPlant.engTrans) {
+      return res.status(409).json({ error: 'Use Review grower names to correct this translation.' });
+    }
     const mergedData = { ...currentPlant, ...updateData };
-    const generatedDescription = generateDescription(mergedData);
+    const generatedDescription = generateDescription({ ...mergedData, name: updateData.name ?? listing });
 
     const plant = await prisma.plant.update({
       where: { id: parseInt(req.params.id), ...publishedPlant },
@@ -664,9 +658,9 @@ app.put('/api/plants/:id', requireCatalogEditor, async (req, res) => {
         ...updateData,
         description: generatedDescription,
       },
-      select: catalogSelect(req.fullCatalog),
+      select: catalogReadSelect(req.fullCatalog),
     });
-    res.json(plant);
+    res.json(catalogResult(plant, req.fullCatalog));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -703,7 +697,7 @@ app.get('/api/lists', requireAuth, async (req, res) => {
         { createdAt: 'asc' }
       ]
     });
-    res.json(lists);
+    res.json(lists.map(list => listWithNames(list, req.fullCatalog)));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -726,7 +720,7 @@ app.get('/api/lists/:id', requireAuth, async (req, res) => {
     if (!list) {
       return res.status(404).json({ error: 'List not found' });
     }
-    res.json(list);
+    res.json(listWithNames(list, req.fullCatalog));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -949,7 +943,7 @@ app.get('/api/user-plants', requireAuth, async (req, res) => {
       include: userPlantInclude(req.fullCatalog),
       orderBy: { createdAt: 'asc' }
     });
-    res.json(userPlants);
+    res.json(userPlants.map(row => userPlantWithNames(row, req.fullCatalog)));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -969,7 +963,7 @@ app.post('/api/user-plants', requireAuth, async (req, res) => {
         where: { userId: req.user.id, catalogPlantId: parseInt(catalogPlantId) },
         include: userPlantInclude(req.fullCatalog)
       });
-      if (existing) return res.json(existing);
+      if (existing) return res.json(userPlantWithNames(existing, req.fullCatalog));
       const published = await prisma.plant.findUnique({
         where: { id: parseInt(catalogPlantId), ...publishedPlant },
         select: { id: true },
@@ -987,7 +981,7 @@ app.post('/api/user-plants', requireAuth, async (req, res) => {
       include: userPlantInclude(req.fullCatalog)
     });
 
-    res.json(userPlant);
+    res.json(userPlantWithNames(userPlant, req.fullCatalog));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -1011,7 +1005,7 @@ app.put('/api/user-plants/:id', requireAuth, async (req, res) => {
       data: { customName, customHybridizer, customBlossom, customFoliage, customHabit, customNotes, dateAcquired, sourceNotes },
       include: userPlantInclude(req.fullCatalog)
     });
-    res.json(updated);
+    res.json(userPlantWithNames(updated, req.fullCatalog));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }

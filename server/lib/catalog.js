@@ -1,3 +1,4 @@
+import { nameReviewSelect } from './catalogNames.js';
 import { PHOTO_SOURCES } from './photo-constants.js';
 
 // Imported rows have no contribution workflow. Unknown states stay unpublished.
@@ -55,8 +56,17 @@ export function catalogSelect(full, detail = false) {
   };
 }
 
+// Read the conversion keys only inside the API. catalogResult removes them
+// before returning any identity, including nested collection responses.
+export function catalogReadSelect(full, detail = false) {
+  return {
+    ...catalogSelect(full, detail), recNum: true, alias: true,
+    ...(full && { nameReviews: nameReviewSelect }),
+  };
+}
+
 export function userPlantInclude(full) {
-  return { catalogPlant: { where: publishedPlant, select: catalogSelect(full) } };
+  return { catalogPlant: { where: publishedPlant, select: catalogReadSelect(full) } };
 }
 
 export function listInclude(userId, full) {

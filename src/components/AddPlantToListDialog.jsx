@@ -10,7 +10,9 @@
  * private to the user. Later, users can request to contribute
  * their custom plant to the catalog for review.
  */
-import { useState, useEffect } from 'react';
+import { matchName, nameLabel, namesFor, searchKey } from '../../shared/cultivarNames';
+import { useAuth } from '../context/AuthContext';
+import { useState, useMemo, useEffect } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -25,79 +27,63 @@ import {
   ListItemText,
   Typography,
   Divider,
-  Chip,
   CircularProgress,
 } from '@mui/material';
-import { LocalFlorist, Person } from '@mui/icons-material';
+import { Person } from '@mui/icons-material';
 
 export default function AddPlantToListDialog({ open, listId, allPlants, allPlantsLoading, onClose, onAddExisting, onCreateNew }) {
   const [searchQuery, setSearchQuery] = useState('');
   const [showingSuggestions, setShowingSuggestions] = useState(false);
 
-  useEffect(() => {
-    if (!open) {
-      setSearchQuery('');
-      setShowingSuggestions(false);
-    }
-  }, [open]);
-
-  /**
-   * Smart search with prioritized results
-   *
-   * Sorting priority:
-   * 1. Exact match (case-insensitive)
-   * 2. Starts with the search term
-   * 3. Contains the search term
-   *
-   * This ensures the most relevant results appear first,
-   * reducing the chance of accidentally creating duplicates.
-   */
-  const getFilteredAndSortedPlants = () => {
-    if (searchQuery.trim().length === 0) {
-      return { suggestions: [], totalMatches: 0, exactMatch: null };
-    }
-
-    const query = searchQuery.toLowerCase().trim();
-
-    // Find all matching plants
-    const allMatches = allPlants.filter(plant =>
-      plant.name.toLowerCase().includes(query)
-    );
-
-    // Sort by relevance: exact match > starts with > contains
-    const sorted = allMatches.sort((a, b) => {
-      const aName = a.name.toLowerCase();
-      const bName = b.name.toLowerCase();
-
-      // Exact match comes first
-      const aExact = aName === query;
-      const bExact = bName === query;
-      if (aExact && !bExact) return -1;
-      if (bExact && !aExact) return 1;
-
-      // "Starts with" comes before "contains"
-      const aStarts = aName.startsWith(query);
-      const bStarts = bName.startsWith(query);
-      if (aStarts && !bStarts) return -1;
-      if (bStarts && !aStarts) return 1;
-
-      // Alphabetical within same category
-      return aName.localeCompare(bName);
-    });
-
-    // Find exact match (if any)
-    const exactMatch = sorted.find(plant =>
-      plant.name.toLowerCase() === query
-    );
-
-    return {
-      suggestions: sorted.slice(0, 5),  // Show top 5
-      totalMatches: allMatches.length,
-      exactMatch,
-    };
+  const closeDialog = () => {
+    setSearchQuery('');
+    setShowingSuggestions(false);
+    onClose();
   };
 
-  const { suggestions, totalMatches, exactMatch } = getFilteredAndSortedPlants();
+  // Free accounts can search supplemental fields, but only the catalog
+  // identity can be returned. Never ship a hidden alias index to the client.
+  const { fullCatalog, catalogFetch } = useAuth();
+  const [remote, setRemote] = useState(null);
+  const query = !fullCatalog && open && showingSuggestions ? searchQuery.trim() : '';
+  useEffect(() => {
+    if (!query) return;
+    const controller = new AbortController();
+    const timer = setTimeout(async () => {
+      try {
+        const params = new URLSearchParams({ search: query, limit: '5' });
+        const response = await catalogFetch(`http://localhost:3001/api/plants?${params}`, { signal: controller.signal });
+        if (!response.ok) throw new Error();
+        const { plants, total } = await response.json();
+        if (!controller.signal.aborted) setRemote({ query, plants, total });
+      } catch {
+        if (!controller.signal.aborted) setRemote({ query, error: true });
+      }
+    }, 250);
+    return () => {
+      clearTimeout(timer);
+      controller.abort();
+    };
+  }, [catalogFetch, query]);
+  const waiting = allPlantsLoading || (query && remote?.query !== query);
+  const failed = query && !waiting && remote?.error;
+  const matches = useMemo(() => {
+    if (!fullCatalog) return remote?.query === query && remote.plants ? remote.plants.map(plant => ({ plant })) : [];
+    const key = searchKey(searchQuery);
+    if (!key) return [];
+    const results = [];
+    for (const plant of allPlants) {
+      const match = matchName(plant, key);
+      if (match) results.push({ plant, ...match });
+    }
+    return results.sort((a, b) =>
+      a.rank - b.rank || namesFor(a.plant).listing.localeCompare(namesFor(b.plant).listing)
+    );
+  }, [allPlants, searchQuery, fullCatalog, remote, query]);
+
+  const suggestions = matches.slice(0, 5);
+  const totalMatches = fullCatalog ? matches.length : remote?.total ?? 0;
+  const exactMatch = matches[0]?.rank === 0;
   const additionalMatches = totalMatches - suggestions.length;
 
   const handleSearchChange = (event) => {
@@ -108,9 +94,7 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
 
   const handleSelectExisting = async (plant) => {
     await onAddExisting(listId, plant.id);
-    setSearchQuery('');
-    setShowingSuggestions(false);
-    onClose();
+    closeDialog();
   };
 
   const handleCreateNew = () => {
@@ -124,30 +108,25 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
       customName: searchQuery.trim()
     }, listId);
     
-    setSearchQuery('');
-    setShowingSuggestions(false);
-    onClose();
+    closeDialog();
   };
 
   const handleKeyDown = (event) => {
     if (event.key === 'Enter') {
       event.preventDefault();
       
-      if (exactMatch) {
-        // If there's an exact match, add that
-        handleSelectExisting(exactMatch);
-      } else if (suggestions.length > 0) {
-        // If there are suggestions but no exact match, add the first suggestion
-        handleSelectExisting(suggestions[0]);
-      } else if (searchQuery.trim()) {
-        // No matches, create new
+      if (waiting || failed || !showingSuggestions || event.nativeEvent.isComposing) return;
+      // A handwritten label can match several cultivars. Never guess between them.
+      if (totalMatches === 1 || (exactMatch && matches[1]?.rank !== 0)) {
+        handleSelectExisting(matches[0].plant);
+      } else if (!totalMatches && searchQuery.trim()) {
         handleCreateNew();
       }
     }
   };
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="sm" fullWidth>
+    <Dialog open={open} onClose={closeDialog} maxWidth="sm" fullWidth>
       <DialogTitle sx={{ pb: 1 }}>Add Plant to List</DialogTitle>
       <DialogContent sx={{ pb: 2 }}>
         <TextField
@@ -162,7 +141,8 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
           sx={{ mt: 1 }}
         />
 
-        {showingSuggestions && (
+        {failed && <p role="alert">Could not search the catalog. Try your search again.</p>}
+        {showingSuggestions && !waiting && !failed && (
           <Box sx={{ mt: 1.5 }}>
             {suggestions.length > 0 ? (
               <>
@@ -172,18 +152,16 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
                     : `${totalMatches} matches${additionalMatches > 0 ? ` (top 5)` : ''}`}
                 </Typography>
                 <List dense sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, py: 0 }}>
-                  {suggestions.map((plant, index) => (
+                  {suggestions.map(({ plant, form, text }, index) => (
                     <Box key={plant.id}>
                       {index > 0 && <Divider />}
                       <ListItem disablePadding>
                         <ListItemButton onClick={() => handleSelectExisting(plant)} sx={{ py: 0.75 }}>
                           <ListItemText
                             primary={
-                              <Box sx={{ display: 'flex', alignItems: 'center', gap: 0.75 }}>
-                                <Typography variant="body2">{plant.name}</Typography>
-                              </Box>
+                              <span>{namesFor(plant).listing} {plant.regNum && `(#${plant.regNum})`}</span>
                             }
-                            secondary={plant.hybridizer || plant.habit}
+                            secondary={[form && `${nameLabel(form)} · ${form.reviewed ? form.text : text}`, plant.hybridizer || plant.habit].filter(Boolean).join(' · ')}
                             slotProps={{ secondary: { variant: 'caption' } }}
                           />
                         </ListItemButton>
@@ -231,7 +209,7 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
           </Box>
         )}
 
-        {allPlantsLoading && (
+        {waiting && (
           <Box sx={{ mt: 1.5, py: 1, px: 2, display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: 'background.inset', borderRadius: 1 }}>
             <CircularProgress size={16} />
             <Typography variant="caption" color="text.secondary">
@@ -242,12 +220,12 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
 
         {!showingSuggestions && !allPlantsLoading && (
           <Typography variant="caption" color="text.secondary" sx={{ mt: 1, display: 'block' }}>
-            Type to search existing plants or create a new entry
+            Search by catalog name, Cyrillic, translation or alias, or add a custom plant.
           </Typography>
         )}
       </DialogContent>
       <DialogActions sx={{ pt: 0 }}>
-        <Button size="small" onClick={onClose}>Cancel</Button>
+        <Button size="small" onClick={closeDialog}>Cancel</Button>
       </DialogActions>
     </Dialog>
   );

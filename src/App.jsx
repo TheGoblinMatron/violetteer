@@ -26,6 +26,7 @@ import PlantDetail from './components/PlantDetail';
 import SettingsPage from './components/SettingsPage';
 import PublicProfilePage from './components/PublicProfilePage';
 import AdminDashboard from './components/AdminDashboard';
+import NameReviewPage from './components/NameReviewPage';
 import ForgotPasswordPage from './components/ForgotPasswordPage';
 import ResetPasswordPage from './components/ResetPasswordPage';
 import EmailVerifiedPage from './components/EmailVerifiedPage';
@@ -69,7 +70,7 @@ export default function App() {
  * can only be called inside their respective providers.
  */
 function AppContent() {
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, fullCatalog } = useAuth();
   const navigate = useNavigate();
 
   // Use our custom hooks - all the API logic is encapsulated here
@@ -84,6 +85,7 @@ function AppContent() {
     fetchAllPlants,      // Lazy-load all plants when needed
     updatePlant,
     deletePlant,
+    applyReviewedNames,
   } = usePlants();
 
   const {
@@ -204,6 +206,12 @@ function AppContent() {
 
         {/* Admin dashboard (admin only) */}
         <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/admin/name-reviews" element={
+          <NameReviewPage onReviewed={(plantId, names) => {
+            if (fullCatalog) applyReviewedNames(plantId, names);
+            refetchLists();
+          }} />
+        } />
 
         {/* Auth pages — landings from email links */}
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -227,13 +235,14 @@ function AppContent() {
  */
 function ListViewWrapper({ lists, allPlantsError, allPlants, allPlantsLoading, fetchAllPlants, onRemoveFromList, onUpdateUserPlant, onAddToList, onUpdateList, onDeleteList, onCreateCustomPlant }) {
   const { id } = useParams();
+  const { fullCatalog } = useAuth();
   const list = lists.find(l => l.id === parseInt(id));
 
   // Trigger lazy-load of all plants when user visits a list
   // This data is needed for the "Add Plant" dialog
   useEffect(() => {
-    fetchAllPlants();
-  }, [fetchAllPlants]);
+    if (fullCatalog) fetchAllPlants();
+  }, [fetchAllPlants, fullCatalog]);
 
   if (!list) {
     return <div>List not found</div>;

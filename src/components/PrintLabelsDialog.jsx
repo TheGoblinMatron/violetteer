@@ -4,10 +4,11 @@
  * Features:
  * - Avery-compatible label sizes (94208 small, 94200 large)
  * - Option to include QR codes linking to plant detail pages
- * - Option to include alias (Latin transliteration) and description
+ * - Optional grower names appear below the listing in both preview and print
  * - Print-optimized CSS styling
  */
 import { useState, useRef, useEffect } from 'react';
+import { namesFor, nameLabel, labelOption, labelLines, labelCsv } from '../../shared/cultivarNames';
 import QRCode from 'qrcode';
 import {
   Dialog,
@@ -52,10 +53,15 @@ const LABEL_SIZES = {
 // Base URL for QR codes
 const PLANT_URL_BASE = 'https://violetteer.com/plant';
 
-export default function PrintLabelsDialog({ open, onClose, plants }) {
+export default function PrintLabelsDialog({ open, onClose, plants, previewOnly = false }) {
   const [labelSize, setLabelSize] = useState('large');
   const [includeDescription, setIncludeDescription] = useState(false);
-  const [includeAlias, setIncludeAlias] = useState(true);
+  const [selected, setSelected] = useState({
+    alias: true, cyrillic: true, english: true,
+  });
+  const forms = plants.flatMap(plant => namesFor(plant).additional);
+  const available = new Map(forms.map(form => [labelOption(form), nameLabel(form)]));
+  const hasSuggestions = forms.some(form => form.suggested);
   const [includeQrCode, setIncludeQrCode] = useState(false);
   const [qrCodes, setQrCodes] = useState({}); // Map of plant.id -> data URL
   const printRef = useRef(null);
@@ -67,6 +73,7 @@ export default function PrintLabelsDialog({ open, onClose, plants }) {
     const generateQRCodes = async () => {
       const codes = {};
       for (const plant of plants) {
+        if (!plant.id) continue;
         try {
           const url = `${PLANT_URL_BASE}/${plant.id}`;
           codes[plant.id] = await QRCode.toDataURL(url, {
@@ -103,6 +110,14 @@ export default function PrintLabelsDialog({ open, onClose, plants }) {
     const printContent = printRef.current;
     if (!printContent) return;
 
+    const sizeConfig = LABEL_SIZES[labelSize];
+    if ([...printContent.children].some(label => {
+      const names = label.querySelector('[data-names]');
+      return names.offsetHeight > names.parentElement.clientHeight;
+    })) {
+      alert('Some names do not fit. Choose a larger label, remove the QR code or select fewer name lines.');
+      return;
+    }
     // Create a new window for printing
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
@@ -110,199 +125,130 @@ export default function PrintLabelsDialog({ open, onClose, plants }) {
       return;
     }
 
-    const sizeConfig = LABEL_SIZES[labelSize];
-    const qrSize = sizeConfig.qrSize || 60;
-    const columns = sizeConfig.columns;
-
-    printWindow.document.write(`
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <title>Plant Labels - ${plants.length} labels</title>
-          <style>
-            @page {
-              size: letter;
-              margin: 0.5in 0.25in;
-            }
-
-            * {
-              box-sizing: border-box;
-              margin: 0;
-              padding: 0;
-            }
-
-            body {
-              font-family: Arial, sans-serif;
-              background: white;
-            }
-
-            .labels-container {
-              display: grid;
-              grid-template-columns: repeat(${columns}, ${sizeConfig.width});
-              gap: 0.125in;
-              justify-content: center;
-            }
-
-            .label {
-              width: ${sizeConfig.width};
-              height: ${sizeConfig.height};
-              border: 1px solid #333;
-              border-radius: 4px;
-              padding: ${sizeConfig.padding};
-              font-size: ${sizeConfig.fontSize};
-              display: flex;
-              flex-direction: ${includeQrCode ? 'row' : 'column'};
-              align-items: ${includeQrCode ? 'center' : 'stretch'};
-              justify-content: ${includeQrCode ? 'flex-start' : 'center'};
-              gap: ${includeQrCode ? '4px' : '0'};
-              overflow: hidden;
-              page-break-inside: avoid;
-            }
-
-            .qr-code {
-              width: ${qrSize}px;
-              height: ${qrSize}px;
-              flex-shrink: 0;
-            }
-
-            .qr-code img {
-              width: 100%;
-              height: 100%;
-            }
-
-            .label-text {
-              flex: 1;
-              min-width: 0;
-              overflow: hidden;
-            }
-
-            .plant-name {
-              font-weight: bold;
-              font-size: 1.1em;
-              line-height: 1.2;
-              margin-bottom: 2px;
-              overflow: hidden;
-              display: -webkit-box;
-              -webkit-line-clamp: 1;
-              -webkit-box-orient: vertical;
-            }
-
-            .plant-alias {
-              font-size: 0.85em;
-              color: #666;
-              font-style: italic;
-              margin-bottom: 2px;
-              overflow: hidden;
-              display: -webkit-box;
-              -webkit-line-clamp: 1;
-              -webkit-box-orient: vertical;
-            }
-
-            .plant-description {
-              font-size: 0.8em;
-              color: #444;
-              line-height: 1.2;
-              overflow: hidden;
-              display: -webkit-box;
-              -webkit-line-clamp: ${includeQrCode ? '2' : '3'};
-              -webkit-box-orient: vertical;
-            }
-
-            @media print {
-              .labels-container {
-                gap: 0.1in;
-              }
-            }
-          </style>
-        </head>
-        <body>
-          <div class="labels-container">
-            ${plants.map(plant => `
-              <div class="label">
-                ${includeQrCode && qrCodes[plant.id] ? `
-                  <div class="qr-code">
-                    <img src="${qrCodes[plant.id]}" alt="QR" />
-                  </div>
-                ` : ''}
-                <div class="label-text">
-                  <div class="plant-name">${escapeHtml(plant.name)}</div>
-                  ${includeAlias && plant.alias ? `<div class="plant-alias">${escapeHtml(plant.alias)}</div>` : ''}
-                  ${includeDescription && plant.description ? `<div class="plant-description">${escapeHtml(plant.description)}</div>` : ''}
-                </div>
-              </div>
-            `).join('')}
-          </div>
-          <script>
-            window.onload = function() {
-              window.print();
-              window.onafterprint = function() {
-                window.close();
-              };
-            };
-          </script>
-        </body>
-      </html>
-    `);
-
-    printWindow.document.close();
+    // Print the same label nodes as the preview, including the selected name lines.
+    const doc = printWindow.document;
+    doc.title = `Plant labels (${plants.length})`;
+    const style = doc.createElement('style');
+    style.textContent = `
+      @page { size: letter; margin: 0.5in 0.25in; }
+      body { margin: 0; display: grid; justify-content: center;
+        grid-template-columns: repeat(${sizeConfig.columns}, ${sizeConfig.width});
+        gap: 0.1in; }
+    `;
+    doc.head.append(style);
+    for (const label of printContent.children) {
+      doc.body.append(doc.importNode(label, true));
+    }
+    printWindow.onafterprint = () => printWindow.close();
+    Promise.all([...doc.images].map(image => image.decode())).then(
+      () => printWindow.print(),
+      () => { printWindow.close(); alert('Could not load QR codes. Please try again.'); }
+    );
   };
 
-  // Export plant data as CSV for use with Avery's label builder or Bluetooth printers
   const handleDownloadCSV = () => {
-    const headers = ['name', 'alias', 'description', 'url'];
-    const rows = plants.map(plant => [
-      plant.name,
-      plant.alias || '',
-      plant.description || '',
-      `${PLANT_URL_BASE}/${plant.id}`
-    ]);
-
-    // Build CSV content with proper escaping
-    const escapeCSV = (value) => {
-      if (!value) return '';
-      // If value contains comma, quote, or newline, wrap in quotes and escape quotes
-      if (value.includes(',') || value.includes('"') || value.includes('\n')) {
-        return `"${value.replace(/"/g, '""')}"`;
-      }
-      return value;
-    };
-
-    const csvContent = [
-      headers.join(','),
-      ...rows.map(row => row.map(escapeCSV).join(','))
-    ].join('\n');
-
-    // Create and trigger download
+    const csvContent = labelCsv(plants, selected, PLANT_URL_BASE);
     const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
     const url = URL.createObjectURL(blob);
     const link = document.createElement('a');
     link.href = url;
     link.download = `plant-labels-${plants.length}.csv`;
-    document.body.appendChild(link);
     link.click();
-    document.body.removeChild(link);
     URL.revokeObjectURL(url);
   };
 
   const sizeConfig = LABEL_SIZES[labelSize];
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
+    <Dialog open={open} onClose={onClose} maxWidth={previewOnly ? "sm" : "md"} fullWidth>
       <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Print />
-          Print Labels ({plants.length} plants)
+          {previewOnly ? 'Preview label' : `Print labels (${plants.length})`}
         </Box>
-        <Button onClick={onClose} sx={{ minWidth: 0 }}>
+        <Button aria-label="Close" onClick={onClose} sx={{ minWidth: 0 }}>
           <Close />
         </Button>
       </DialogTitle>
 
-      <DialogContent>
+      <DialogContent sx={{ px: { xs: 1.5, sm: 3 } }}>
+        <Box ref={printRef} sx={{
+          display: 'flex', flexWrap: 'wrap', gap: 1, p: 1.5, maxHeight: 250, overflow: 'auto',
+          bgcolor: 'background.placeholder', borderRadius: 1,
+        }}>
+          {plants.map((plant, index) => {
+            const [listing, ...lines] = labelLines(plant, selected);
+            const qr = includeQrCode && plant.id && qrCodes[plant.id];
+            return (
+              <div key={plant.id ?? `custom-${index}`} style={{
+                width: sizeConfig.width, height: sizeConfig.height, padding: sizeConfig.padding,
+                boxSizing: 'border-box', background: 'white', color: '#242424', border: '1px solid #555',
+                borderRadius: 4, fontFamily: 'Arial, sans-serif', fontSize: sizeConfig.fontSize, lineHeight: 1.2,
+                display: 'flex', flexShrink: 0, alignItems: 'center', gap: 4, overflow: 'hidden', breakInside: 'avoid',
+              }}>
+                {qr && <img src={qr} width={sizeConfig.qrSize} height={sizeConfig.qrSize} alt="QR" />}
+                <div style={{ minWidth: 0, overflowWrap: 'anywhere', maxHeight: '100%', overflow: 'hidden' }}>
+                  <div data-names>
+                    <div style={{ fontWeight: 'bold', fontSize: '1.1em' }}>{listing}</div>
+                    {lines.map(line => <div key={line} style={{ marginTop: 1 }}>{line}</div>)}
+                  </div>
+                  {includeDescription && plant.description && (
+                    <div style={{ fontSize: '0.85em', marginTop: 2 }}>{plant.description}</div>
+                  )}
+                </div>
+              </div>
+            );
+          })}
+        </Box>
+        <Typography variant="caption" color="text.secondary">
+          Check that long names fit before printing. {previewOnly && 'Print or export from one of your lists.'}
+        </Typography>
+        {available.size > 0 && (
+          <Box sx={{ mt: 2 }}>
+            <Typography variant="subtitle2">Names on the label</Typography>
+            <Typography variant="body2" color="text.secondary">
+              The catalog name stays first. Extra lines appear only when available.
+            </Typography>
+            {[...available].map(([kind, label]) => (
+              <FormControlLabel
+                key={kind}
+                label={label}
+                control={<Checkbox size="small" checked={!!selected[kind]}
+                  onChange={e => setSelected({ ...selected, [kind]: e.target.checked })} />}
+              />
+            ))}
+            {selected['suggested-cyrillic'] && plants.map(plant => {
+              const { listing, additional } = namesFor(plant);
+              const choice = additional.find(form => form.kind === 'cyrillic' && form.variant);
+              if (!choice) return null;
+              return (
+                <FormControl key={plant.id} component="fieldset" fullWidth sx={{ mt: 1 }}>
+                  <Typography component="legend" variant="body2">{listing}</Typography>
+                  <RadioGroup
+                    value={selected.variants?.[plant.id] ? 'alternate' : 'original'}
+                    onChange={e => setSelected({
+                      ...selected,
+                      variants: { ...selected.variants, [plant.id]: e.target.value === 'alternate' },
+                    })}
+                  >
+                    <FormControlLabel value="original" control={<Radio size="small" />} label={choice.text} />
+                    <FormControlLabel value="alternate" control={<Radio size="small" />} label={choice.variant} />
+                  </RadioGroup>
+                </FormControl>
+              );
+            })}
+            {hasSuggestions && (
+              <Typography variant="caption" display="block" color="text.secondary">
+                Suggested names are unverified and print with a question mark.
+              </Typography>
+            )}
+          </Box>
+        )}
+        <Divider sx={{ my: 1.5 }} />
         {/* Options */}
-        <Box sx={{ mb: 3 }}>
+        <Box sx={{ mb: 1.5 }}>
           <Typography variant="subtitle2" gutterBottom>
-            Label Size
+            Label size
           </Typography>
           <FormControl>
             <RadioGroup
@@ -321,9 +267,9 @@ export default function PrintLabelsDialog({ open, onClose, plants }) {
           </FormControl>
         </Box>
 
-        <Box sx={{ mb: 3 }}>
+        <Box sx={{ mb: 1.5 }}>
           <Typography variant="subtitle2" gutterBottom>
-            Label Content
+            Other details
           </Typography>
           <FormControlLabel
             control={
@@ -336,7 +282,7 @@ export default function PrintLabelsDialog({ open, onClose, plants }) {
             }
             label={
               <Box component="span">
-                Include QR code (links to plant page)
+                Include QR code
                 {labelSize === 'small' && (
                   <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
                     — requires Large size
@@ -348,187 +294,35 @@ export default function PrintLabelsDialog({ open, onClose, plants }) {
           <FormControlLabel
             control={
               <Checkbox
-                checked={includeAlias}
-                onChange={(e) => setIncludeAlias(e.target.checked)}
-                size="small"
-              />
-            }
-            label="Include alias (Latin transliteration)"
-          />
-          <FormControlLabel
-            control={
-              <Checkbox
                 checked={includeDescription}
                 onChange={(e) => setIncludeDescription(e.target.checked)}
                 size="small"
               />
             }
-            label="Include full description"
+            label="Include description"
           />
         </Box>
 
-        <Divider sx={{ my: 2 }} />
-
-        {/* Preview */}
-        <Typography variant="subtitle2" gutterBottom>
-          Preview (first 3 labels)
-        </Typography>
-        <Box
-          ref={printRef}
-          sx={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 1,
-            p: 2,
-            bgcolor: 'background.placeholder',
-            borderRadius: 1,
-          }}
-        >
-          {plants.slice(0, 3).map((plant) => (
-            <Box
-              key={plant.id}
-              sx={{
-                width: sizeConfig.width,
-                height: sizeConfig.height,
-                border: '1px solid',
-                borderColor: 'grey.700',
-                borderRadius: 1,
-                p: sizeConfig.padding,
-                fontSize: sizeConfig.fontSize,
-                display: 'flex',
-                flexDirection: includeQrCode ? 'row' : 'column',
-                alignItems: includeQrCode ? 'center' : 'stretch',
-                justifyContent: includeQrCode ? 'flex-start' : 'center',
-                gap: includeQrCode ? 0.5 : 0,
-                overflow: 'hidden',
-                bgcolor: 'white',
-                color: 'rgba(0, 0, 0, 0.87)',
-              }}
-            >
-              {/* QR Code */}
-              {includeQrCode && (
-                <Box
-                  sx={{
-                    width: sizeConfig.qrSize,
-                    height: sizeConfig.qrSize,
-                    flexShrink: 0,
-                  }}
-                >
-                  {qrCodes[plant.id] ? (
-                    <img
-                      src={qrCodes[plant.id]}
-                      alt={`QR code for ${plant.name}`}
-                      style={{ width: '100%', height: '100%' }}
-                    />
-                  ) : (
-                    <Box
-                      sx={{
-                        width: '100%',
-                        height: '100%',
-                        bgcolor: 'grey.200',
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'center',
-                        fontSize: '6px',
-                      }}
-                    >
-                      QR
-                    </Box>
-                  )}
-                </Box>
-              )}
-
-              {/* Text content */}
-              <Box sx={{ flex: 1, minWidth: 0, overflow: 'hidden' }}>
-                <Typography
-                  sx={{
-                    fontWeight: 'bold',
-                    fontSize: '1.1em',
-                    lineHeight: 1.2,
-                    mb: 0.25,
-                    overflow: 'hidden',
-                    display: '-webkit-box',
-                    WebkitLineClamp: 1,
-                    WebkitBoxOrient: 'vertical',
-                  }}
-                >
-                  {plant.name}
-                </Typography>
-                {includeAlias && plant.alias && (
-                  <Typography
-                    sx={{
-                      fontSize: '0.85em',
-                      color: 'rgba(0, 0, 0, 0.6)',
-                      fontStyle: 'italic',
-                      mb: 0.25,
-                      overflow: 'hidden',
-                      display: '-webkit-box',
-                      WebkitLineClamp: 1,
-                      WebkitBoxOrient: 'vertical',
-                    }}
-                  >
-                    {plant.alias}
-                  </Typography>
-                )}
-                {includeDescription && plant.description && (
-                  <Typography
-                    sx={{
-                      fontSize: '0.8em',
-                      color: 'rgba(0, 0, 0, 0.6)',
-                      lineHeight: 1.2,
-                      overflow: 'hidden',
-                      display: '-webkit-box',
-                      WebkitLineClamp: includeQrCode ? 2 : 3,
-                      WebkitBoxOrient: 'vertical',
-                    }}
-                  >
-                    {plant.description}
-                  </Typography>
-                )}
-              </Box>
-            </Box>
-          ))}
-          {plants.length > 3 && (
-            <Box
-              sx={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'center',
-                color: 'text.secondary',
-                fontSize: '0.875rem',
-              }}
-            >
-              +{plants.length - 3} more
-            </Box>
-          )}
-        </Box>
       </DialogContent>
 
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button
-          variant="outlined"
-          startIcon={<Download />}
-          onClick={handleDownloadCSV}
-        >
-          Download CSV
-        </Button>
-        <Button
-          variant="contained"
-          startIcon={<Print />}
-          onClick={handlePrint}
-        >
-          Print Labels
-        </Button>
+        <Button onClick={onClose}>{previewOnly ? 'Done' : 'Cancel'}</Button>
+        {!previewOnly && (
+          <>
+            <Button variant="outlined" startIcon={<Download />} onClick={handleDownloadCSV}>
+              Download CSV
+            </Button>
+            <Button
+              disabled={includeQrCode && plants.some(plant => plant.id && !qrCodes[plant.id])}
+              variant="contained"
+              startIcon={<Print />}
+              onClick={handlePrint}
+            >
+              Print Labels
+            </Button>
+          </>
+        )}
       </DialogActions>
     </Dialog>
   );
-}
-
-// Helper to escape HTML for safe insertion
-function escapeHtml(text) {
-  if (!text) return '';
-  const div = document.createElement('div');
-  div.textContent = text;
-  return div.innerHTML;
 }
