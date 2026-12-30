@@ -7,6 +7,7 @@
     "dev": "vite",
     "server": "nodemon --env-file=.env server/index.js",
     "build": "vite build",
+    "test": "node --test \"test/**/*.test.js\" scripts/test-auth-helpers.mjs",
     "lint": "eslint .",
     "preview": "vite preview",
     "install:safe": "npm install && npm rebuild --ignore-scripts=false @prisma/client @prisma/engines better-sqlite3 esbuild fsevents prisma sharp && echo '\\n✓ install:safe complete — trusted native packages rebuilt'",
