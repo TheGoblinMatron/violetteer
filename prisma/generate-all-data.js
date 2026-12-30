@@ -23,7 +23,6 @@
  *   npm run generate-all
  */
 
-import { PrismaClient } from '@prisma/client';
 import { generateDescription } from '../server/lib/plantDescription.js';
 
 // ============================================================
@@ -38,7 +37,7 @@ import { generateDescription } from '../server/lib/plantDescription.js';
 console.error('[stale-schema] prisma/generate-all-data.js targets the pre-UserPlant schema and must be updated before use. See header comment.');
 process.exit(1);
 
-const prisma = new PrismaClient();
+const { prisma } = await import('../server/lib/prisma.js');
 
 // ============================================
 // STEP 1: CLEAR DATA

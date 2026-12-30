@@ -186,7 +186,7 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
           const plantDisplay = getPlantDisplay(listPlant);
           const customNotes = listPlant.userPlant?.customNotes;
           return (
-            <Grid item xs={12} sm={6} md={4} key={listPlant.id}>
+            <Grid size={{ xs: 12, sm: 6, md: 4 }} key={listPlant.id}>
               <Box>
                 <PlantCard
                   plant={plantDisplay}

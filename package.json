@@ -9,7 +9,7 @@
     "build": "vite build",
     "lint": "eslint .",
     "preview": "vite preview",
-    "install:safe": "npm install && npm rebuild --ignore-scripts=false @prisma/client @prisma/engines better-sqlite3 esbuild fsevents prisma sharp && echo '\\n✓ install:safe complete — trusted native packages rebuilt'",
+    "install:safe": "npm install && npm rebuild --ignore-scripts=false @prisma/engines fsevents prisma && prisma generate && echo '\\n✓ install:safe complete — trusted native packages rebuilt'",
     "audit:weekly": "echo '=== npm audit ===' && npm audit; echo '\\n=== npm outdated ===' && npm outdated; true",
     "generate-all": "node prisma/generate-all-data.js",
     "import-real-data": "node prisma/import-firstclass-data.js",
@@ -17,43 +17,53 @@
     "generate-test-users": "node prisma/generate-test-users.js",
     "recalculate-popularity": "node prisma/recalculate-popularity.js",
     "upload-catalog-photos": "node --env-file=.env prisma/upload-catalog-photos.js",
-    "migrate-photos": "node --env-file=.env prisma/migrate-to-spaces.js"
+    "migrate-photos": "node --env-file=.env prisma/migrate-to-spaces.js",
+    "test": "prisma generate && node --test test/*.test.js scripts/test-auth-helpers.mjs"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.982.0",
+    "@aws-sdk/client-s3": "^3.1199.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
-    "@mui/icons-material": "^7.3.6",
-    "@mui/material": "^7.3.6",
-    "@prisma/client": "^6.19.2",
-    "better-auth": "^1.4.17",
-    "better-sqlite3": "^12.6.2",
-    "cors": "^2.8.5",
-    "express": "^5.2.1",
-    "express-rate-limit": "^8.5.2",
-    "multer": "^2.0.2",
-    "prisma": "^6.19.2",
+    "@mui/icons-material": "^9.6.0",
+    "@mui/material": "^9.6.0",
+    "@prisma/adapter-pg": "^7.10.1",
+    "@prisma/client": "^7.10.1",
+    "better-auth": "^1.7.32",
+    "better-sqlite3": "^13.2.0",
+    "cors": "^2.8.6",
+    "express": "^5.3.0",
+    "express-rate-limit": "^8.7.6",
+    "multer": "^2.5.0",
+    "prisma": "^7.10.1",
     "qrcode": "^1.5.4",
-    "react": "^19.2.0",
-    "react-dom": "^19.2.0",
-    "react-router-dom": "^7.10.1",
-    "recharts": "^3.7.0",
-    "resend": "^6.12.4",
-    "sharp": "^0.34.5"
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "react-router-dom": "^7.18.8",
+    "recharts": "^3.11.3",
+    "resend": "^6.51.2",
+    "sharp": "^0.35.6"
   },
   "devDependencies": {
-    "@eslint/js": "^9.39.1",
-    "@types/react": "^19.2.5",
-    "@types/react-dom": "^19.2.3",
-    "@vitejs/plugin-react": "^5.1.1",
-    "eslint": "^9.39.1",
-    "eslint-plugin-react-hooks": "^7.0.1",
-    "eslint-plugin-react-refresh": "^0.4.24",
-    "globals": "^16.5.0",
-    "nodemon": "^3.1.11",
-    "vite": "^7.2.4"
+    "@eslint/js": "^10.0.1",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "eslint": "^10.17.0",
+    "eslint-plugin-react-hooks": "^7.1.1",
+    "eslint-plugin-react-refresh": "^0.5.8",
+    "globals": "^17.15.1",
+    "nodemon": "^3.1.15",
+    "vite": "^8.4.6"
   },
-  "prisma": {
-    "seed": "node prisma/seed.js"
+  "engines": {
+    "node": "^22.18.0 || >=24.0.0"
+  },
+  "overrides": {
+    "@prisma/config": {
+      "effect": "3.22.6"
+    },
+    "prisma": {
+      "mysql2": "3.27.0"
+    }
   }
 }

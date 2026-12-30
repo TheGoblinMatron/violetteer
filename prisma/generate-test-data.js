@@ -11,9 +11,7 @@
  *   npx prisma migrate reset --force && npm run generate-test-data
  */
 
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../server/lib/prisma.js';
 
 // ============================================
 // FICTIONAL VOCABULARY
@@ -178,8 +176,7 @@ function generatePlant(index) {
     regDate: regDate,
     blossom: generateBlossom(),
     foliage: generateFoliage(),
-    vintage: vintage,
-    isInCatalog: true
+    vintage: vintage
   };
 }
 

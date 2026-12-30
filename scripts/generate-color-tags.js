@@ -9,9 +9,7 @@
  * Run: node scripts/generate-color-tags.js
  */
 
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../server/lib/prisma.js';
 
 /**
  * Color families with their keywords and display properties

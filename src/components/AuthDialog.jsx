@@ -131,8 +131,6 @@ export default function AuthDialog({ open, onClose, initialBanner = '' }) {
       onClose={handleClose}
       maxWidth="xs"
       fullWidth
-      // Prevent closing by clicking backdrop while loading
-      disableEscapeKeyDown={loading}
     >
       {/* Tabs for switching between Login and Register */}
       <DialogTitle sx={{ pb: 0 }}>

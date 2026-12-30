@@ -18,15 +18,13 @@
  *   Plant -> UserPlant (catalogPlantId) -> ListPlant (userPlantId) -> List (My Collection)
  */
 
-import { PrismaClient } from '@prisma/client';
-
-const prisma = new PrismaClient();
+import { prisma } from '../server/lib/prisma.js';
 
 async function recalculatePopularity() {
   console.log('=== Recalculating Plant Popularity ===\n');
 
   // Get total plants
-  const totalPlants = await prisma.plant.count({ where: { isInCatalog: true } });
+  const totalPlants = await prisma.plant.count();
   console.log(`Found ${totalPlants} catalog plants\n`);
 
   // Get counts using raw SQL for efficiency
@@ -41,7 +39,6 @@ async function recalculatePopularity() {
     LEFT JOIN "UserPlant" up ON p.id = up."catalogPlantId"
     LEFT JOIN "ListPlant" lp ON up.id = lp."userPlantId"
     LEFT JOIN "List" l ON lp."listId" = l.id AND l.name = 'My Collection'
-    WHERE p."isInCatalog" = true
     GROUP BY p.id
   `;
 
@@ -93,7 +90,6 @@ async function recalculatePopularity() {
       COUNT(*)::int as count,
       ROUND(COUNT(*) * 100.0 / ${totalPlants}, 1) as percentage
     FROM "Plant"
-    WHERE "isInCatalog" = true
     GROUP BY 1
     ORDER BY MIN("collectionCount")
   `;
@@ -104,7 +100,7 @@ async function recalculatePopularity() {
 
   // Show extinction candidates
   const extinctCount = await prisma.plant.count({
-    where: { isInCatalog: true, collectionCount: 0 }
+    where: { collectionCount: 0 }
   });
 
   console.log(`\n=== Extinction Summary ===`);
@@ -113,7 +109,6 @@ async function recalculatePopularity() {
   // Top 10 most popular
   console.log('\n=== Top 10 Most Popular ===');
   const topPlants = await prisma.plant.findMany({
-    where: { isInCatalog: true },
     orderBy: { collectionCount: 'desc' },
     take: 10,
     select: { name: true, collectionCount: true }

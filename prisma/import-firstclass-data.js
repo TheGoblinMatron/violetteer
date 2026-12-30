@@ -21,7 +21,6 @@
  *   - Batch inserts (500 at a time) are much faster than individual inserts
  */
 
-import { PrismaClient } from '@prisma/client';
 import Database from 'better-sqlite3';
 import fs from 'fs';
 import { generateDescription } from '../server/lib/plantDescription.js';
@@ -38,7 +37,7 @@ import { generateDescription } from '../server/lib/plantDescription.js';
 console.error('[stale-schema] prisma/import-firstclass-data.js targets the pre-UserPlant schema and must be updated before use. See header comment.');
 process.exit(1);
 
-const prisma = new PrismaClient();
+const { prisma } = await import('../server/lib/prisma.js');
 
 // Path to FirstClass data
 const FIRSTCLASS_DB_PATH = '/Users/sara/Documents/FirstClass/avml.db';

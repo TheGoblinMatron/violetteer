@@ -19,11 +19,9 @@
  */
 
 import { S3Client, PutObjectCommand } from '@aws-sdk/client-s3';
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../server/lib/prisma.js';
 import sharp from 'sharp';
 import fs from 'fs';
-
-const prisma = new PrismaClient();
 
 // File paths
 const CLOUDINARY_MAPPING = '/Users/sara/Documents/FirstClass/photo-mapping.json';

@@ -4,10 +4,8 @@
  * This uses Better Auth's internal methods to properly hash the password.
  */
 
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../server/lib/prisma.js';
 import { auth } from '../server/lib/auth.js';
-
-const prisma = new PrismaClient();
 
 async function createAdmin() {
   const email = 'admin@violetteer.com';

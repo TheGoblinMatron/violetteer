@@ -13,10 +13,8 @@
  * NOT meant to be re-run after Task 24 (drop_legacy_plant_photo_columns)
  * lands; preserved in the repo as a historical artifact.
  */
-import { PrismaClient } from '@prisma/client';
+import { prisma } from '../server/lib/prisma.js';
 import Database from 'better-sqlite3';
-
-const prisma = new PrismaClient();
 
 const argv = process.argv.slice(2);
 const DRY_RUN = argv.includes('--dry-run');

@@ -190,12 +190,14 @@ export default function SettingsPage() {
             onChange={handleChange('displayName')}
             placeholder={profile?.name || 'Your display name'}
             margin="normal"
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Person fontSize="small" />
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Person fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
             }}
           />
 
@@ -211,19 +213,21 @@ export default function SettingsPage() {
                 ? `Your profile URL: /user/${formData.username}`
                 : 'Choose a unique username for your profile URL'
             }
-            InputProps={{
-              startAdornment: <InputAdornment position="start">@</InputAdornment>,
-              endAdornment: formData.username && (
-                <InputAdornment position="end">
-                  {usernameStatus.checking ? (
-                    <CircularProgress size={20} />
-                  ) : usernameStatus.available === true ? (
-                    <Check color="success" />
-                  ) : usernameStatus.available === false ? (
-                    <Close color="error" />
-                  ) : null}
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: <InputAdornment position="start">@</InputAdornment>,
+                endAdornment: formData.username && (
+                  <InputAdornment position="end">
+                    {usernameStatus.checking ? (
+                      <CircularProgress size={20} />
+                    ) : usernameStatus.available === true ? (
+                      <Check color="success" />
+                    ) : usernameStatus.available === false ? (
+                      <Close color="error" />
+                    ) : null}
+                  </InputAdornment>
+                ),
+              },
             }}
           />
 
@@ -245,12 +249,14 @@ export default function SettingsPage() {
             onChange={handleChange('location')}
             placeholder="City, State"
             margin="normal"
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <LocationOn fontSize="small" />
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <LocationOn fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
             }}
           />
 
@@ -262,12 +268,14 @@ export default function SettingsPage() {
             placeholder="https://yourwebsite.com"
             margin="normal"
             type="url"
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Language fontSize="small" />
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Language fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
             }}
           />
         </Paper>
@@ -285,12 +293,14 @@ export default function SettingsPage() {
             onChange={handleChange('socialInstagram')}
             placeholder="username"
             margin="normal"
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Instagram fontSize="small" />
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Instagram fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
             }}
           />
 
@@ -301,12 +311,14 @@ export default function SettingsPage() {
             onChange={handleChange('socialFacebook')}
             placeholder="https://facebook.com/yourprofile"
             margin="normal"
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Facebook fontSize="small" />
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Facebook fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
             }}
           />
 
@@ -317,12 +329,14 @@ export default function SettingsPage() {
             onChange={handleChange('socialTwitter')}
             placeholder="username"
             margin="normal"
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Twitter fontSize="small" />
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Twitter fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
             }}
           />
         </Paper>
@@ -342,7 +356,7 @@ export default function SettingsPage() {
             }
             label="I am an AVSA member"
           />
-          <Typography variant="caption" display="block" color="text.secondary" sx={{ ml: 6, mt: -1, mb: 2 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 6, mt: -1, mb: 2 }}>
             African Violet Society of America
           </Typography>
 
@@ -353,12 +367,14 @@ export default function SettingsPage() {
             onChange={handleChange('localClub')}
             placeholder="e.g., Bay Area African Violet Society"
             margin="normal"
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Groups fontSize="small" />
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Groups fontSize="small" />
+                  </InputAdornment>
+                ),
+              },
             }}
           />
 
@@ -389,7 +405,7 @@ export default function SettingsPage() {
             }
             label="Make my profile public"
           />
-          <Typography variant="caption" display="block" color="text.secondary" sx={{ ml: 6, mt: -1 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 6, mt: -1 }}>
             When enabled, others can view your profile at /user/{formData.username || 'username'}
           </Typography>
 
@@ -403,7 +419,7 @@ export default function SettingsPage() {
             label="Show email on public profile"
             sx={{ mt: 2 }}
           />
-          <Typography variant="caption" display="block" color="text.secondary" sx={{ ml: 6, mt: -1 }}>
+          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 6, mt: -1 }}>
             Display your email address on your public profile page
           </Typography>
         </Paper>

@@ -231,23 +231,25 @@ export default function PlantCatalog({
             onChange={(e) => setSearchInput(e.target.value)}
             onKeyDown={handleSearchKeyDown}
             sx={{ flex: 1 }}
-            InputProps={{
-              startAdornment: (
-                <InputAdornment position="start">
-                  <Search fontSize="small" />
-                </InputAdornment>
-              ),
-              endAdornment: searchInput.trim() && (
-                <InputAdornment position="end">
-                  <Button
-                    variant="contained"
-                    size="small"
-                    onClick={handleSearch}
-                  >
-                    Add Filter
-                  </Button>
-                </InputAdornment>
-              ),
+            slotProps={{
+              input: {
+                startAdornment: (
+                  <InputAdornment position="start">
+                    <Search fontSize="small" />
+                  </InputAdornment>
+                ),
+                endAdornment: searchInput.trim() && (
+                  <InputAdornment position="end">
+                    <Button
+                      variant="contained"
+                      size="small"
+                      onClick={handleSearch}
+                    >
+                      Add Filter
+                    </Button>
+                  </InputAdornment>
+                ),
+              },
             }}
           />
           {isAdmin && (
@@ -454,7 +456,7 @@ export default function PlantCatalog({
                 wishlistList && isPlantInList(plant.id, wishlistList.id);
 
               return (
-                <Grid item xs={12} sm={6} md={4} key={plant.id}>
+                <Grid size={{ xs: 12, sm: 6, md: 4 }} key={plant.id}>
                   <PlantCard
                     plant={plant}
                     variant="card"

@@ -17,7 +17,6 @@
  * These are test-only accounts that cannot log in.
  */
 
-import { PrismaClient } from '@prisma/client';
 
 // ============================================================
 // STALE-SCHEMA GUARD (2026-06-08)
@@ -32,7 +31,7 @@ import { PrismaClient } from '@prisma/client';
 console.error('[stale-schema] prisma/generate-test-users.js targets the pre-UserPlant schema and must be updated before use. See header comment.');
 process.exit(1);
 
-const prisma = new PrismaClient();
+const { prisma } = await import('../server/lib/prisma.js');
 
 const TOTAL_USERS = 75;
 
