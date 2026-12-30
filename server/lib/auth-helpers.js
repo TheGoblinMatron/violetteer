@@ -5,11 +5,20 @@
  * functions. No route handler (or middleware) should read `user.isAdmin`
  * directly.
  *
- * Today: all bodies short-circuit on isAdmin. The signatures already
- * accept the resource being acted on, so future role-based logic (e.g.,
- * hybridizers can edit their own varieties) can be added by changing
- * function bodies alone — no callsite changes.
+ * Personal catalog access is independent of administrative permissions.
  */
+
+// Resolve against the current account on every request, including session
+// refreshes. The end of the grant is exclusive. Grants can overlap.
+export async function catalogAccess(prisma, userId, now = new Date()) {
+  if (!userId) return { full: false, expiresAt: null };
+  const grant = await prisma.catalogGrant.findFirst({
+    where: { userId, startsAt: { lte: now }, expiresAt: { gt: now }, revokedAt: null },
+    orderBy: { expiresAt: 'desc' },
+    select: { expiresAt: true },
+  });
+  return { full: Boolean(grant), expiresAt: grant?.expiresAt ?? null };
+}
 
 /**
  * @param {{ isAdmin: boolean } | null | undefined} user

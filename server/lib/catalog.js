@@ -1,0 +1,69 @@
+import { PHOTO_SOURCES } from './photo-constants.js';
+
+// Imported rows have no contribution workflow. Unknown states stay unpublished.
+export const publishedPlant = {
+  OR: [{ contributionStatus: null }, { contributionStatus: 'approved' }],
+};
+
+const identity = { id: true, name: true, regNum: true };
+const mvl = {
+  hybridizer: true, habit: true, regDate: true, blossom: true, foliage: true,
+  altReg: true, vintage: true, engTrans: true, alias: true, lineage: true,
+};
+
+export function editableFields(body) {
+  const fields = ['name', 'regNum', ...Object.keys(mvl)];
+  return Object.fromEntries(fields.filter(key => key in body).map(key => [key, body[key]]));
+}
+
+// PlantPhoto.USER is a catalog contribution with display permission, distinct
+// from a grower's private records. Never infer visibility from uploader role,
+// primary-photo status or the absence of a known source.
+const community = { source: PHOTO_SOURCES.USER, userId: { not: null } };
+const official = { source: { in: [PHOTO_SOURCES.ARCHIVE, PHOTO_SOURCES.AVSA_SEEDED] } };
+const thumbnail = {
+  id: true, source: true, imageUrl: true, thumbnailUrl: true, photographerName: true,
+};
+
+export function catalogPhotos(full) {
+  return {
+    where: full ? { OR: [community, official] } : community,
+    select: { ...thumbnail, caption: true, uploadedAt: true },
+    orderBy: { uploadedAt: 'desc' },
+  };
+}
+
+export const reviewSelect = {
+  id: true, userName: true, rating: true, title: true, content: true, createdAt: true,
+};
+
+// Explicit selects prevent new columns, generated descriptions, provenance,
+// and photo FKs from leaking through a spread or nested include.
+export function catalogSelect(full, detail = false) {
+  if (!full) return identity;
+  const photos = catalogPhotos(full);
+  return {
+    ...identity, ...mvl, description: true,
+    primaryPhoto: { where: photos.where, select: thumbnail },
+    ...(detail && {
+      photos,
+      collectionCount: true,
+      extinctionStatus: true,
+      reviews: { select: reviewSelect, orderBy: { createdAt: 'desc' } },
+      plantTags: { select: { id: true, source: true, tag: true } },
+    }),
+  };
+}
+
+export function userPlantInclude(full) {
+  return { catalogPlant: { where: publishedPlant, select: catalogSelect(full) } };
+}
+
+export function listInclude(userId, full) {
+  return {
+    listPlants: {
+      where: { userPlant: { userId } },
+      include: { userPlant: { include: userPlantInclude(full) } },
+    },
+  };
+}

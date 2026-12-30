@@ -20,7 +20,7 @@ const API_URL = 'http://localhost:3001/api';
 export function useUserPlants() {
   const [userPlants, setUserPlants] = useState([]);
   const [loading, setLoading] = useState(false);
-  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { catalogFetch, isAuthenticated, loading: authLoading } = useAuth();
 
   const fetchUserPlants = useCallback(async () => {
     if (!isAuthenticated) {
@@ -29,17 +29,20 @@ export function useUserPlants() {
     }
     setLoading(true);
     try {
-      const response = await fetch(`${API_URL}/user-plants`, { credentials: 'include' });
+      const response = await catalogFetch(`${API_URL}/user-plants`);
       if (response.ok) {
         const data = await response.json();
         setUserPlants(data);
+      } else {
+        setUserPlants([]);
       }
     } catch (error) {
+      setUserPlants([]);
       console.error('Error fetching user plants:', error);
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, catalogFetch]);
 
   useEffect(() => {
     if (!authLoading) fetchUserPlants();
@@ -55,10 +58,9 @@ export function useUserPlants() {
     if (existing) return existing;
 
     try {
-      const response = await fetch(`${API_URL}/user-plants`, {
+      const response = await catalogFetch(`${API_URL}/user-plants`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify({ catalogPlantId }),
       });
       if (!response.ok) throw new Error('Failed to create UserPlant');
@@ -76,10 +78,9 @@ export function useUserPlants() {
    */
   const createCustomUserPlant = async (customData) => {
     try {
-      const response = await fetch(`${API_URL}/user-plants`, {
+      const response = await catalogFetch(`${API_URL}/user-plants`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify(customData),
       });
       if (!response.ok) throw new Error('Failed to create custom UserPlant');
@@ -97,10 +98,9 @@ export function useUserPlants() {
    */
   const updateUserPlant = async (userPlantId, data) => {
     try {
-      const response = await fetch(`${API_URL}/user-plants/${userPlantId}`, {
+      const response = await catalogFetch(`${API_URL}/user-plants/${userPlantId}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify(data),
       });
       if (!response.ok) throw new Error('Failed to update UserPlant');
@@ -118,9 +118,8 @@ export function useUserPlants() {
    */
   const deleteUserPlant = async (userPlantId) => {
     try {
-      const response = await fetch(`${API_URL}/user-plants/${userPlantId}`, {
+      const response = await catalogFetch(`${API_URL}/user-plants/${userPlantId}`, {
         method: 'DELETE',
-        credentials: 'include',
       });
       if (!response.ok) throw new Error('Failed to delete UserPlant');
       setUserPlants((prev) => prev.filter((up) => up.id !== userPlantId));

@@ -15,6 +15,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import {
+  Alert,
   Container,
   Grid,
   Box,
@@ -44,6 +45,7 @@ import { useTags } from '../hooks/useTags';
 
 export default function PlantCatalog({
   plants,
+  error,
   lists,
   pagination,      // { page, limit, total, totalPages }
   onPageChange,    // (page, search) => void
@@ -51,7 +53,7 @@ export default function PlantCatalog({
   onRemoveFromList,
   getUserPlantForCatalogPlant,
 }) {
-  const { isAdmin } = useAuth();
+  const { isAdmin, fullCatalog } = useAuth();
   const [showAddDialog, setShowAddDialog] = useState(false);
 
   // Use URL search params to persist filter state across navigation
@@ -63,9 +65,9 @@ export default function PlantCatalog({
 
   // Parse state from URL search params
   const activeFilters = searchParams.get('q')?.split(',').filter(Boolean) || [];
-  const sortBy = searchParams.get('sort') || 'popularity';
-  const hasPhotosOnly = searchParams.get('photos') === 'true';
-  const selectedTags = searchParams.get('tags')?.split(',').filter(Boolean) || [];
+  const sortBy = fullCatalog ? searchParams.get('sort') || 'popularity' : 'name';
+  const hasPhotosOnly = fullCatalog && searchParams.get('photos') === 'true';
+  const selectedTags = fullCatalog ? searchParams.get('tags')?.split(',').filter(Boolean) || [] : [];
   const currentPage = parseInt(searchParams.get('page')) || 1;
 
   // searchInput = what the user is typing (not yet applied)
@@ -265,6 +267,7 @@ export default function PlantCatalog({
           )}
         </Box>
 
+        {fullCatalog && <>
         {/* Advanced Search Toggle */}
         <Box sx={{ mb: 1 }}>
           <Button
@@ -339,11 +342,12 @@ export default function PlantCatalog({
             />
           </Box>
         </Collapse>
+        </>}
 
         {/* Sort + Active Filter Chips + Results count */}
         <Box sx={{ mb: 1.5, display: 'flex', flexWrap: 'wrap', gap: 0.75, alignItems: 'center' }}>
           {/* Sort dropdown */}
-          <FormControl size="small" sx={{ minWidth: 130 }}>
+          {fullCatalog && <FormControl size="small" sx={{ minWidth: 130 }}>
             <Select
               value={sortBy}
               onChange={handleSortChange}
@@ -354,7 +358,7 @@ export default function PlantCatalog({
               <MenuItem value="popularity">Most Popular</MenuItem>
               <MenuItem value="recent">Recently Added</MenuItem>
             </Select>
-          </FormControl>
+          </FormControl>}
 
           {/* Verbose/Compact toggle */}
           <Tooltip title={verboseList ? 'Compact view' : 'Verbose view'}>
@@ -478,7 +482,14 @@ export default function PlantCatalog({
         )}
 
         {/* No results message */}
-        {plants.length === 0 && (
+        {error && (
+          <Alert severity="error" action={
+            <Button onClick={() => onPageChange(currentPage, activeFilters, sortBy, selectedTags, hasPhotosOnly)}>Retry</Button>
+          }>
+            Could not load the catalog.
+          </Alert>
+        )}
+        {!error && plants.length === 0 && (
           <Box sx={{ textAlign: 'center', py: 8 }}>
             <Typography variant="h6" color="text.secondary" gutterBottom>
               No cultivars found

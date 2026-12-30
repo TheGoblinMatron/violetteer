@@ -15,7 +15,8 @@
  * With context, UserMenu can directly access auth state.
  */
 
-import { createContext, useContext } from 'react';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { sessionDeadline } from '../lib/catalog-session';
 import { useSession, signIn, signUp, signOut } from '../lib/auth-client';
 
 // Create the context with null as default (will be set by Provider)
@@ -34,7 +35,47 @@ export function AuthProvider({ children }) {
   // - Returns current session data if logged in
   // - Returns null if not logged in
   // - Handles loading state while checking
-  const { data: session, isPending, error } = useSession();
+  const { data: session, isPending, error, refetch } = useSession();
+  const [checking, setChecking] = useState(false);
+  const refreshing = useRef(false);
+  const deadline = sessionDeadline(session);
+  const fullCatalog = session?.catalog?.full === true;
+  const scope = session ? `${session.session.id}/${fullCatalog}` : 'guest';
+
+  // Drop the old tree while revalidating an expired or mismatched session.
+  const revalidate = useCallback(async () => {
+    if (refreshing.current) return;
+    refreshing.current = true;
+    setChecking(true);
+    try {
+      await refetch();
+    } finally {
+      refreshing.current = false;
+      setChecking(false);
+    }
+  }, [refetch]);
+
+  // Polling and Better Auth's focus refresh handle early revocations and new
+  // grants. Clear an open page at the known deadline even without interaction.
+  useEffect(() => {
+    const delay = deadline - Date.now();
+    if (!Number.isFinite(delay)) return;
+    const timer = setTimeout(revalidate, Math.min(2147483647, Math.max(0, delay) + 10));
+    return () => clearTimeout(timer);
+  }, [deadline, revalidate]);
+
+  const catalogFetch = useCallback(async (url, options = {}) => {
+    const response = await fetch(url, {
+      ...options,
+      credentials: 'include',
+      cache: 'no-store',
+      headers: { ...options.headers, 'X-Catalog-Scope': scope },
+    });
+    if (response.status === 401 || response.status === 409) {
+      await revalidate();
+    }
+    return response;
+  }, [scope, revalidate]);
 
   // Wrapper functions for signing in/out with better error handling
   const handleSignIn = async (email, password) => {
@@ -65,7 +106,13 @@ export function AuthProvider({ children }) {
   };
 
   const handleSignOut = async () => {
-    await signOut();
+    setChecking(true);
+    try {
+      await signOut();
+      await refetch();
+    } finally {
+      setChecking(false);
+    }
   };
 
   // The value object that will be available to all consumers
@@ -82,6 +129,8 @@ export function AuthProvider({ children }) {
     // Convenience booleans
     isAuthenticated: !!session?.user,
     isAdmin: !!session?.user?.isAdmin,
+    fullCatalog,
+    catalogFetch,
 
     // Auth functions
     signIn: handleSignIn,
@@ -89,8 +138,13 @@ export function AuthProvider({ children }) {
     signOut: handleSignOut,
   };
 
+  if (checking || isPending) return <div role="status">Checking session…</div>;
+  if (error) return <div role="alert">Could not check your session. <button onClick={revalidate}>Retry</button></div>;
+
+  // Isolate all cached pages, autocomplete, detail dialogs, lists and late
+  // responses by session and grant. A remount discards the previous state.
   return (
-    <AuthContext.Provider value={value}>
+    <AuthContext.Provider key={scope} value={value}>
       {children}
     </AuthContext.Provider>
   );

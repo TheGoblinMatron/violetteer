@@ -32,33 +32,11 @@ export default function PlantCard({
     if (onRemove) onRemove(plant.id);
   };
 
-  /**
-   * Get the description for display
-   * Uses the pre-computed description from the database if available,
-   * otherwise returns just the plant name as fallback.
-   *
-   * For card view (splitName=true), splits into { name, details }
-   */
-  const getDescription = (splitName = false) => {
-    // Build name part with regNum
-    let namePart = plant.name;
-    if (plant.regNum) namePart += ` (${plant.regNum})`;
-
-    if (splitName) {
-      // For card view: return name and details separately
-      // Extract details by removing the name part from the full description
-      const fullDesc = plant.description || '';
-      const nameWithReg = plant.regNum ? `${plant.name} (${plant.regNum})` : plant.name;
-      let details = fullDesc.startsWith(nameWithReg)
-        ? fullDesc.slice(nameWithReg.length).trim()
-        : fullDesc.replace(plant.name, '').trim();
-
-      return { name: namePart, details };
-    }
-
-    // For list view: return full description
-    return plant.description || plant.name;
-  };
+  const name = plant.regNum ? `${plant.name} (${plant.regNum})` : plant.name;
+  const description = plant.description || name;
+  const details = description.startsWith(name)
+    ? description.slice(name.length).trim()
+    : description.replace(plant.name, '').trim();
 
   // List item view for mobile
   if (variant === 'listItem') {
@@ -76,13 +54,17 @@ export default function PlantCard({
           '&:hover': { bgcolor: 'action.hover' },
         }}
         onClick={() => navigate(`/plant/${plant.id}`)}
+        tabIndex={0}
+        onKeyDown={event => {
+          if (event.target === event.currentTarget && event.key === 'Enter') navigate(`/plant/${plant.id}`);
+        }}
       >
         {/* Small thumbnail - prefer thumbnailUrl for faster loading */}
         {(plant.primaryPhoto?.thumbnailUrl || plant.primaryPhoto?.imageUrl) ? (
           <Box
             component="img"
             src={plant.primaryPhoto?.thumbnailUrl || plant.primaryPhoto?.imageUrl}
-            alt={plant.name}
+            alt={name}
             sx={{
               width: 48,
               height: 48,
@@ -114,7 +96,7 @@ export default function PlantCard({
             // Verbose: full description, wraps to multiple lines
             <>
               <Typography variant="body2" sx={{ lineHeight: 1.4 }}>
-                {getDescription()}
+                {description}
               </Typography>
               {plant.alias && (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2 }}>
@@ -126,7 +108,7 @@ export default function PlantCard({
             // Compact: just name, single line with optional alias
             <>
               <Typography variant="body2" noWrap sx={{ fontWeight: 500 }}>
-                {plant.name}
+                {name}
               </Typography>
               {plant.alias && (
                 <Typography variant="caption" color="text.secondary" noWrap sx={{ display: 'block', lineHeight: 1.2 }}>
@@ -199,14 +181,14 @@ export default function PlantCard({
         </IconButton>
       )}
       
-      <CardActionArea onClick={() => navigate(`/plant/${plant.id}`)}>
+      <CardActionArea disabled={!plant.id} onClick={() => navigate(`/plant/${plant.id}`)}>
         {/* Prefer thumbnailUrl for grid view - faster loading */}
         {(plant.primaryPhoto?.thumbnailUrl || plant.primaryPhoto?.imageUrl) ? (
           <CardMedia
             component="img"
             height="160"
             image={plant.primaryPhoto?.thumbnailUrl || plant.primaryPhoto?.imageUrl}
-            alt={plant.name}
+            alt={name}
             sx={{ objectFit: 'cover' }}
           />
         ) : (
@@ -225,38 +207,33 @@ export default function PlantCard({
         <CardContent sx={{ py: 1.5, px: 2, '&:last-child': { pb: 1.5 }, minWidth: 0, overflow: 'hidden' }}>
           {verbose ? (
             // Verbose: name prominent, details smaller and wrapping
-            (() => {
-              const { name, details } = getDescription(true);
-              return (
-                <>
-                  <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 500, lineHeight: 1.3 }}>
-                    {name}
-                  </Typography>
-                  {details && (
-                    <Box
-                      component="p"
-                      sx={{
-                        typography: 'caption',
-                        color: 'text.secondary',
-                        lineHeight: 1.3,
-                        mt: 0.5,
-                        mb: 0,
-                        maxHeight: '4.5em',
-                        overflow: 'hidden',
-                        wordBreak: 'break-word',
-                      }}
-                    >
-                      {details}
-                    </Box>
-                  )}
-                </>
-              );
-            })()
+            <>
+              <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 500, lineHeight: 1.3 }}>
+                {name}
+              </Typography>
+              {details && (
+                <Box
+                  component="p"
+                  sx={{
+                    typography: 'caption',
+                    color: 'text.secondary',
+                    lineHeight: 1.3,
+                    mt: 0.5,
+                    mb: 0,
+                    maxHeight: '4.5em',
+                    overflow: 'hidden',
+                    wordBreak: 'break-word',
+                  }}
+                >
+                  {details}
+                </Box>
+              )}
+            </>
           ) : (
             // Compact: just name with optional alias
             <>
               <Typography variant="subtitle1" component="h2" sx={{ fontWeight: 500, lineHeight: 1.3 }}>
-                {plant.name}
+                {name}
               </Typography>
               {plant.alias && (
                 <Typography variant="caption" color="text.secondary" sx={{ display: 'block', lineHeight: 1.2, mt: 0.25 }}>

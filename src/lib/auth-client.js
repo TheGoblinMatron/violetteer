@@ -22,6 +22,7 @@ import { createAuthClient } from 'better-auth/react';
 // Create the auth client pointing to your Express server
 export const authClient = createAuthClient({
   baseURL: 'http://localhost:3001',
+  sessionOptions: { refetchInterval: 60 },
 });
 
 // Destructure the methods we'll use throughout the app.

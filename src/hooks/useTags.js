@@ -7,9 +7,12 @@
 
 import { useState, useEffect, useCallback } from 'react';
 
+import { useAuth } from '../context/AuthContext';
+
 const API_URL = 'http://localhost:3001/api';
 
 export function useTags(category = null) {
+  const { catalogFetch, fullCatalog } = useAuth();
   const [tags, setTags] = useState([]);
   const [loading, setLoading] = useState(true);
 
@@ -21,7 +24,8 @@ export function useTags(category = null) {
     setLoading(true);
     try {
       const params = category ? `?category=${category}` : '';
-      const response = await fetch(`${API_URL}/tags${params}`);
+      const response = await catalogFetch(`${API_URL}/tags${params}`);
+      if (!response.ok) throw new Error('Failed to load tags');
       const data = await response.json();
       setTags(data);
     } catch (error) {
@@ -29,12 +33,12 @@ export function useTags(category = null) {
     } finally {
       setLoading(false);
     }
-  }, [category]);
+  }, [category, catalogFetch]);
 
   // Fetch tags on mount and when category changes
   useEffect(() => {
-    fetchTags();
-  }, [fetchTags]);
+    if (fullCatalog) fetchTags();
+  }, [fetchTags, fullCatalog]);
 
   return {
     tags,

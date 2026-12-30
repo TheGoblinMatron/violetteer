@@ -1,0 +1,220 @@
+import assert from 'node:assert/strict';
+import { execFileSync } from 'node:child_process';
+import { randomUUID } from 'node:crypto';
+import { once } from 'node:events';
+import { mkdtempSync, rmSync } from 'node:fs';
+import { tmpdir } from 'node:os';
+import { join } from 'node:path';
+import process from 'node:process';
+import test from 'node:test';
+import { hashPassword } from 'better-auth/crypto';
+import { catalogAccess } from '../server/lib/auth-helpers.js';
+import { sessionDeadline } from '../src/lib/catalog-session.js';
+import { catalogSelect } from '../server/lib/catalog.js';
+
+const identity = { id: 1, name: 'Test Violet', regNum: '123' };
+
+test('the first session or grant deadline retains millisecond precision', () => {
+  const session = { expiresAt: '2030-01-01T00:00:00.922Z' };
+  const catalog = { expiresAt: new Date('2030-01-01T00:00:00.631Z') };
+  assert.equal(sessionDeadline({ session, catalog }), catalog.expiresAt.getTime());
+  assert.equal(sessionDeadline({ session }), Date.parse(session.expiresAt));
+  assert.equal(sessionDeadline(null), Infinity);
+});
+
+test('free catalog selects are identical for summary and detail', () => {
+  for (const detail of [false, true]) {
+    assert.deepEqual(catalogSelect(false, detail), { id: true, name: true, regNum: true });
+  }
+});
+
+test('grant lookup uses only the account and an active, unrevoked time window', async () => {
+  const now = new Date();
+  const prisma = { catalogGrant: { findFirst({ where }) {
+    assert.deepEqual(where, {
+      userId: 'grower', startsAt: { lte: now }, expiresAt: { gt: now }, revokedAt: null,
+    });
+    return null;
+  } } };
+  assert.deepEqual(await catalogAccess(prisma, undefined, now), { full: false, expiresAt: null });
+  assert.deepEqual(await catalogAccess(prisma, 'grower', now), { full: false, expiresAt: null });
+});
+
+// Opt in with CATALOG_ROUTE_TESTS=1 npm test. Never use the caller's database,
+// credentials, email, or storage. Only the new private directory is removed.
+function isolatedDatabase(t) {
+  const dir = mkdtempSync(join(tmpdir(), 'violet-'));
+  const db = join(dir, 'db');
+  t.after(() => {
+    execFileSync('pg_ctl', ['-D', db, '-m', 'fast', '-w', 'stop']);
+    rmSync(dir, { recursive: true });
+  });
+  execFileSync('initdb', ['-D', db, '-U', 'violet', '--auth-local=trust', '--auth-host=reject',
+    '--no-locale', '--encoding=UTF8']);
+  execFileSync('pg_ctl', ['-D', db, '-l', join(dir, 'pg.log'), '-o', `-F -h '' -k '${dir}'`, '-w', 'start']);
+  process.env.DATABASE_URL = `postgresql://violet@localhost/postgres?host=${encodeURIComponent(dir)}`;
+  execFileSync('./node_modules/.bin/prisma', ['migrate', 'deploy']);
+}
+
+test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' }, async t => {
+  isolatedDatabase(t);
+  Object.assign(process.env, {
+    BETTER_AUTH_SECRET: randomUUID(), BETTER_AUTH_URL: 'http://localhost:3001',
+    FRONTEND_URL: 'http://localhost:5173', RESEND_API_KEY: '', DO_SPACES_BUCKET: '',
+    DO_SPACES_REGION: 'test', DO_SPACES_ENDPOINT: 'example.invalid',
+  });
+  const { prisma: db } = await import('../server/lib/prisma.js');
+  const { app } = await import('../server/index.js');
+  const server = app.listen(0, '127.0.0.1');
+  await once(server, 'listening');
+  t.after(async () => {
+    server.close();
+    await db.$disconnect();
+  });
+  const base = `http://127.0.0.1:${server.address().port}/api`;
+  const password = randomUUID();
+  const hash = await hashPassword(password);
+  const cookies = {};
+  for (const id of ['free', 'paid', 'expired', 'admin']) {
+    const email = `${id}@example.invalid`;
+    await db.user.create({ data: {
+      id, email, name: id, emailVerified: true, isAdmin: id === 'admin', isAvsaMember: id === 'admin',
+      accounts: { create: { id, accountId: id, providerId: 'credential', password: hash } },
+    } });
+    const response = await fetch(base + '/auth/sign-in/email', {
+      method: 'POST', headers: { 'Content-Type': 'application/json', origin: process.env.FRONTEND_URL },
+      body: JSON.stringify({ email, password }),
+    });
+    assert.equal(response.status, 200);
+    cookies[id] = response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+  }
+  async function request(actor, path, status = 200, method = 'GET', body, headers) {
+    const response = await fetch(base + path, {
+      method, headers: { cookie: cookies[actor] || '', 'Content-Type': 'application/json', ...headers },
+      body: JSON.stringify(body),
+    });
+    assert.equal(response.status, status, `${actor} ${method} ${path} returned ${response.status}`);
+    assert.match(response.headers.get('cache-control'), /no-store/);
+    return response.json();
+  }
+  const past = new Date(Date.now() - 60000);
+  const future = new Date(Date.now() + 60000);
+  const grant = { startsAt: past, expiresAt: future, grantedBy: 'test', source: 'test', reason: 'fixture' };
+  await db.catalogGrant.createMany({ data: [
+    { ...grant, userId: 'paid' }, { ...grant, userId: 'expired', expiresAt: new Date() },
+    { ...grant, userId: 'free', startsAt: future, expiresAt: new Date(+future + 1000) },
+    { ...grant, userId: 'admin', revokedAt: past },
+  ] });
+  await db.plant.create({ data: {
+    name: identity.name, regNum: identity.regNum, alias: 'Label', engTrans: 'Translation',
+    hybridizer: 'Restricted', description: 'Restricted description', recNum: 567,
+  } });
+  await db.plant.createMany({ data: [
+    { name: 'Hidden', contributionStatus: 'pending' },
+    { name: 'Rejected', contributionStatus: 'rejected' },
+    { name: 'Unregistered', contributionStatus: 'approved' },
+  ] });
+  for (const source of ['AVSA_SEEDED', 'ARCHIVE', 'USER', 'UNKNOWN']) {
+    await db.plantPhoto.create({ data: {
+      plantId: 1, source, userId: source === 'USER' ? 'expired' : null,
+      imageUrl: source + '-main', thumbnailUrl: source + '-thumb', attributionNote: 'Internal',
+    } });
+  }
+  await db.plant.update({ where: { id: 1 }, data: { primaryPhotoId: 1 } });
+
+  await t.test('visitor cannot browse, enumerate, or use mutations as a read', async () => {
+    for (const path of ['/plants', '/plants/all', '/plants/1', '/plants/1/photos',
+      '/plants/1/reviews', '/tags', '/lists', '/user-plants']) {
+      await request(null, path, 401);
+    }
+    await request(null, '/plants/1', 401, 'PUT', {});
+    await request(null, '/plants/1/contribute', 401, 'POST', {});
+  });
+
+  for (const actor of ['free', 'expired', 'admin']) {
+    await t.test(`${actor} sees only identity and community contributions`, async () => {
+      const result = await request(actor, '/plants?search=label,translation');
+      assert.deepEqual(result.plants, [identity]);
+      assert.deepEqual(await request(actor, '/plants/all'), [identity, { id: 4, name: 'Unregistered', regNum: null }]);
+      assert.deepEqual(await request(actor, '/plants/1'), identity);
+      await request(actor, '/plants?tags=pink', 403);
+      await request(actor, '/plants?hasPhotos=true', 403);
+      await request(actor, '/tags', 403);
+      const photos = await request(actor, '/plants/1/photos');
+      assert.deepEqual(photos.map(p => p.imageUrl), ['USER-main']);
+      assert.ok(!('userId' in photos[0]) && !('attributionNote' in photos[0]));
+    });
+  }
+
+  await t.test('profile writes, membership and client claims cannot grant access', async () => {
+    await request('free', '/users/me', 200, 'PUT', {
+      isAvsaMember: true, isAdmin: true, catalogGrants: { create: grant },
+    });
+    assert.deepEqual(await request('free', '/plants/1?fullCatalog=true'), identity);
+    await request('free', '/plants/1', 403, 'PUT', {});
+    await request('free', '/plants/1/photos', 410, 'POST', { imageUrl: 'AVSA_SEEDED-main' });
+    const review = await request('free', '/plants/1/reviews', 200, 'POST', { content: 'Grower review' });
+    await request('paid', '/reviews/' + review.id, 404, 'PUT', { content: 'Other account' });
+    assert.deepEqual(await request('paid', '/plants/1/reviews'), [review]);
+  });
+
+  await t.test('paid reads include descriptions and credited photos, never moderation or legacy data', async () => {
+    const detail = await request('paid', '/plants/1');
+    assert.equal(detail.description, 'Restricted description');
+    assert.equal(detail.hybridizer, 'Restricted');
+    assert.equal(detail.primaryPhoto.thumbnailUrl, 'AVSA_SEEDED-thumb');
+    assert.ok(!('recNum' in detail));
+    assert.deepEqual(detail.photos.map(p => p.source).sort(), ['ARCHIVE', 'AVSA_SEEDED', 'USER']);
+    assert.deepEqual(await request('paid', '/plants/1/photos'), detail.photos);
+    assert.equal((await request('paid', '/plants/all'))[0].description, detail.description);
+    assert.equal((await request('paid', '/plants?hasPhotos=true')).total, 1);
+    await request('paid', '/plants/2', 404);
+    await request('paid', '/plants/3', 404);
+    await request('paid', '/user-plants', 404, 'POST', { catalogPlantId: 2 });
+    await request('paid', '/plants/1', 403, 'PUT', {});
+    assert.deepEqual(await request('admin', '/plants/1', 200, 'PUT', {}), identity);
+  });
+
+  await t.test('expiry preserves personal history, isolates owners and clears nested data', async () => {
+    const session = await request('paid', '/auth/get-session');
+    assert.equal(session.catalog.full, true);
+    await request('free', '/lists', 409, 'GET', undefined, { 'X-Catalog-Scope': session.session.id + '/false' });
+    const list = await request('paid', '/lists', 200, 'POST', { name: 'My Collection' });
+    const linked = await request('paid', '/user-plants', 200, 'POST', {
+      catalogPlantId: 1, customNotes: 'my history', sourceNotes: 'gift',
+    });
+    const noid = await request('paid', '/user-plants', 200, 'POST', { customName: 'Private NOID' });
+    const addPath = `/lists/${list.id}/user-plants/${linked.id}`;
+    await request('paid', addPath, 200, 'POST');
+    assert.equal(linked.catalogPlant.primaryPhoto.imageUrl, 'AVSA_SEEDED-main');
+    assert.equal((await request('paid', '/lists'))[0].listPlants[0].userPlant.catalogPlant.description, linked.catalogPlant.description);
+    await request('free', '/lists/' + list.id, 404);
+    await request('free', addPath, 404, 'POST');
+    await request('free', '/user-plants/' + linked.id, 404, 'PUT', { customNotes: 'other' });
+    assert.deepEqual(await request('free', '/user-plants'), []);
+    assert.equal((await request('paid', '/plants?search=NOID')).total, 0);
+
+    await db.catalogGrant.updateMany({ where: { userId: 'paid' }, data: { expiresAt: new Date() } });
+    await request('paid', '/plants', 409, 'GET', undefined, { 'X-Catalog-Scope': session.session.id + '/true' });
+    assert.equal((await request('paid', '/auth/get-session')).catalog.full, false);
+    const rows = await request('paid', '/user-plants');
+    assert.deepEqual(rows.find(row => row.id === noid.id), noid);
+    const expected = { ...linked, catalogPlant: identity };
+    assert.deepEqual(rows.find(row => row.id === linked.id), expected);
+    assert.deepEqual((await request('paid', '/lists'))[0].listPlants[0].userPlant, expected);
+    assert.deepEqual((await request('paid', '/lists/' + list.id)).listPlants[0].userPlant, expected);
+    assert.deepEqual(await request('paid', '/user-plants', 200, 'POST', { catalogPlantId: 1 }), expected);
+    assert.deepEqual((await request('paid', '/user-plants/' + linked.id, 200, 'PUT', { customNotes: 'new' })).catalogPlant, identity);
+    assert.deepEqual((await request('free', '/user-plants', 200, 'POST', { catalogPlantId: 1 })).catalogPlant, identity);
+    await db.plant.update({ where: { id: 1 }, data: { contributionStatus: 'pending' } });
+    const hidden = (await request('paid', '/lists'))[0].listPlants[0].userPlant;
+    assert.equal(hidden.catalogPlant, null);
+    assert.equal(hidden.catalogPlantId, 1);
+    assert.equal(hidden.customNotes, 'new');
+    assert.deepEqual(await request('paid', '/plants/1/photos'), []);
+    await request('admin', '/plants/1', 404, 'PUT', {});
+    await db.session.deleteMany({ where: { userId: 'paid' } });
+    await request('paid', '/lists', 401);
+    await request('paid', '/plants', 401);
+  });
+});

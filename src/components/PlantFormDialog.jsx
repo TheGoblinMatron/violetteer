@@ -17,6 +17,7 @@ import {
   FormControlLabel,
   Link
 } from '@mui/material';
+import { useAuth } from '../context/AuthContext';
 import { ExpandMore } from '@mui/icons-material';
 
 const habitOptions = [
@@ -32,8 +33,12 @@ const habitOptions = [
   'Saintpaulia species'
 ];
 
-export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImageUploaded }) {
+export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImageUploaded, photoOnly = false }) {
+  const { catalogFetch, fullCatalog } = useAuth();
   const isEditing = Boolean(plant);
+  // Admin authority survives expiry. Never submit blanks for fields that the
+  // server omitted from an existing record.
+  const identityOnly = isEditing && !fullCatalog;
   
   const [formData, setFormData] = useState({
     name: '',
@@ -111,9 +116,8 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
       uploadData.append('photo', file);
       uploadData.append('affirmedOwnWork', 'true');
 
-      const response = await fetch(`http://localhost:3001/api/plants/${plant.id}/photos/upload`, {
+      const response = await catalogFetch(`http://localhost:3001/api/plants/${plant.id}/photos/upload`, {
         method: 'POST',
-        credentials: 'include',
         body: uploadData,
       });
 
@@ -145,7 +149,8 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
     }
 
     if (isEditing) {
-      onSubmit({ ...formData, id: plant.id });
+      const changes = identityOnly ? { name: formData.name, regNum: formData.regNum } : formData;
+      onSubmit({ ...changes, id: plant.id });
     } else {
       onSubmit(formData);
     }
@@ -169,9 +174,10 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>{isEditing ? 'Edit Cultivar' : 'Add Cultivar to Catalog'}</DialogTitle>
+      <DialogTitle>{photoOnly ? 'Add a community photo' : isEditing ? 'Edit Cultivar' : 'Add Cultivar to Catalog'}</DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+          {!photoOnly && <>
           <TextField
             label="Cultivar Name"
             value={formData.name}
@@ -190,15 +196,16 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
               helperText="e.g., 5037"
             />
             
-            <TextField
+            {!identityOnly && <TextField
               label="Registration Date"
               value={formData.regDate}
               onChange={handleChange('regDate')}
               fullWidth
               helperText="e.g., 1982-08-12"
-            />
+            />}
           </Box>
 
+          {!identityOnly && <>
           <TextField
             label="Hybridizer"
             value={formData.hybridizer}
@@ -287,6 +294,8 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
               </Box>
             </AccordionDetails>
           </Accordion>
+          </>}
+          </>}
 
           <Box>
             <Typography variant="subtitle2" gutterBottom>
@@ -344,10 +353,10 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
         </Box>
       </DialogContent>
       <DialogActions>
-        <Button onClick={onClose}>Cancel</Button>
-        <Button onClick={handleSubmit} variant="contained" color={isEditing ? 'primary' : 'success'}>
+        <Button onClick={onClose}>{photoOnly ? 'Close' : 'Cancel'}</Button>
+        {!photoOnly && <Button onClick={handleSubmit} variant="contained" color={isEditing ? 'primary' : 'success'}>
           {isEditing ? 'Save Changes' : 'Add to Catalog'}
-        </Button>
+        </Button>}
       </DialogActions>
     </Dialog>
   );

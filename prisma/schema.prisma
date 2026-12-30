@@ -60,6 +60,23 @@ model User {
   photos     PlantPhoto[]
   reviews    Review[]
   userPlants UserPlant[]
+  catalogGrants CatalogGrant[]
+}
+
+// Server-managed grants for the single catalog product. No grant means free access.
+model CatalogGrant {
+  id         Int       @id @default(autoincrement())
+  userId     String
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  startsAt   DateTime
+  expiresAt  DateTime
+  revokedAt  DateTime?
+  createdAt  DateTime  @default(now())
+  grantedBy  String    // Account or issuing service identifier
+  source     String
+  reason     String
+
+  @@index([userId, expiresAt])
 }
 
 /**

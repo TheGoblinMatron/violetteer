@@ -18,7 +18,7 @@ const API_URL = 'http://localhost:3001/api';
 export function useLists() {
   const [lists, setLists] = useState([]);
   const [loading, setLoading] = useState(true);
-  const { isAuthenticated, loading: authLoading } = useAuth();
+  const { catalogFetch, isAuthenticated, loading: authLoading } = useAuth();
 
   const fetchLists = useCallback(async () => {
     if (!isAuthenticated) {
@@ -27,7 +27,7 @@ export function useLists() {
       return;
     }
     try {
-      const response = await fetch(`${API_URL}/lists`, { credentials: 'include' });
+      const response = await catalogFetch(`${API_URL}/lists`);
       if (response.ok) {
         const data = await response.json();
         setLists(data);
@@ -40,7 +40,7 @@ export function useLists() {
     } finally {
       setLoading(false);
     }
-  }, [isAuthenticated]);
+  }, [isAuthenticated, catalogFetch]);
 
   useEffect(() => {
     if (!authLoading) fetchLists();
@@ -48,10 +48,9 @@ export function useLists() {
 
   const createList = async (listData) => {
     try {
-      const response = await fetch(`${API_URL}/lists`, {
+      const response = await catalogFetch(`${API_URL}/lists`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify(listData),
       });
       if (!response.ok) throw new Error('Failed to create list');
@@ -66,10 +65,9 @@ export function useLists() {
 
   const updateList = async (listData) => {
     try {
-      const response = await fetch(`${API_URL}/lists/${listData.id}`, {
+      const response = await catalogFetch(`${API_URL}/lists/${listData.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify(listData),
       });
       if (!response.ok) throw new Error('Failed to update list');
@@ -81,9 +79,8 @@ export function useLists() {
 
   const deleteList = async (listId) => {
     try {
-      const response = await fetch(`${API_URL}/lists/${listId}`, {
+      const response = await catalogFetch(`${API_URL}/lists/${listId}`, {
         method: 'DELETE',
-        credentials: 'include',
       });
       if (!response.ok) throw new Error('Failed to delete list');
       setLists((prev) => prev.filter((list) => list.id !== listId));
@@ -99,9 +96,8 @@ export function useLists() {
    */
   const addUserPlantToList = async (listId, userPlantId) => {
     try {
-      await fetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
+      await catalogFetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
         method: 'POST',
-        credentials: 'include',
       });
       await fetchLists();
     } catch (error) {
@@ -117,9 +113,8 @@ export function useLists() {
    */
   const removeUserPlantFromList = async (listId, userPlantId) => {
     try {
-      await fetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
+      await catalogFetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
         method: 'DELETE',
-        credentials: 'include',
       });
       await fetchLists();
     } catch (error) {

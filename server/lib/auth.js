@@ -18,6 +18,8 @@
  *    are allowed to make authentication requests
  */
 
+import { customSession } from "better-auth/plugins";
+import { catalogAccess } from "./auth-helpers.js";
 import { betterAuth } from "better-auth";
 import { prismaAdapter } from "better-auth/adapters/prisma";
 import { createAuthMiddleware } from "better-auth/api";
@@ -50,6 +52,14 @@ export const auth = betterAuth({
     provider: "postgresql",
   }),
 
+  plugins: [
+    customSession(async ({ user, session }) => ({
+      user,
+      session,
+      catalog: await catalogAccess(prisma, user.id),
+    })),
+  ],
+
   // Include custom user fields in session
   // By default, Better Auth only returns: id, email, name, image, emailVerified
   // We need isAdmin to be available on the frontend for authorization checks
@@ -57,6 +67,7 @@ export const auth = betterAuth({
     additionalFields: {
       isAdmin: {
         type: "boolean",
+        input: false,
         defaultValue: false,
       },
     },
@@ -103,11 +114,8 @@ export const auth = betterAuth({
     expiresIn: 60 * 60 * 24 * 7,
     // How often to refresh the session (1 day)
     updateAge: 60 * 60 * 24,
-    // Use cookies for session storage (more secure than localStorage)
-    cookieCache: {
-      enabled: true,
-      maxAge: 60 * 5, // Cache session in cookie for 5 minutes
-    },
+    // Revalidate revoked sessions and administrative privileges immediately.
+    cookieCache: { enabled: false },
   },
 
   // Hooks - run custom code when auth events happen

@@ -42,7 +42,6 @@ import CreateListDialog from './CreateListDialog';
 import ArchiveUploadDialog from './admin/ArchiveUploadDialog.jsx';
 
 export default function PlantDetail({
-  plants,
   lists,
   onAddToList,
   onRemoveFromList,
@@ -60,40 +59,43 @@ export default function PlantDetail({
   const [editingNotes, setEditingNotes] = useState({});
   const [notesValues, setNotesValues] = useState({});
   const [plantDetails, setPlantDetails] = useState(null);
-  const { isAdmin } = useAuth();
+  const { isAdmin, fullCatalog, catalogFetch } = useAuth();
+  const [revision, setRevision] = useState(0);
+  const [failure, setFailure] = useState(null);
   const [showArchiveDialog, setShowArchiveDialog] = useState(false);
 
-  // Find basic plant from props (for initial render and fallback)
-  const basePlant = plants.find((p) => p.id === parseInt(id));
-
-  // Fetch detailed plant data including wishlistCount
-  const fetchPlantDetails = async () => {
-    try {
-      const response = await fetch(`http://localhost:3001/api/plants/${id}`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setPlantDetails(data);
-      }
-    } catch (error) {
-      console.error('Error fetching plant details:', error);
-    }
-  };
-
+  // Only use the current detail response. An old autocomplete result must
+  // never substitute for an unavailable or newly restricted cultivar.
   useEffect(() => {
-    if (id) {
-      fetchPlantDetails();
+    const controller = new AbortController();
+    const { signal } = controller;
+    async function load() {
+      const url = `http://localhost:3001/api/plants/${encodeURIComponent(id)}`;
+      try {
+        const response = await catalogFetch(url, { signal });
+        if (!response.ok) {
+          if (!signal.aborted) setFailure({ id, status: response.status });
+          return;
+        }
+        const data = await response.json();
+        if (!fullCatalog) {
+          const photos = await catalogFetch(url + '/photos', { signal });
+          if (photos.ok) data.photos = await photos.json();
+        }
+        if (!signal.aborted) {
+          setFailure(null);
+          setPlantDetails(data);
+        }
+      } catch {
+        if (!signal.aborted) setFailure({ id, status: 500 });
+      }
     }
-  }, [id]);
+    load();
+    return () => controller.abort();
+  }, [catalogFetch, fullCatalog, id, revision]);
 
-  // Refresh plant data after image upload
-  const handleImageUploaded = () => {
-    fetchPlantDetails();
-  };
-
-  // Merge base plant data with detailed data (detailed takes priority)
-  const plant = plantDetails || basePlant;
+  const handleImageUploaded = () => setRevision(value => value + 1);
+  const plant = plantDetails?.id === Number(id) ? plantDetails : null;
   const plantListIds = plant ? getListsForPlant(plant.id) : [];
 
   // Notes editing handlers
@@ -123,8 +125,9 @@ export default function PlantDetail({
     }
   };
 
-  const handleUpdate = (updatedPlant) => {
-    onUpdatePlant(updatedPlant);
+  const handleUpdate = async (updatedPlant) => {
+    await onUpdatePlant(updatedPlant);
+    setRevision(value => value + 1);
     setShowEditDialog(false);
   };
 
@@ -149,22 +152,11 @@ export default function PlantDetail({
   // Check if plant has additional info (excluding alias/engTrans which are shown elsewhere)
   const hasAdditionalInfo = plant?.lineage || plant?.altReg || plant?.vintage;
 
-  /**
-   * Get the description for display
-   * Uses the pre-computed description from the database if available,
-   * otherwise returns just the plant name as fallback.
-   */
-  const getDescription = () => {
-    if (!plant) return '';
-    return plant.description || plant.name;
-  };
-
-  // Not found state
-  if (!plant) {
+  if (failure?.id === id) {
     return (
       <Container maxWidth="lg" sx={{ py: 4 }}>
         <Typography variant="h5" color="text.secondary">
-          Cultivar not found
+          {failure.status === 404 ? 'Cultivar not found' : 'Could not load this cultivar.'}
         </Typography>
         <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} sx={{ mt: 2 }}>
           Back to Catalog
@@ -172,6 +164,9 @@ export default function PlantDetail({
       </Container>
     );
   }
+
+  if (!plant) return <div role="status">Loading cultivar…</div>;
+  const cover = plant.primaryPhoto || plant.photos?.[0];
 
   return (
     <>
@@ -182,12 +177,16 @@ export default function PlantDetail({
             Back to Catalog
           </Button>
           <Box sx={{ display: 'flex', gap: 0.5 }}>
-            <IconButton size="small" onClick={() => setShowEditDialog(true)} title="Edit">
+            {isAdmin ? <IconButton size="small" onClick={() => setShowEditDialog(true)} title="Edit">
               <Edit fontSize="small" />
-            </IconButton>
-            <IconButton size="small" color="error" onClick={handleDelete} title="Delete">
+            </IconButton> : (
+              <Button size="small" startIcon={<CameraAlt />} onClick={() => setShowEditDialog(true)}>
+                Add photo
+              </Button>
+            )}
+            {isAdmin && <IconButton size="small" color="error" onClick={handleDelete} title="Delete">
               <Delete fontSize="small" />
-            </IconButton>
+            </IconButton>}
           </Box>
         </Box>
 
@@ -196,11 +195,11 @@ export default function PlantDetail({
           {/* Column 1: Photo Gallery */}
           <Grid size={{ xs: 12, md: 4 }} sx={{ minWidth: 0 }}>
             {/* Primary photo (or fallback) */}
-            {plant.primaryPhoto ? (
+            {cover ? (
               <Box>
                 <Box
                   component="img"
-                  src={plant.primaryPhoto.imageUrl}
+                  src={cover.imageUrl}
                   alt={plant.name}
                   sx={{
                     width: '100%',
@@ -210,9 +209,12 @@ export default function PlantDetail({
                     borderRadius: 1,
                   }}
                 />
-                {plant.primaryPhoto.source !== 'USER' && plant.primaryPhoto.photographerName && (
+                {cover.source === 'USER' ? (
+                  <Typography variant="caption">Community photo</Typography>
+                ) : (
                   <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                    Photo by {plant.primaryPhoto.photographerName}
+                    {cover.source === 'ARCHIVE' ? 'Archive photo' : 'AVSA photo'}
+                    {cover.photographerName && ` by ${cover.photographerName}`}
                   </Typography>
                 )}
               </Box>
@@ -236,14 +238,14 @@ export default function PlantDetail({
             {plant.photos?.length > 1 && (
               <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
                 {plant.photos
-                  .filter((photo) => photo.id !== plant.primaryPhoto?.id)
+                  .filter((photo) => photo.id !== cover?.id)
                   .slice(0, 4)
                   .map((photo) => (
                     <Box key={photo.id} sx={{ position: 'relative', display: 'inline-block' }}>
                       <Box
                         component="img"
                         src={photo.thumbnailUrl || photo.imageUrl}
-                        alt={photo.attributionNote || 'Plant photo'}
+                        alt={photo.source === 'USER' ? 'Community photo' : 'Catalog photo'}
                         sx={{
                           width: 60,
                           height: 60,
@@ -287,7 +289,7 @@ export default function PlantDetail({
                   open={showArchiveDialog}
                   onClose={() => setShowArchiveDialog(false)}
                   plantId={plant.id}
-                  onUploaded={() => fetchPlantDetails()}
+                  onUploaded={handleImageUploaded}
                 />
               </>
             )}
@@ -315,8 +317,11 @@ export default function PlantDetail({
 
               {/* Compact description */}
               <Typography variant="body1" sx={{ mt: 2, lineHeight: 1.6, wordWrap: 'break-word' }}>
-                {getDescription()}
+                {plant.description || (plant.regNum && `Registration number ${plant.regNum}`)}
               </Typography>
+              {!fullCatalog && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                Full descriptions and official photos require active catalog access.
+              </Typography>}
             </Paper>
 
             {/* Additional Information (lineage, altReg, vintage only) */}
@@ -399,7 +404,7 @@ export default function PlantDetail({
           {/* Column 3: Community Stats & User Lists */}
           <Grid size={{ xs: 12, md: 3 }} sx={{ minWidth: 0, flexShrink: 0 }}>
             {/* Community Stats */}
-            <Paper sx={{ p: 3, mb: 3 }}>
+            {fullCatalog && <Paper sx={{ p: 3, mb: 3 }}>
               <Typography variant="h6" gutterBottom>
                 Community
               </Typography>
@@ -432,7 +437,7 @@ export default function PlantDetail({
                   sx={{ mt: 1.5 }}
                 />
               )}
-            </Paper>
+            </Paper>}
 
             {/* User's Lists */}
             <Paper sx={{ p: 3 }}>
@@ -561,6 +566,7 @@ export default function PlantDetail({
       <PlantFormDialog
         open={showEditDialog}
         plant={plant}
+        photoOnly={!isAdmin}
         onClose={() => setShowEditDialog(false)}
         onSubmit={handleUpdate}
         onImageUploaded={handleImageUploaded}

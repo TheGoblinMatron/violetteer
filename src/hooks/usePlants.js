@@ -2,7 +2,7 @@
  * usePlants - Custom hook for managing the plant catalog
  *
  * This hook handles:
- * - Fetching PAGINATED plants from the catalog (public, no auth required)
+ * - Fetching PAGINATED plants from the catalog
  * - Fetching all plants for autocomplete (user's plants + catalog)
  * - Adding new plants to the catalog
  * - Updating existing plants
@@ -20,11 +20,16 @@
  * Later optimization: Make autocomplete server-side too.
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useRef, useCallback } from 'react';
+
+import { useAuth } from '../context/AuthContext';
 
 const API_URL = 'http://localhost:3001/api';
 
 export function usePlants() {
+  const { catalogFetch } = useAuth();
+  const [error, setError] = useState(false);
+  const pageRequest = useRef(0);
   // Paginated catalog data
   const [catalogPlants, setCatalogPlants] = useState([]);
   const [pagination, setPagination] = useState({
@@ -37,9 +42,8 @@ export function usePlants() {
   // All plants for autocomplete (lazy-loaded when needed)
   const [allPlants, setAllPlants] = useState([]);
   const [allPlantsLoading, setAllPlantsLoading] = useState(false);
-  const [allPlantsFetched, setAllPlantsFetched] = useState(false);
-
-  const [loading, setLoading] = useState(true);
+  const allRequest = useRef(null);
+  const [allPlantsError, setAllPlantsError] = useState(false);
 
   /**
    * Fetch a specific page of catalog plants
@@ -56,6 +60,7 @@ export function usePlants() {
    * which would cause useEffect to re-run unnecessarily.
    */
   const fetchCatalogPage = useCallback(async (page = 1, filters = [], sortBy = 'popularity', tags = [], hasPhotosOnly = false) => {
+    const request = ++pageRequest.current;
     try {
       // Normalize filters to array
       const filterArray = Array.isArray(filters) ? filters : (filters ? [filters] : []);
@@ -72,8 +77,11 @@ export function usePlants() {
         ...(hasPhotosOnly && { hasPhotos: 'true' }),
       });
 
-      const response = await fetch(`${API_URL}/plants?${params}`);
+      const response = await catalogFetch(`${API_URL}/plants?${params}`);
+      if (!response.ok) throw new Error('Catalog unavailable');
       const data = await response.json();
+      if (request !== pageRequest.current) return;
+      setError(false);
 
       // Update state with paginated data
       setCatalogPlants(data.plants);
@@ -83,10 +91,12 @@ export function usePlants() {
         total: data.total,
         totalPages: data.totalPages,
       });
-    } catch (error) {
-      console.error('Error fetching catalog page:', error);
+    } catch {
+      if (request !== pageRequest.current) return;
+      setCatalogPlants([]);
+      setError(true);
     }
-  }, []);
+  }, [catalogFetch]);
 
   /**
    * Fetch all plants for autocomplete (lazy-loaded)
@@ -98,46 +108,22 @@ export function usePlants() {
    * The data is cached - once fetched, subsequent calls return immediately.
    */
   const fetchAllPlants = useCallback(async () => {
-    // Skip if already fetched or currently fetching
-    if (allPlantsFetched || allPlantsLoading) {
-      return;
-    }
-
+    if (allRequest.current) return;
+    allRequest.current = true;
     setAllPlantsLoading(true);
     try {
-      const response = await fetch(`${API_URL}/plants/all`, {
-        credentials: 'include',
-      });
-      const plants = await response.json();
-      setAllPlants(plants);
-      setAllPlantsFetched(true);
-    } catch (error) {
-      console.error('Error fetching all plants:', error);
+      const response = await catalogFetch(`${API_URL}/plants/all`);
+      if (!response.ok) throw new Error('Catalog unavailable');
+      setAllPlants(await response.json());
+      setAllPlantsError(false);
+    } catch {
+      allRequest.current = null;
+      setAllPlants([]);
+      setAllPlantsError(true);
     } finally {
       setAllPlantsLoading(false);
     }
-  }, [allPlantsFetched, allPlantsLoading]);
-
-  /**
-   * Initial fetch - load first page of catalog only
-   *
-   * OPTIMIZATION: We no longer fetch all plants on initial load.
-   * The allPlants data is lazy-loaded when needed (e.g., when the user
-   * opens the "Add Plant" dialog or navigates to a list view).
-   */
-  const fetchPlants = useCallback(async () => {
-    setLoading(true);
-    try {
-      await fetchCatalogPage(1);
-    } finally {
-      setLoading(false);
-    }
-  }, [fetchCatalogPage]);
-
-  // Fetch plants on mount
-  useEffect(() => {
-    fetchPlants();
-  }, [fetchPlants]);
+  }, [catalogFetch]);
 
   /**
    * Update an existing plant
@@ -146,7 +132,7 @@ export function usePlants() {
    */
   const updatePlant = async (plantData) => {
     try {
-      const response = await fetch(`${API_URL}/plants/${plantData.id}`, {
+      const response = await catalogFetch(`${API_URL}/plants/${plantData.id}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(plantData),
@@ -177,7 +163,7 @@ export function usePlants() {
    */
   const deletePlant = async (plantId) => {
     try {
-      const response = await fetch(`${API_URL}/plants/${plantId}`, {
+      const response = await catalogFetch(`${API_URL}/plants/${plantId}`, {
         method: 'DELETE',
       });
 
@@ -207,7 +193,8 @@ export function usePlants() {
     // State
     catalogPlants,
     allPlants,
-    loading,
+    error,
+    allPlantsError,
     allPlantsLoading,    // True while fetching all plants for autocomplete
 
     // Pagination state and controls
@@ -223,6 +210,5 @@ export function usePlants() {
 
     // Helpers
     getPlantById,
-    refetch: fetchPlants,
   };
 }

@@ -21,11 +21,18 @@ Leave `RESEND_API_KEY` unset for local development. Verification and password re
 
 The npm overrides select patched versions of `effect` and `mysql2` where Prisma 7.10.1 pins earlier releases. Recheck both overrides on the next Prisma update.
 
+## Prototype catalog access
+
+Apply the migrations and regenerate the client before starting the API. A signed-in account defaults to free catalog access. Full catalog access requires a server-managed `CatalogGrant` for the account with `startsAt <= now < expiresAt` and no `revokedAt`. The prototype has no billing or grant-management endpoint. The test suite creates temporary grants independently of membership and administrator privileges.
+
+The API filters both original and thumbnail URLs. Existing public-read objects and cached copies remain accessible to anyone with a URL. Before relying on restricted delivery, protect both image sizes at the origin and CDN, replace public links with authorized delivery, and invalidate the old links and caches.
+
 ## Checks
 
 | Command | Coverage |
 | --- | --- |
 | `npm test` | Prisma client generation, Node tests under `test/**/*.test.js` and the authorization helper smoke checks |
+| `CATALOG_ROUTE_TESTS=1 npm test` | Also runs HTTP checks with a temporary PostgreSQL cluster. Requires `initdb` and `pg_ctl` on PATH and permission to create local sockets |
 | `node scripts/test-auth-helpers.mjs` | Authorization helpers alone, with no dependency setup |
 | `npm run build` | Vite production build of the frontend |
 | `npm run lint` | Repository-wide ESLint checks, including existing violations |

@@ -13,7 +13,7 @@
  */
 
 import { auth } from '../lib/auth.js';
-import { canCurateArchive } from '../lib/auth-helpers.js';
+import { canCurateArchive, canEditCatalogPlant } from '../lib/auth-helpers.js';
 
 /**
  * requireAuth - Middleware that blocks unauthenticated requests
@@ -32,7 +32,7 @@ export const requireAuth = async (req, res, next) => {
       headers: req.headers,
     });
 
-    if (!session) {
+    if (!session?.user?.id) {
       return res.status(401).json({ error: 'Authentication required' });
     }
 
@@ -40,6 +40,14 @@ export const requireAuth = async (req, res, next) => {
     req.user = session.user;
     req.session = session.session;
 
+    req.fullCatalog = session.catalog.full;
+
+    // Optional client precondition. A stale tab cannot apply a response (or
+    // write) under the wrong session. Never use this header to grant access.
+    const scope = req.get('X-Catalog-Scope');
+    if (scope && scope !== `${req.session.id}/${req.fullCatalog}`) {
+      return res.status(409).json({ error: 'Session or catalog access changed' });
+    }
     next();
   } catch (error) {
     console.error('Auth middleware error:', error);
@@ -49,15 +57,6 @@ export const requireAuth = async (req, res, next) => {
 
 /**
  * optionalAuth - Middleware that populates req.user if logged in, but doesn't block
- *
- * Use this for routes that work for both authenticated and anonymous users:
- *   app.get('/api/plants', optionalAuth, async (req, res) => {
- *     if (req.user) {
- *       // Show personalized results
- *     } else {
- *       // Show public results
- *     }
- *   })
  */
 export const optionalAuth = async (req, res, next) => {
   try {
@@ -71,40 +70,18 @@ export const optionalAuth = async (req, res, next) => {
     }
 
     next();
-  } catch (error) {
+  } catch {
     // Don't fail on auth errors - just continue without user
     next();
   }
 };
 
-/**
- * requireAdmin - Middleware that blocks non-admin users
- *
- * Use this for routes that require admin privileges:
- *   app.get('/api/admin/stats', requireAdmin, async (req, res) => { ... })
- *
- * First checks authentication (like requireAuth), then checks isAdmin flag.
- */
-export const requireAdmin = async (req, res, next) => {
-  try {
-    const session = await auth.api.getSession({
-      headers: req.headers,
-    });
-
-    if (!session) {
-      return res.status(401).json({ error: 'Authentication required' });
-    }
-
-    if (!canCurateArchive(session.user)) {
-      return res.status(403).json({ error: 'Admin access required' });
-    }
-
-    req.user = session.user;
-    req.session = session.session;
-
+function requirePermission(allowed) {
+  return [requireAuth, (req, res, next) => {
+    if (!allowed(req.user)) return res.status(403).json({ error: 'Forbidden' });
     next();
-  } catch (error) {
-    console.error('Admin auth middleware error:', error);
-    return res.status(401).json({ error: 'Authentication failed' });
-  }
-};
+  }];
+}
+
+export const requireAdmin = requirePermission(canCurateArchive);
+export const requireCatalogEditor = requirePermission(canEditCatalogPlant);

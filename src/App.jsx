@@ -15,7 +15,7 @@
  * BEFORE: ~330 lines with inline fetch calls
  * AFTER: ~120 lines focused on routing/layout
  */
-import { GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
+import { Alert, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
 import { darkTheme, lightTheme } from './theme';
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useParams, useNavigate } from 'react-router-dom';
@@ -69,21 +69,21 @@ export default function App() {
  * can only be called inside their respective providers.
  */
 function AppContent() {
-  const { loading: authLoading } = useAuth();
+  const { isAuthenticated } = useAuth();
   const navigate = useNavigate();
 
   // Use our custom hooks - all the API logic is encapsulated here
   const {
     catalogPlants,
     allPlants,           // Includes catalog plants (for autocomplete)
-    loading: plantsLoading,
+    error: catalogError,
+    allPlantsError,
     allPlantsLoading,    // True while lazy-loading all plants
     pagination,          // Pagination metadata { page, limit, total, totalPages }
     fetchCatalogPage,    // Function to fetch a specific page
     fetchAllPlants,      // Lazy-load all plants when needed
     updatePlant,
     deletePlant,
-    refetch: refetchPlants,
   } = usePlants();
 
   const {
@@ -131,9 +131,11 @@ function AppContent() {
   };
 
   // Show loading while any data is being fetched
-  if (authLoading || plantsLoading || listsLoading) {
+  if (listsLoading) {
     return <div>Loading...</div>;
   }
+
+  const signInPrompt = <Alert severity="info">Sign in to search the catalog and manage your plants.</Alert>;
 
   return (
     <Layout lists={lists} onCreateList={createList}>
@@ -141,9 +143,10 @@ function AppContent() {
         {/* Catalog - browse all plants */}
         <Route
           path="/"
-          element={
+          element={!isAuthenticated ? signInPrompt :
             <PlantCatalog
               plants={catalogPlants}
+              error={catalogError}
               lists={lists}
               pagination={pagination}
               onPageChange={fetchCatalogPage}
@@ -158,10 +161,11 @@ function AppContent() {
         {/* List view - uses URL param to find the list */}
         <Route
           path="/list/:id"
-          element={
+          element={!isAuthenticated ? signInPrompt :
             <ListViewWrapper
               lists={lists}
               allPlants={allPlants}
+              allPlantsError={allPlantsError}
               allPlantsLoading={allPlantsLoading}
               fetchAllPlants={fetchAllPlants}
               onRemoveFromList={removeUserPlantFromList}
@@ -177,11 +181,8 @@ function AppContent() {
         {/* Plant detail page */}
         <Route
           path="/plant/:id"
-          element={
-            <PlantDetailWrapper
-              allPlants={allPlants}
-              allPlantsLoading={allPlantsLoading}
-              fetchAllPlants={fetchAllPlants}
+          element={!isAuthenticated ? signInPrompt :
+            <PlantDetail
               lists={lists}
               onAddToList={handleAddCatalogPlantToList}
               onRemoveFromList={removeUserPlantFromList}
@@ -224,7 +225,7 @@ function AppContent() {
  * OPTIMIZATION: Triggers lazy-loading of all plants when visiting a list.
  * This data is needed for the "Add Plant" dialog's autocomplete.
  */
-function ListViewWrapper({ lists, allPlants, allPlantsLoading, fetchAllPlants, onRemoveFromList, onUpdateUserPlant, onAddToList, onUpdateList, onDeleteList, onCreateCustomPlant }) {
+function ListViewWrapper({ lists, allPlantsError, allPlants, allPlantsLoading, fetchAllPlants, onRemoveFromList, onUpdateUserPlant, onAddToList, onUpdateList, onDeleteList, onCreateCustomPlant }) {
   const { id } = useParams();
   const list = lists.find(l => l.id === parseInt(id));
 
@@ -239,54 +240,22 @@ function ListViewWrapper({ lists, allPlants, allPlantsLoading, fetchAllPlants, o
   }
 
   return (
-    <ListView
-      list={list}
-      allPlants={allPlants}
-      allPlantsLoading={allPlantsLoading}
-      onRemoveFromList={onRemoveFromList}
-      onUpdateUserPlant={onUpdateUserPlant}
-      onAddToList={onAddToList}
-      onUpdateList={onUpdateList}
-      onDeleteList={onDeleteList}
-      onCreateCustomPlant={onCreateCustomPlant}
-      lists={lists}
-    />
-  );
-}
-
-/**
- * PlantDetailWrapper - Wrapper that triggers lazy-loading of all plants
- *
- * OPTIMIZATION: Triggers lazy-loading of all plants when visiting a plant detail.
- * This ensures custom plants (not in catalog) can be found.
- */
-function PlantDetailWrapper({ allPlants, allPlantsLoading, fetchAllPlants, lists, onAddToList, onRemoveFromList, onUpdateUserPlant, onUpdatePlant, onDeletePlant, onCreateList, getListsForPlant, getUserPlantForCatalogPlant }) {
-  // Trigger lazy-load of all plants when user visits plant detail
-  useEffect(() => {
-    fetchAllPlants();
-  }, [fetchAllPlants]);
-
-  // Show loading while fetching plants
-  if (allPlantsLoading && allPlants.length === 0) {
-    return (
-      <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', minHeight: '50vh' }}>
-        Loading...
-      </div>
-    );
-  }
-
-  return (
-    <PlantDetail
-      plants={allPlants}
-      lists={lists}
-      onAddToList={onAddToList}
-      onRemoveFromList={onRemoveFromList}
-      onUpdateUserPlant={onUpdateUserPlant}
-      onUpdatePlant={onUpdatePlant}
-      onDeletePlant={onDeletePlant}
-      onCreateList={onCreateList}
-      getListsForPlant={getListsForPlant}
-      getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
-    />
+    <>
+      {allPlantsError && <Alert severity="error" action={<button onClick={fetchAllPlants}>Retry</button>}>
+        Catalog suggestions are unavailable.
+      </Alert>}
+      <ListView
+        list={list}
+        allPlants={allPlants}
+        allPlantsLoading={allPlantsLoading}
+        onRemoveFromList={onRemoveFromList}
+        onUpdateUserPlant={onUpdateUserPlant}
+        onAddToList={onAddToList}
+        onUpdateList={onUpdateList}
+        onDeleteList={onDeleteList}
+        onCreateCustomPlant={onCreateCustomPlant}
+        lists={lists}
+      />
+    </>
   );
 }
