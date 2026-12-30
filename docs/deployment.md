@@ -10,6 +10,14 @@ Only a successful run on the current tip of `main` can move `preview` forward. T
 
 Promotion confirms the Git ref, not the completion of the two independent builds. Check provider status and the smoke checks below before announcing a release. Keep API changes compatible with the previous frontend during rollout. Retry a failed provider build at the promoted commit. To release an earlier version, revert through a PR to main instead of force-pushing preview.
 
+### Connect the existing hosts
+
+Keep the current app, Worker, database and Access policy. Authorize each provider for `TheGoblinMatron/violetteer` only.
+
+- **DigitalOcean** needs its own GitHub authorization. The generic public Git URL can pull a revision manually. To enable push events, use the `github` source in [app.yaml](../deploy/app.yaml) for **both** `api` and `migrate`. Set the branch to `preview` with `deploy_on_push: true`. Preserve the current encrypted variables, database bindings and instance sizes. Never submit the template over the live spec.
+- **Cloudflare** uses the existing Worker's **Settings → Builds → Connect**. Select `preview` as the production branch and disable non-production builds. Use the repository root and Node 24. Set the build command to `npm ci --ignore-scripts && npm run build:worker` and the deploy command to `npm run deploy:worker`. Keep `API_ORIGIN` set on the Worker at runtime. The [publish script](../deploy/publish-worker.sh) checks the Cloudflare branch and revision against GitHub before running the pinned CLI.
+- **Verify** the next successful GitHub promotion by comparing its commit with the DigitalOcean API and migration source revisions and the Cloudflare deployment message. A PR or a failed verification should leave both deployments unchanged.
+
 ## What runs where
 
 - [Cloudflare](../wrangler.json) serves only the Vite output in `dist/`, including React Router deep links. The [Worker](../deploy/worker.js) forwards `/api` and `/api/*` to DigitalOcean. The browser uses one HTTPS origin for session cookies, verification links and requests. The Worker forwards the Access assertion and Better Auth cookies and leaves redirects to the browser.
@@ -20,17 +28,17 @@ Promotion confirms the Git ref, not the completion of the two independent builds
 
 ## Verify without a cloud account
 
-Use Node 22.18 or newer on the 22.x line with npm. The project blocks unreviewed dependency install scripts. Run from the repository root.
+Use Node 24 with npm. The project blocks unreviewed dependency install scripts. Run from the repository root.
 
 ```sh
 npm ci --ignore-scripts
 npm rebuild --ignore-scripts=false @prisma/engines prisma
 CATALOG_ROUTE_TESTS=1 npm test
-npm run build
-WRANGLER_SEND_METRICS=false wrangler deploy --dry-run --outdir .deploy/worker
+npm run build:worker
+WRANGLER_SEND_METRICS=false ./deploy/cloudflare/node_modules/.bin/wrangler deploy --dry-run --outdir .deploy/worker
 ```
 
-Use the repository dependency review procedure before setup. The optional dry run needs an installed Wrangler 4 CLI. The HTTP suite needs initdb and pg_ctl on PATH. Tests use generated Access tokens and mock R2 writes and reads. The dry run bundles the Worker and assets without uploading them. With a Docker engine running, also run the following.
+Use the repository dependency review procedure before setup. The Worker build installs the separately locked CLI under `deploy/cloudflare` with lifecycle scripts disabled. The HTTP suite needs initdb and pg_ctl on PATH. Tests use generated Access tokens and mock R2 writes and reads. The dry run bundles the Worker and assets without uploading them. With a Docker engine running, also run the following.
 
 ```sh
 sh deploy/test-container.sh
@@ -49,12 +57,12 @@ These steps require named AVSA administrators and billing authorization. The tem
 3. Select a managed PostgreSQL Standard cluster in the app region with fixed storage and storage autoscaling disabled. Create a dedicated preview database and a user with migration rights on that database only. Restrict [trusted sources](https://docs.digitalocean.com/products/databases/postgresql/how-to/secure/) to the preview app and controlled recovery access. The app spec attaches an existing managed cluster. Its `production: true` selects a managed database component, regardless of this environment being a preview.
 4. Make a private copy of `deploy/app.yaml` under the ignored `.deploy/` directory with owner-only permissions. Keep both GitHub sources on TheGoblinMatron/violetteer at preview with deploy on push enabled. Match the region, database, user and cluster. Keep the two [database bindings](https://docs.digitalocean.com/products/app-platform/how-to/use-environment-variables/) intact. Replace the sample frontend origin and all placeholders. Set a unique random Better Auth secret of at least 32 bytes. Keep any plaintext spec out of logs and shell history. Validate with `doctl apps spec validate .deploy/app.yaml` before a future authorized release. Use the App Platform spec import for initial creation and store the resulting encrypted spec securely.
 5. Check the pre-deploy job succeeded and the service is healthy. No catalog or account seeding runs automatically. Verify the default DigitalOcean origin returns 200 for `/healthz` and 403 for `/api/plants` without an assertion. Never disable the gate to resolve a configuration issue.
-6. Set the Worker runtime variable `API_ORIGIN` to the HTTPS DigitalOcean app origin ending in `.ondigitalocean.app`. The checked-in Wrangler config preserves dashboard variables. Connect [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) to the GitHub repository with `preview` as the production branch. Disable other branch builds. Build from the root with Node 22.18+ or 24, using `npm ci --ignore-scripts && npm run build` and an approved Wrangler 4 CLI for `wrangler deploy`. Ensure the bucket name matches the API. Do not add secrets to frontend build variables.
+6. Set the Worker runtime variable `API_ORIGIN` to the HTTPS DigitalOcean app origin ending in `.ondigitalocean.app`. The checked-in Wrangler config preserves dashboard variables. Connect [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) as described above. Do not add secrets to frontend build variables.
 7. Check signed-out requests require Access. Verify direct DO requests for catalog, auth and images return 403. Sign in through Access, register a synthetic account, verify the email callback, refresh a deep link and search. Test a synthetic community image and confirm an unentitled account cannot read an archive image even with a known path. Record the commit, both deployment IDs and the migration result.
 
 ## Cost and incident controls
 
-- For an empty preview awaiting storage credentials, set `DISABLE_UPLOADS=true` and omit both `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` from the API. Keep the bucket name and account ID. Cloudflare still needs its private bucket binding. The API cannot write or remove objects in this mode. Configure both secrets before enabling uploads. For an existing preview, keep the keys when pausing uploads so avatar removal can clean up stored objects.
+- The empty preview starts without R2. Set `DISABLE_UPLOADS=true` and omit both `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` from the API. Keep the bucket name and account ID. The API cannot write or remove objects in this mode. After creating the private bucket, add `"r2_buckets": [{"binding":"MEDIA","bucket_name":"violetteer-preview"}]` at the top level of `wrangler.json` through a PR. Verify the binding on the deployed Worker and configure both API secrets before enabling uploads. Keep the binding and credentials when later pausing uploads so existing images remain readable and avatar removal can clean up stored objects.
 - Keep one fixed instance. Check [App Platform pricing](https://docs.digitalocean.com/products/app-platform/details/pricing/) before release. Transfer, the migration job, database capacity and backup storage are separate cost considerations. [DigitalOcean spend alerts](https://docs.digitalocean.com/platform/billing/billing-alerts/) send notifications only.
 - Static asset requests bypass Worker execution. API proxy requests consume the [Workers quota](https://developers.cloudflare.com/workers/platform/limits/). Start with Free for testing if its limits fit. On Paid, set a [Workers spending limit](https://developers.cloudflare.com/workers/platform/spend-management/) in a dedicated account. It can interrupt all Workers in that account and excludes [R2 storage and operations](https://developers.cloudflare.com/r2/pricing/). Review R2 usage, including unreferenced objects after failed or deleted uploads. No cross-provider hard invoice cap exists here.
 - The hosted API allows 600 requests per minute, 100 auth requests per 15 minutes, and 30 upload attempts per minute per verified tester. Counters are in memory and reset on restart. Uploads have a 5 MiB file limit and a 50-megapixel decode limit. Set `DISABLE_UPLOADS=true` in the API runtime settings and redeploy to suspend new uploads without disabling reads. Test this by expecting 503 on an authenticated upload.
