@@ -15,8 +15,19 @@ Promotion confirms the Git ref, not the completion of the two independent builds
 Keep the current app, Worker, database and Access policy. Authorize each provider for `TheGoblinMatron/violetteer` only.
 
 - **DigitalOcean** needs its own GitHub authorization. The generic public Git URL can pull a revision manually. To enable push events, use the `github` source in [app.yaml](../deploy/app.yaml) for **both** `api` and `migrate`. Set the branch to `preview` with `deploy_on_push: true`. Preserve the current encrypted variables, database bindings and instance sizes. Never submit the template over the live spec.
-- **Cloudflare** uses the existing Worker's **Settings → Builds → Connect**. Select `preview` as the production branch and disable non-production builds. Use the repository root and Node 24. Set the build command to `npm ci --ignore-scripts && npm run build:worker` and the deploy command to `npm run deploy:worker`. Keep `API_ORIGIN` set on the Worker at runtime. The [publish script](../deploy/publish-worker.sh) checks the Cloudflare branch and revision against GitHub before running the pinned CLI.
+- **Cloudflare** uses the existing Worker's **Settings → Builds → Connect**. Apply the settings below. Keep `API_ORIGIN` set on the Worker at runtime. The [publish script](../deploy/publish-worker.sh) checks the Cloudflare branch and revision against GitHub before running the pinned CLI.
 - **Verify** the next successful GitHub promotion by comparing its commit with the DigitalOcean API and migration source revisions and the Cloudflare deployment message. A PR or a failed verification should leave both deployments unchanged.
+
+| Cloudflare Workers Builds setting | Value |
+| --- | --- |
+| Production branch | `preview` |
+| Enable Preview Builds | Off |
+| Root directory | Repository root |
+| Node version | 24 |
+| Build command | `npm ci --ignore-scripts && npm run build:worker` |
+| Deploy command | `npm run deploy:worker` |
+
+The Git branch named `preview` publishes the one Access-protected Worker. Cloudflare's [Preview Builds](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/) create additional deployments on other branches. If a PR runs `wrangler preview` and asks for a `previews` block, turn off **Enable Preview Builds** under **Branch control**. Leave the production branch set to `preview`. GitHub still builds and tests every PR into `main`.
 
 ## What runs where
 
