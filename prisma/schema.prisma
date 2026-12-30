@@ -61,6 +61,7 @@ model User {
   photos     PlantPhoto[]
   reviews    Review[]
   userPlants UserPlant[]
+  nameReviews GrowerNameReview[]
 }
 
 /**
@@ -168,6 +169,7 @@ model Plant {
   photos                PlantPhoto[] @relation("PlantAllPhotos")
   reviews               Review[]
   plantTags             PlantTag[]
+  nameReviews           GrowerNameReview[]
 }
 
 model List {
@@ -331,4 +333,24 @@ model PlantTag {
 
   @@unique([plantId, tagId])  // A plant can only have each tag once
   @@index([tagId])
+}
+
+// Supplemental display decisions only. Never write these back to Plant or UserPlant.
+model GrowerNameReview {
+  plantId    Int
+  kind       GrowerNameKind
+  revision   Int
+  source     String
+  value      String
+  reviewerId String?
+  reviewedAt DateTime       @default(now())
+  plant      Plant          @relation(fields: [plantId], references: [id], onDelete: Cascade)
+  reviewer   User?          @relation(fields: [reviewerId], references: [id], onDelete: SetNull)
+
+  @@id([plantId, kind, revision])
+}
+
+enum GrowerNameKind {
+  cyrillic
+  english
 }

@@ -34,6 +34,9 @@ const habitOptions = [
 
 export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImageUploaded }) {
   const isEditing = Boolean(plant);
+  const protectedName = plant && (plant.recNum != null || !!plant.regNum);
+  const converted = plant?.names && plant.names.listing !== plant.name;
+  const proposedTranslation = /^Possibly:/i.test(plant?.engTrans);
   
   const [formData, setFormData] = useState({
     name: '',
@@ -174,11 +177,12 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
           <TextField
             label="Cultivar Name"
-            value={formData.name}
+            value={converted ? plant.names.listing : formData.name}
+            disabled={protectedName}
             onChange={handleChange('name')}
             required
             fullWidth
-            helperText="e.g., Aca's Lady Jane or Зимова Казка"
+            helperText={protectedName ? 'Catalog name corrections require registry review.' : "e.g., Aca's Lady Jane or Зимова Казка"}
           />
 
           <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
@@ -264,17 +268,19 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
                 <TextField
                   label="English Translation"
                   value={formData.engTrans}
+                  disabled={proposedTranslation}
                   onChange={handleChange('engTrans')}
                   fullWidth
-                  helperText="For non-English names, e.g., 'Winter Fairy Tale'"
+                  helperText={proposedTranslation ? 'Use Review grower names to correct this proposal.' : "For non-English names, e.g., 'Winter Fairy Tale'"}
                 />
 
                 <TextField
                   label="Alias / Alternative Name"
+                  disabled={converted}
                   value={formData.alias}
                   onChange={handleChange('alias')}
                   fullWidth
-                  helperText="Other names this cultivar is known by"
+                  helperText={converted ? 'The original listing is preserved here from the legacy import.' : 'Other names this cultivar is known by'}
                 />
 
                 <TextField

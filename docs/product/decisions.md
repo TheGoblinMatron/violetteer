@@ -29,6 +29,8 @@ Last reviewed: 2026-08-18
 | PD-023 | Proposed | Registry administration and club/show operation use separate workspaces while sharing accounts, platform services, and an appropriate design system. | Specialized operational tools should not burden the everyday collector navigation. |
 | PD-024 | Decided | Entries-style club, show, judging, award, competition-card, and offline show functions are a separate later product area; registry maintenance has higher priority. | Show operations should not expand or delay the smallest collector product or the authoritative registry foundation. |
 | PD-025 | Decided | The new platform owns a shared account and sign-in system for members and nonmembers; the existing AVSA member area is only a possible membership-verification integration. | Authentication and collection ownership must not depend on an external system that may not provide a usable or reliable integration. |
+| PD-026 | Decided | Preserve the published listing and offer available Cyrillic and English forms for search, identification and personal labels. | Handwritten labels can use different scripts or the translated meaning of the same name. |
+| PD-027 | Decided | Administrators can approve or correct conflicting Cyrillic spellings and proposed translations independently as grower names. | Growers need reliable supplemental names while official corrections remain subject to AVSA review. |
 
 ## Open decisions
 

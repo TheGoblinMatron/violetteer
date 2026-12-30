@@ -59,6 +59,7 @@ export const auth = betterAuth({
     additionalFields: {
       isAdmin: {
         type: "boolean",
+        input: false,
         defaultValue: false,
       },
     },

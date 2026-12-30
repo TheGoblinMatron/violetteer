@@ -18,7 +18,6 @@ import {
   IconButton,
   Chip,
   TextField,
-  Grid,
   Tooltip,
 } from '@mui/material';
 import {
@@ -37,6 +36,8 @@ import {
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/AuthContext';
 import { blossomChip } from '../theme';
+import { namesFor } from '../../shared/cultivarNames';
+import CultivarNames from './CultivarNames';
 import PlantFormDialog from './PlantFormDialog';
 import CreateListDialog from './CreateListDialog';
 import ArchiveUploadDialog from './admin/ArchiveUploadDialog.jsx';
@@ -66,34 +67,28 @@ export default function PlantDetail({
   // Find basic plant from props (for initial render and fallback)
   const basePlant = plants.find((p) => p.id === parseInt(id));
 
-  // Fetch detailed plant data including wishlistCount
-  const fetchPlantDetails = async () => {
-    try {
-      const response = await fetch(`http://localhost:3001/api/plants/${id}`, {
-        credentials: 'include',
-      });
-      if (response.ok) {
-        const data = await response.json();
-        setPlantDetails(data);
-      }
-    } catch (error) {
-      console.error('Error fetching plant details:', error);
-    }
-  };
+  const [photoRevision, setPhotoRevision] = useState(0);
+  const handleImageUploaded = () => setPhotoRevision(revision => revision + 1);
 
   useEffect(() => {
-    if (id) {
-      fetchPlantDetails();
+    const controller = new AbortController();
+    async function fetchPlantDetails() {
+      try {
+        const response = await fetch(`http://localhost:3001/api/plants/${id}`, {
+          credentials: 'include',
+          signal: controller.signal,
+        });
+        if (response.ok) setPlantDetails(await response.json());
+      } catch (error) {
+        if (!controller.signal.aborted) console.error('Error fetching plant details:', error);
+      }
     }
-  }, [id]);
-
-  // Refresh plant data after image upload
-  const handleImageUploaded = () => {
     fetchPlantDetails();
-  };
+    return () => controller.abort();
+  }, [id, photoRevision]);
 
   // Merge base plant data with detailed data (detailed takes priority)
-  const plant = plantDetails || basePlant;
+  const plant = plantDetails?.id === Number(id) ? plantDetails : basePlant;
   const plantListIds = plant ? getListsForPlant(plant.id) : [];
 
   // Notes editing handlers
@@ -117,7 +112,7 @@ export default function PlantDetail({
 
   // Plant CRUD handlers
   const handleDelete = () => {
-    if (window.confirm(`Are you sure you want to delete ${plant.name}?`)) {
+    if (window.confirm(`Are you sure you want to delete ${namesFor(plant).listing}?`)) {
       onDeletePlant(plant.id);
       navigate('/');
     }
@@ -156,7 +151,7 @@ export default function PlantDetail({
    */
   const getDescription = () => {
     if (!plant) return '';
-    return plant.description || plant.name;
+    return plant.description || namesFor(plant).listing;
   };
 
   // Not found state
@@ -181,27 +176,26 @@ export default function PlantDetail({
           <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} size="small">
             Back to Catalog
           </Button>
-          <Box sx={{ display: 'flex', gap: 0.5 }}>
+          {isAdmin && <Box sx={{ display: 'flex', gap: 0.5 }}>
             <IconButton size="small" onClick={() => setShowEditDialog(true)} title="Edit">
               <Edit fontSize="small" />
             </IconButton>
             <IconButton size="small" color="error" onClick={handleDelete} title="Delete">
               <Delete fontSize="small" />
             </IconButton>
-          </Box>
+          </Box>}
         </Box>
 
-        {/* 3-Column Grid Layout */}
-        <Grid container spacing={3} sx={{ flexWrap: { xs: 'wrap', md: 'nowrap' } }}>
-          {/* Column 1: Photo Gallery */}
-          <Grid item xs={12} md={4} sx={{ minWidth: 0 }}>
+        <div className="cultivar-detail">
+          <CultivarNames plant={plant} />
+          <div className="cultivar-photo">
             {/* Primary photo (or fallback) */}
             {plant.primaryPhoto ? (
               <Box>
                 <Box
                   component="img"
                   src={plant.primaryPhoto.imageUrl}
-                  alt={plant.name}
+                  alt={namesFor(plant).listing}
                   sx={{
                     width: '100%',
                     height: 'auto',
@@ -287,32 +281,15 @@ export default function PlantDetail({
                   open={showArchiveDialog}
                   onClose={() => setShowArchiveDialog(false)}
                   plantId={plant.id}
-                  onUploaded={() => fetchPlantDetails()}
+                  onUploaded={handleImageUploaded}
                 />
               </>
             )}
-          </Grid>
+          </div>
 
-          {/* Column 2: Name & Description */}
-          <Grid item xs={12} md={5} sx={{ minWidth: 0 }}>
-            {/* Plant name & description */}
-            <Paper sx={{ p: 3, mb: 3 }}>
-              <Typography variant="h4" component="h1" sx={{ fontWeight: 500, color: 'heading' }}>
-                {plant.name}
-              </Typography>
-
-              {/* Alias and English translation - directly under name */}
-              {plant.alias && (
-                <Typography variant="body2" color="text.secondary">
-                  Also known as: {plant.alias}
-                </Typography>
-              )}
-              {plant.engTrans && (
-                <Typography variant="body2" color="text.secondary">
-                  English: {plant.engTrans}
-                </Typography>
-              )}
-
+          <div className="cultivar-facts">
+            <Paper sx={{ p: 2.5, mb: 3 }}>
+              <Typography variant="subtitle2">Catalog description</Typography>
               {/* Compact description */}
               <Typography variant="body1" sx={{ mt: 2, lineHeight: 1.6, wordWrap: 'break-word' }}>
                 {getDescription()}
@@ -394,10 +371,10 @@ export default function PlantDetail({
                 </Paper>
               );
             })()}
-          </Grid>
+          </div>
 
           {/* Column 3: Community Stats & User Lists */}
-          <Grid item xs={12} md={3} sx={{ minWidth: 0, flexShrink: 0 }}>
+          <div className="cultivar-community">
             {/* Community Stats */}
             <Paper sx={{ p: 3, mb: 3 }}>
               <Typography variant="h6" gutterBottom>
@@ -553,8 +530,8 @@ export default function PlantDetail({
                 Create New List
               </Button>
             </Paper>
-          </Grid>
-        </Grid>
+          </div>
+        </div>
       </Container>
 
       {/* Dialogs */}

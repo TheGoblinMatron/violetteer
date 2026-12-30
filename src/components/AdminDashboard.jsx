@@ -131,10 +131,13 @@ export default function AdminDashboard() {
   return (
     <Container maxWidth="lg" sx={{ py: 4 }}>
       {/* Header */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 3 }}>
-        <Typography variant="h4" component="h1">
+      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', mb: 3 }}>
+        <Typography variant="h4" component="h1" sx={{ mr: 'auto' }}>
           Admin Dashboard
         </Typography>
+        <Button variant="contained" onClick={() => navigate('/admin/name-reviews')}>
+          Review grower names
+        </Button>
         <Button
           variant="outlined"
           startIcon={refreshing ? <CircularProgress size={20} /> : <Refresh />}

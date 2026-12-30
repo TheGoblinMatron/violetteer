@@ -26,6 +26,7 @@ import PlantDetail from './components/PlantDetail';
 import SettingsPage from './components/SettingsPage';
 import PublicProfilePage from './components/PublicProfilePage';
 import AdminDashboard from './components/AdminDashboard';
+import NameReviewPage from './components/NameReviewPage';
 import ForgotPasswordPage from './components/ForgotPasswordPage';
 import ResetPasswordPage from './components/ResetPasswordPage';
 import EmailVerifiedPage from './components/EmailVerifiedPage';
@@ -84,6 +85,7 @@ function AppContent() {
     updatePlant,
     deletePlant,
     refetch: refetchPlants,
+    applyReviewedNames,
   } = usePlants();
 
   const {
@@ -203,6 +205,12 @@ function AppContent() {
 
         {/* Admin dashboard (admin only) */}
         <Route path="/admin" element={<AdminDashboard />} />
+        <Route path="/admin/name-reviews" element={
+          <NameReviewPage onReviewed={(plantId, names) => {
+            applyReviewedNames(plantId, names);
+            refetchLists();
+          }} />
+        } />
 
         {/* Auth pages — landings from email links */}
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />

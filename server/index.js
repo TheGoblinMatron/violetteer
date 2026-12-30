@@ -1,3 +1,5 @@
+import { registerNameReviewRoutes } from './lib/nameReviews.js';
+import { nameReviewSelect, changesListing, findCatalogPage, listWithNames, withNames } from './lib/catalogNames.js';
 import express from 'express';
 import cors from 'cors';
 import rateLimit from 'express-rate-limit';
@@ -50,6 +52,7 @@ app.use(cors({
   credentials: true,
 }));
 app.use(express.json());
+registerNameReviewRoutes(app, prisma, requireAdmin);
 
 /**
  * BETTER AUTH ROUTES
@@ -503,15 +506,6 @@ app.get('/api/plants', async (req, res) => {
     // Combine all filters into a single AND array for proper logic
     const andConditions = [];
 
-    // Search term filters
-    if (searchTerms.length > 0) {
-      searchTerms.forEach(term => {
-        andConditions.push({
-          name: { contains: term, mode: 'insensitive' },
-        });
-      });
-    }
-
     // Tag filters
     if (tagFilters.length > 0) {
       tagFilters.forEach(tagName => {
@@ -544,21 +538,10 @@ app.get('/api/plants', async (req, res) => {
     };
     const orderBy = orderByOptions[sortBy] || orderByOptions.name;
 
-    // Run two queries in parallel for efficiency
-    const [plants, total] = await Promise.all([
-      prisma.plant.findMany({
-        where,
-        orderBy,
-        skip,
-        take: limit,
-        include: {
-          primaryPhoto: {
-            select: { id: true, imageUrl: true, thumbnailUrl: true }
-          }
-        }
-      }),
-      prisma.plant.count({ where }),
-    ]);
+    const { plants, total } = await findCatalogPage(prisma, {
+      where, searchTerms, sortBy, orderBy: [...orderBy, { id: 'asc' }], skip, limit,
+      include: { nameReviews: nameReviewSelect, primaryPhoto: { select: { id: true, imageUrl: true, thumbnailUrl: true } } },
+    });
 
     // Calculate total pages
     const totalPages = Math.ceil(total / limit);
@@ -581,12 +564,13 @@ app.get('/api/plants/all', async (req, res) => {
     const plants = await prisma.plant.findMany({
       orderBy: { name: 'asc' },
       include: {
+        nameReviews: nameReviewSelect,
         primaryPhoto: {
           select: { id: true, imageUrl: true, thumbnailUrl: true }
         }
       }
     });
-    res.json(plants);
+    res.json(plants.map(withNames));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -610,6 +594,7 @@ app.get('/api/plants/:id', async (req, res) => {
       prisma.plant.findUnique({
         where: { id: plantId },
         include: {
+          nameReviews: nameReviewSelect,
           photos: {
             orderBy: { uploadedAt: 'desc' },
             select: {
@@ -652,7 +637,7 @@ app.get('/api/plants/:id', async (req, res) => {
 
     // Return plant with computed wishlistCount
     res.json({
-      ...plant,
+      ...withNames(plant),
       wishlistCount
     });
   } catch (error) {
@@ -662,12 +647,13 @@ app.get('/api/plants/:id', async (req, res) => {
 
 app.post('/api/plants', requireAdmin, async (req, res) => {
   try {
+    if ('nameReviews' in req.body) return res.status(400).json({ error: 'Use the name review screen.' });
     const { description, ...plantData } = req.body;
     const generatedDescription = generateDescription(plantData);
     const plant = await prisma.plant.create({
       data: { ...plantData, description: generatedDescription }
     });
-    res.json(plant);
+    res.json(withNames(plant));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -678,17 +664,19 @@ app.post('/api/plants/:id/contribute', async (req, res) => {
   try {
     const plant = await prisma.plant.update({
       where: { id: parseInt(req.params.id) },
+      include: { nameReviews: nameReviewSelect },
       data: { contributionStatus: 'pending' }
     });
-    res.json(plant);
+    res.json(withNames(plant));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
 // UPDATE plant in catalog
-app.put('/api/plants/:id', async (req, res) => {
+app.put('/api/plants/:id', requireAdmin, async (req, res) => {
   try {
+    if ('nameReviews' in req.body) return res.status(400).json({ error: 'Use the name review screen.' });
     const { description, imageUrl, thumbnailUrl, featuredPhotos, ...updateData } = req.body;
 
     // Fetch current plant data to merge with updates for description generation
@@ -700,25 +688,34 @@ app.put('/api/plants/:id', async (req, res) => {
       return res.status(404).json({ error: 'Plant not found' });
     }
 
-    // Merge current data with updates to generate accurate description
-    const mergedData = { ...currentPlant, ...updateData };
-    const generatedDescription = generateDescription(mergedData);
+    if (changesListing(currentPlant, updateData)) {
+      return res.status(409).json({ error: 'A catalog name correction requires registry review.' });
+    }
+    if (/^Possibly:/i.test(currentPlant.engTrans) && 'engTrans' in updateData &&
+        updateData.engTrans !== currentPlant.engTrans) {
+      return res.status(409).json({ error: 'Use Review grower names to correct this translation.' });
+    }
+    const mergedData = withNames({ ...currentPlant, ...updateData });
+    const generatedDescription = generateDescription({
+      ...mergedData, name: mergedData.names?.listing ?? mergedData.name,
+    });
 
     const plant = await prisma.plant.update({
       where: { id: parseInt(req.params.id) },
+      include: { nameReviews: nameReviewSelect },
       data: {
         ...updateData,
         description: generatedDescription
       }
     });
-    res.json(plant);
+    res.json(withNames(plant));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
 });
 
 // DELETE plant from catalog
-app.delete('/api/plants/:id', async (req, res) => {
+app.delete('/api/plants/:id', requireAdmin, async (req, res) => {
   try {
     await prisma.plant.delete({
       where: { id: parseInt(req.params.id) }
@@ -746,7 +743,7 @@ app.get('/api/lists', requireAuth, async (req, res) => {
         listPlants: {
           include: {
             userPlant: {
-              include: { catalogPlant: { include: { primaryPhoto: { select: { id: true, imageUrl: true, thumbnailUrl: true } } } } }
+              include: { catalogPlant: { include: { nameReviews: nameReviewSelect, primaryPhoto: { select: { id: true, imageUrl: true, thumbnailUrl: true } } } } }
             }
           }
         }
@@ -756,7 +753,7 @@ app.get('/api/lists', requireAuth, async (req, res) => {
         { createdAt: 'asc' }
       ]
     });
-    res.json(lists);
+    res.json(lists.map(listWithNames));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -778,7 +775,7 @@ app.get('/api/lists/:id', requireAuth, async (req, res) => {
         listPlants: {
           include: {
             userPlant: {
-              include: { catalogPlant: { include: { primaryPhoto: { select: { id: true, imageUrl: true, thumbnailUrl: true } } } } }
+              include: { catalogPlant: { include: { nameReviews: nameReviewSelect, primaryPhoto: { select: { id: true, imageUrl: true, thumbnailUrl: true } } } } }
             }
           }
         }
@@ -787,7 +784,7 @@ app.get('/api/lists/:id', requireAuth, async (req, res) => {
     if (!list) {
       return res.status(404).json({ error: 'List not found' });
     }
-    res.json(list);
+    res.json(listWithNames(list));
   } catch (error) {
     res.status(500).json({ error: error.message });
   }
@@ -1354,9 +1351,11 @@ app.post('/api/plants/:plantId/reviews', async (req, res) => {
 // UPDATE review
 app.put('/api/reviews/:id', async (req, res) => {
   try {
+    // Community comments can never write related catalog or name review records.
+    const { userName, rating, title, content } = req.body;
     const review = await prisma.review.update({
       where: { id: parseInt(req.params.id) },
-      data: req.body
+      data: { userName, rating, title, content }
     });
     res.json(review);
   } catch (error) {
