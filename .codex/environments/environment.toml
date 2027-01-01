@@ -1,0 +1,10 @@
+version = 1
+name = "Violetteer"
+
+[setup]
+script = "node scripts/setup-worktree.js"
+
+[[actions]]
+name = "Run"
+icon = "run"
+command = "npm run dev"
