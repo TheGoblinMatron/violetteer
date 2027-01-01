@@ -14,7 +14,9 @@ Start with [AGENTS.md](AGENTS.md) for the requirements map, code entry points, d
 
 Set up a local development `.env` and PostgreSQL database in the primary checkout once (step 2 below). Keep live credentials out of that file. Use the **Violetteer** local environment in Codex for new worktrees from a branch containing this setup.
 
-Codex runs `node scripts/setup-worktree.ts` on creation. It installs locked dependencies with lifecycle scripts disabled, rebuilds only the Prisma packages used by CI, generates the client and copies the primary checkout's `.env` into the worktree with owner-only permissions. Review dependency changes with the installation skill before using them in automatic setup. Choose **Run** or type `npm run dev`.
+Choose `main` as the starting branch. Once Codex creates the worktree, setup runs `git pull --ff-only origin main` inside it. This leaves the primary checkout alone. The pull also runs if you choose another starting branch. If the histories have diverged or the fetch fails, setup stops before installing dependencies.
+
+After the pull succeeds, Codex runs `node scripts/setup-worktree.ts`. It installs locked dependencies with lifecycle scripts disabled, rebuilds only the Prisma packages used by CI, generates the client and copies the primary checkout's `.env` into the worktree with owner-only permissions. Review dependency changes with the installation skill before using them in automatic setup. Choose **Run** or type `npm run dev`.
 
 If the primary checkout has no `.env`, setup warns and skips the copy. After creating it, rerun `node scripts/setup-worktree.ts` in the linked worktree. Reruns preserve existing `.env` files and skip installation when `node_modules` exists. Copies are independent, so later edits do not sync.
 
