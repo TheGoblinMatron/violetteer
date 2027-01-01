@@ -25,23 +25,25 @@ export function useProfile() {
    */
   const fetchProfile = useCallback(async () => {
     if (!isAuthenticated) return;
-      return fetch(`${API_URL}/users/me`, {
-        credentials: 'include',
-      }).then(async (response) => {
+    return fetch(`${API_URL}/users/me`, {
+      credentials: 'include',
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error('Failed to fetch profile');
+        }
 
-      if (!response.ok) {
-        throw new Error('Failed to fetch profile');
-      }
-
-      const data: Profile = await response.json();
-      setError(null);
-      setProfile(data);
-    }).catch((err) => {
-      console.error('Error fetching profile:', err);
-      setError(err instanceof Error ? err.message : String(err));
-    }).finally(() => {
-      setLoading(false);
-    });
+        const data: Profile = await response.json();
+        setError(null);
+        setProfile(data);
+      })
+      .catch((err) => {
+        console.error('Error fetching profile:', err);
+        setError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, [isAuthenticated]);
 
   // Fetch profile when auth state changes
@@ -135,8 +137,8 @@ export function useProfile() {
     checkUsername,
     fetchPublicProfile,
     refetch: () => {
-    if (isAuthenticated) setLoading(true);
-    return fetchProfile();
+      if (isAuthenticated) setLoading(true);
+      return fetchProfile();
     },
   };
 }

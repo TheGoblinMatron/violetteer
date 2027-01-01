@@ -51,7 +51,10 @@ export function nameLabel(form: NameForm) {
 
 // Normalize for matching only. Never use these keys for display or identity.
 export function searchKey(value: string) {
-  return value.normalize('NFC').toLowerCase().replaceAll('ё', 'е')
+  return value
+    .normalize('NFC')
+    .toLowerCase()
+    .replaceAll('ё', 'е')
     .replace(/[\s\p{Dash_Punctuation}'’‘`.^]+/gu, '');
 }
 
@@ -99,8 +102,15 @@ export function labelCsv(plants: NamedPlant[], selected: LabelOptions, baseUrl: 
   const rows = [['name', 'alias', 'description', 'url', 'cyrillic', 'englishTranslation']];
   for (const plant of plants) {
     const { listing, alias = '', cyrillic = '', english = '' } = labelNames(plant, selected);
-    rows.push([listing, alias, plant.description || '', plant.id ? `${baseUrl}/${plant.id}` : '', cyrillic, english]);
+    rows.push([
+      listing,
+      alias,
+      plant.description || '',
+      plant.id ? `${baseUrl}/${plant.id}` : '',
+      cyrillic,
+      english,
+    ]);
   }
-  const escape = (text: string) => /[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text;
-  return '\uFEFF' + rows.map(row => row.map(escape).join(',')).join('\r\n');
+  const escape = (text: string) => (/[",\r\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text);
+  return '\uFEFF' + rows.map((row) => row.map(escape).join(',')).join('\r\n');
 }

@@ -6,36 +6,49 @@ import sharp, { type ResizeOptions } from 'sharp';
 
 export const usesR2 = Boolean(process.env.R2_BUCKET);
 const bucket = process.env.R2_BUCKET || process.env.DO_SPACES_BUCKET;
-export const storageConfigured = Boolean(bucket && (!usesR2 ||
-  (process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY)));
+export const storageConfigured = Boolean(
+  bucket && (!usesR2 || (process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY)),
+);
 
-const s3Client = new S3Client(usesR2 ? {
-  endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-  region: 'auto',
-  requestChecksumCalculation: 'WHEN_REQUIRED',
-  credentials: {
-    accessKeyId: process.env.R2_ACCESS_KEY_ID ?? '',
-    secretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? '',
-  },
-} : {
-  endpoint: `https://${process.env.DO_SPACES_ENDPOINT}`,
-  region: process.env.DO_SPACES_REGION,
-  credentials: {
-    accessKeyId: process.env.DO_SPACES_ACCESS_KEY ?? '',
-    secretAccessKey: process.env.DO_SPACES_SECRET_KEY ?? '',
-  },
-});
+const s3Client = new S3Client(
+  usesR2
+    ? {
+        endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
+        region: 'auto',
+        requestChecksumCalculation: 'WHEN_REQUIRED',
+        credentials: {
+          accessKeyId: process.env.R2_ACCESS_KEY_ID ?? '',
+          secretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? '',
+        },
+      }
+    : {
+        endpoint: `https://${process.env.DO_SPACES_ENDPOINT}`,
+        region: process.env.DO_SPACES_REGION,
+        credentials: {
+          accessKeyId: process.env.DO_SPACES_ACCESS_KEY ?? '',
+          secretAccessKey: process.env.DO_SPACES_SECRET_KEY ?? '',
+        },
+      },
+);
 
 export function validMediaKey(key: string | null) {
   // No generic bucket access or original/archive source documents.
-  return usesR2 && key !== null && /^(?:avatars\/[a-zA-Z0-9_-]+|(?:archive|user)-photos\/\d+\/[a-f0-9-]+-(?:main|thumb))\.webp$/.test(key);
+  return (
+    usesR2 &&
+    key !== null &&
+    /^(?:avatars\/[a-zA-Z0-9_-]+|(?:archive|user)-photos\/\d+\/[a-f0-9-]+-(?:main|thumb))\.webp$/.test(key)
+  );
 }
 
 /**
  * Upload a single processed image to Spaces
  * @private
  */
-async function uploadSingleImage(buffer: Buffer, key: string, options: ResizeOptions & { quality?: number } = {}) {
+async function uploadSingleImage(
+  buffer: Buffer,
+  key: string,
+  options: ResizeOptions & { quality?: number } = {},
+) {
   const { width, height, fit = 'cover', quality = 80 } = options;
 
   // Process with Sharp
@@ -57,14 +70,16 @@ async function uploadSingleImage(buffer: Buffer, key: string, options: ResizeOpt
   const optimizedBuffer = await processed.toBuffer();
 
   // Upload to Spaces
-  await s3Client.send(new PutObjectCommand({
-    Bucket: bucket,
-    Key: key,
-    Body: optimizedBuffer,
-    ContentType: 'image/webp',
-    ...(!usesR2 && { ACL: 'public-read' }),
-    CacheControl: usesR2 ? 'private, no-store' : 'max-age=31536000',
-  }));
+  await s3Client.send(
+    new PutObjectCommand({
+      Bucket: bucket,
+      Key: key,
+      Body: optimizedBuffer,
+      ContentType: 'image/webp',
+      ...(!usesR2 && { ACL: 'public-read' }),
+      CacheControl: usesR2 ? 'private, no-store' : 'max-age=31536000',
+    }),
+  );
 
   return usesR2 ? `/api/media/${key}` : `${process.env.DO_SPACES_CDN_URL}/${key}`;
 }
@@ -125,10 +140,12 @@ export async function uploadAvatar(buffer: Buffer, userId: string) {
  */
 export async function deleteImage(key: string) {
   try {
-    await s3Client.send(new DeleteObjectCommand({
-      Bucket: bucket,
-      Key: key,
-    }));
+    await s3Client.send(
+      new DeleteObjectCommand({
+        Bucket: bucket,
+        Key: key,
+      }),
+    );
   } catch (error) {
     // Ignore "not found" errors - the image might already be deleted
     if (!(error instanceof Error) || error.name !== 'NoSuchKey') {
@@ -143,10 +160,7 @@ export async function deleteImage(key: string) {
  * @param {string} baseKey - Base path without suffix (e.g., 'catalog/123-b')
  */
 export async function deleteImageVersions(baseKey: string) {
-  await Promise.all([
-    deleteImage(`${baseKey}-main.webp`),
-    deleteImage(`${baseKey}-thumb.webp`),
-  ]);
+  await Promise.all([deleteImage(`${baseKey}-main.webp`), deleteImage(`${baseKey}-thumb.webp`)]);
 }
 
 /**

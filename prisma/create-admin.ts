@@ -40,7 +40,7 @@ async function createAdmin() {
       name: 'Admin',
       emailVerified: true,
       isAdmin: true,
-    }
+    },
   });
 
   // Create account with hashed password
@@ -51,7 +51,7 @@ async function createAdmin() {
       accountId: user.id,
       providerId: 'credential',
       password: hashPassword(password),
-    }
+    },
   });
 
   // Create default lists
@@ -59,7 +59,7 @@ async function createAdmin() {
     data: [
       { userId: user.id, name: 'My Collection', color: '#4CAF50', isDefault: true },
       { userId: user.id, name: 'Wishlist', color: '#E91E63', isDefault: true },
-    ]
+    ],
   });
 
   console.log('✓ Created admin user:');

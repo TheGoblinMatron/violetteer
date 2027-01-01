@@ -12,7 +12,7 @@ import {
   Box,
   Typography,
   FormControlLabel,
-  Switch
+  Switch,
 } from '@mui/material';
 
 const colorOptions = [
@@ -26,14 +26,19 @@ const colorOptions = [
   { name: 'Indigo', value: '#3f51b5' },
 ];
 
-type Props = DialogProps & (
-  | { list: PlantList; onSubmit: (data: ListFields & { id: number }) => void; onDelete?: (id: number) => void }
-  | { list?: null; onSubmit: (data: ListFields) => void; onDelete?: undefined }
-);
+type Props = DialogProps &
+  (
+    | {
+        list: PlantList;
+        onSubmit: (data: ListFields & { id: number }) => void;
+        onDelete?: (id: number) => void;
+      }
+    | { list?: null; onSubmit: (data: ListFields) => void; onDelete?: undefined }
+  );
 
 export default function CreateListDialog(props: Props) {
   if (!props.open) return null;
-  return <Form key={props.list?.id ?? "new"} {...props} />;
+  return <Form key={props.list?.id ?? 'new'} {...props} />;
 }
 
 function Form({ open, list, onClose, onSubmit, onDelete }: Props) {
@@ -41,13 +46,11 @@ function Form({ open, list, onClose, onSubmit, onDelete }: Props) {
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
   const [formData, setFormData] = useState(() => ({
-        name: list?.name || '',
-        description: list?.description || '',
-        color: list?.color || '#4caf50',
-        isPublic: list?.isPublic || false
-      }));
-
-
+    name: list?.name || '',
+    description: list?.description || '',
+    color: list?.color || '#4caf50',
+    isPublic: list?.isPublic || false,
+  }));
 
   const handleDelete = () => {
     if (!confirmingDelete) {
@@ -98,7 +101,7 @@ function Form({ open, list, onClose, onSubmit, onDelete }: Props) {
             helperText="e.g., 'Planted May 2025', 'Grooming for Show'"
             autoFocus
           />
-          
+
           <TextField
             label="Description (Optional)"
             value={formData.description}
@@ -110,22 +113,12 @@ function Form({ open, list, onClose, onSubmit, onDelete }: Props) {
           />
 
           <FormControlLabel
-            control={
-              <Switch
-                checked={formData.isPublic}
-                onChange={handleTogglePublic}
-                color="primary"
-              />
-            }
+            control={<Switch checked={formData.isPublic} onChange={handleTogglePublic} color="primary" />}
             label={
               <Box>
-                <Typography variant="body2">
-                  Public List
-                </Typography>
+                <Typography variant="body2">Public List</Typography>
                 <Typography variant="caption" color="text.secondary">
-                  {formData.isPublic 
-                    ? 'Other users can view this list' 
-                    : 'Only you can see this list'}
+                  {formData.isPublic ? 'Other users can view this list' : 'Only you can see this list'}
                 </Typography>
               </Box>
             }
@@ -148,8 +141,8 @@ function Form({ open, list, onClose, onSubmit, onDelete }: Props) {
                     cursor: 'pointer',
                     border: formData.color === color.value ? '3px solid black' : '2px solid transparent',
                     '&:hover': {
-                      opacity: 0.8
-                    }
+                      opacity: 0.8,
+                    },
                   }}
                   title={color.name}
                 />
@@ -169,7 +162,14 @@ function Form({ open, list, onClose, onSubmit, onDelete }: Props) {
             {confirmingDelete ? 'Confirm Delete' : 'Delete List'}
           </Button>
         )}
-        <Button onClick={() => { setConfirmingDelete(false); onClose(); }}>Cancel</Button>
+        <Button
+          onClick={() => {
+            setConfirmingDelete(false);
+            onClose();
+          }}
+        >
+          Cancel
+        </Button>
         <Button onClick={handleSubmit} variant="contained" color={isEditing ? 'primary' : 'success'}>
           {isEditing ? 'Save Changes' : 'Create List'}
         </Button>

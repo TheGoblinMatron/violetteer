@@ -9,15 +9,23 @@ export const publishedPlant = {
 
 const identity = { id: true, name: true, regNum: true };
 const mvl = {
-  hybridizer: true, habit: true, regDate: true, blossom: true, foliage: true,
-  altReg: true, vintage: true, engTrans: true, alias: true, lineage: true,
+  hybridizer: true,
+  habit: true,
+  regDate: true,
+  blossom: true,
+  foliage: true,
+  altReg: true,
+  vintage: true,
+  engTrans: true,
+  alias: true,
+  lineage: true,
 };
 
 type EditableFields = Partial<Pick<Plant, 'name' | 'regNum' | keyof typeof mvl>>;
 
 export function editableFields(body: Record<string, unknown>): EditableFields {
   const fields = ['name', 'regNum', ...Object.keys(mvl)];
-  return Object.fromEntries(fields.filter(key => key in body).map(key => [key, body[key]]));
+  return Object.fromEntries(fields.filter((key) => key in body).map((key) => [key, body[key]]));
 }
 
 // PlantPhoto.USER is a catalog contribution with display permission, distinct
@@ -26,7 +34,11 @@ export function editableFields(body: Record<string, unknown>): EditableFields {
 const community = { source: PHOTO_SOURCES.USER, userId: { not: null } };
 const official = { source: { in: [PHOTO_SOURCES.ARCHIVE, PHOTO_SOURCES.AVSA_SEEDED] } };
 const thumbnail = {
-  id: true, source: true, imageUrl: true, thumbnailUrl: true, photographerName: true,
+  id: true,
+  source: true,
+  imageUrl: true,
+  thumbnailUrl: true,
+  photographerName: true,
 };
 
 export function catalogPhotos(full: boolean) {
@@ -38,7 +50,12 @@ export function catalogPhotos(full: boolean) {
 }
 
 export const reviewSelect = {
-  id: true, userName: true, rating: true, title: true, content: true, createdAt: true,
+  id: true,
+  userName: true,
+  rating: true,
+  title: true,
+  content: true,
+  createdAt: true,
 };
 
 // Explicit selects prevent new columns, generated descriptions, provenance,
@@ -47,7 +64,9 @@ export function catalogSelect(full: boolean, detail = false) {
   if (!full) return identity;
   const photos = catalogPhotos(full);
   return {
-    ...identity, ...mvl, description: true,
+    ...identity,
+    ...mvl,
+    description: true,
     primaryPhoto: { where: photos.where, select: thumbnail },
     ...(detail && {
       photos,
@@ -63,7 +82,9 @@ export function catalogSelect(full: boolean, detail = false) {
 // before returning any identity, including nested collection responses.
 export function catalogReadSelect(full: boolean, detail = false) {
   return {
-    ...catalogSelect(full, detail), recNum: true, alias: true,
+    ...catalogSelect(full, detail),
+    recNum: true,
+    alias: true,
     ...(full && { nameReviews: nameReviewSelect }),
   };
 }

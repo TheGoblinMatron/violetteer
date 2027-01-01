@@ -69,9 +69,7 @@ export function generateDescription(plant: Partial<Plant>) {
   let desc = parts.join(' ');
 
   // Add blossom, foliage, habit - strip existing periods, then join with '. '
-  const traits = [plant.blossom, plant.foliage, plant.habit]
-    .filter(Boolean)
-    .map(stripTrailingPeriod);
+  const traits = [plant.blossom, plant.foliage, plant.habit].filter(Boolean).map(stripTrailingPeriod);
 
   if (traits.length > 0) {
     desc += ' ' + traits.join('. ') + '.';

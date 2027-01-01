@@ -49,13 +49,15 @@ export default function App() {
 
   return (
     <ThemeProvider theme={theme}>
-      <GlobalStyles styles={{
-        ':root': {
-          colorScheme: theme.palette.mode,
-          color: dark ? theme.palette.text.primary : '#213547',
-          backgroundColor: theme.palette.background.default,
-        },
-      }} />
+      <GlobalStyles
+        styles={{
+          ':root': {
+            colorScheme: theme.palette.mode,
+            color: dark ? theme.palette.text.primary : '#213547',
+            backgroundColor: theme.palette.background.default,
+          },
+        }}
+      />
       <AuthProvider>
         <BrowserRouter>
           <AppContent />
@@ -78,13 +80,13 @@ function AppContent() {
   // Use our custom hooks - all the API logic is encapsulated here
   const {
     catalogPlants,
-    allPlants,           // Includes catalog plants (for autocomplete)
+    allPlants, // Includes catalog plants (for autocomplete)
     error: catalogError,
     allPlantsError,
-    allPlantsLoading,    // True while lazy-loading all plants
-    pagination,          // Pagination metadata { page, limit, total, totalPages }
-    fetchCatalogPage,    // Function to fetch a specific page
-    fetchAllPlants,      // Lazy-load all plants when needed
+    allPlantsLoading, // True while lazy-loading all plants
+    pagination, // Pagination metadata { page, limit, total, totalPages }
+    fetchCatalogPage, // Function to fetch a specific page
+    fetchAllPlants, // Lazy-load all plants when needed
     updatePlant,
     deletePlant,
     applyReviewedNames,
@@ -102,19 +104,18 @@ function AppContent() {
     refetch: refetchLists,
   } = useLists();
 
-  const {
-    findOrCreateUserPlant,
-    createCustomUserPlant,
-    updateUserPlant,
-    getUserPlantForCatalogPlant,
-  } = useUserPlants();
+  const { findOrCreateUserPlant, createCustomUserPlant, updateUserPlant, getUserPlantForCatalogPlant } =
+    useUserPlants();
 
   const handleAddCatalogPlantToList = async (listId: number, catalogPlantId: number) => {
     const userPlant = await findOrCreateUserPlant(catalogPlantId);
     if (userPlant) await addUserPlantToList(listId, userPlant.id);
   };
 
-  const handleCreateCustomUserPlantAndAddToList = async (customData: Partial<UserPlantFields>, listId: number) => {
+  const handleCreateCustomUserPlantAndAddToList = async (
+    customData: Partial<UserPlantFields>,
+    listId: number,
+  ) => {
     const userPlant = await createCustomUserPlant(customData);
     if (userPlant) await addUserPlantToList(listId, userPlant.id);
   };
@@ -147,55 +148,67 @@ function AppContent() {
         {/* Catalog - browse all plants */}
         <Route
           path="/"
-          element={!isAuthenticated ? signInPrompt :
-            <PlantCatalog
-              plants={catalogPlants}
-              error={catalogError}
-              lists={lists}
-              pagination={pagination}
-              onPageChange={fetchCatalogPage}
-              onAddToList={handleAddCatalogPlantToList}
-              onRemoveFromList={removeUserPlantFromList}
-              getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
-            />
+          element={
+            !isAuthenticated ? (
+              signInPrompt
+            ) : (
+              <PlantCatalog
+                plants={catalogPlants}
+                error={catalogError}
+                lists={lists}
+                pagination={pagination}
+                onPageChange={fetchCatalogPage}
+                onAddToList={handleAddCatalogPlantToList}
+                onRemoveFromList={removeUserPlantFromList}
+                getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
+              />
+            )
           }
         />
 
         {/* List view - uses URL param to find the list */}
         <Route
           path="/list/:id"
-          element={!isAuthenticated ? signInPrompt :
-            <ListViewWrapper
-              lists={lists}
-              allPlants={allPlants}
-              allPlantsError={allPlantsError}
-              allPlantsLoading={allPlantsLoading}
-              fetchAllPlants={fetchAllPlants}
-              onRemoveFromList={removeUserPlantFromList}
-              onUpdateUserPlant={updateUserPlant}
-              onAddToList={handleAddCatalogPlantToList}
-              onUpdateList={updateList}
-              onDeleteList={handleDeleteList}
-              onCreateCustomPlant={handleCreateCustomUserPlantAndAddToList}
-            />
+          element={
+            !isAuthenticated ? (
+              signInPrompt
+            ) : (
+              <ListViewWrapper
+                lists={lists}
+                allPlants={allPlants}
+                allPlantsError={allPlantsError}
+                allPlantsLoading={allPlantsLoading}
+                fetchAllPlants={fetchAllPlants}
+                onRemoveFromList={removeUserPlantFromList}
+                onUpdateUserPlant={updateUserPlant}
+                onAddToList={handleAddCatalogPlantToList}
+                onUpdateList={updateList}
+                onDeleteList={handleDeleteList}
+                onCreateCustomPlant={handleCreateCustomUserPlantAndAddToList}
+              />
+            )
           }
         />
 
         {/* Plant detail page */}
         <Route
           path="/plant/:id"
-          element={!isAuthenticated ? signInPrompt :
-            <PlantDetail
-              lists={lists}
-              onAddToList={handleAddCatalogPlantToList}
-              onRemoveFromList={removeUserPlantFromList}
-              onUpdateUserPlant={updateUserPlant}
-              onUpdatePlant={updatePlant}
-              onDeletePlant={handleDeletePlant}
-              onCreateList={createList}
-              getListsForPlant={getListsForPlant}
-              getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
-            />
+          element={
+            !isAuthenticated ? (
+              signInPrompt
+            ) : (
+              <PlantDetail
+                lists={lists}
+                onAddToList={handleAddCatalogPlantToList}
+                onRemoveFromList={removeUserPlantFromList}
+                onUpdateUserPlant={updateUserPlant}
+                onUpdatePlant={updatePlant}
+                onDeletePlant={handleDeletePlant}
+                onCreateList={createList}
+                getListsForPlant={getListsForPlant}
+                getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
+              />
+            )
           }
         />
 
@@ -207,12 +220,17 @@ function AppContent() {
 
         {/* Admin dashboard (admin only) */}
         <Route path="/admin" element={<AdminDashboard />} />
-        <Route path="/admin/name-reviews" element={
-          <NameReviewPage onReviewed={(plantId, names) => {
-            if (fullCatalog) applyReviewedNames(plantId, names);
-            refetchLists();
-          }} />
-        } />
+        <Route
+          path="/admin/name-reviews"
+          element={
+            <NameReviewPage
+              onReviewed={(plantId, names) => {
+                if (fullCatalog) applyReviewedNames(plantId, names);
+                refetchLists();
+              }}
+            />
+          }
+        />
 
         {/* Auth pages — landings from email links */}
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />
@@ -234,13 +252,25 @@ function AppContent() {
  * OPTIMIZATION: Triggers lazy-loading of all plants when visiting a list.
  * This data is needed for the "Add Plant" dialog's autocomplete.
  */
-function ListViewWrapper({ lists, allPlantsError, allPlants, allPlantsLoading, fetchAllPlants, onRemoveFromList, onUpdateUserPlant, onAddToList, onUpdateList, onDeleteList, onCreateCustomPlant }: Omit<React.ComponentProps<typeof ListView>, 'list'> & {
+function ListViewWrapper({
+  lists,
+  allPlantsError,
+  allPlants,
+  allPlantsLoading,
+  fetchAllPlants,
+  onRemoveFromList,
+  onUpdateUserPlant,
+  onAddToList,
+  onUpdateList,
+  onDeleteList,
+  onCreateCustomPlant,
+}: Omit<React.ComponentProps<typeof ListView>, 'list'> & {
   allPlantsError: boolean;
   fetchAllPlants: () => Promise<void>;
 }) {
   const { id } = useParams();
   const { fullCatalog } = useAuth();
-  const list = lists.find(l => l.id === parseInt(id ?? ''));
+  const list = lists.find((l) => l.id === parseInt(id ?? ''));
 
   // Trigger lazy-load of all plants when user visits a list
   // This data is needed for the "Add Plant" dialog
@@ -254,9 +284,11 @@ function ListViewWrapper({ lists, allPlantsError, allPlants, allPlantsLoading, f
 
   return (
     <>
-      {allPlantsError && <Alert severity="error" action={<button onClick={fetchAllPlants}>Retry</button>}>
-        Catalog suggestions are unavailable.
-      </Alert>}
+      {allPlantsError && (
+        <Alert severity="error" action={<button onClick={fetchAllPlants}>Retry</button>}>
+          Catalog suggestions are unavailable.
+        </Alert>
+      )}
       <ListView
         list={list}
         allPlants={allPlants}

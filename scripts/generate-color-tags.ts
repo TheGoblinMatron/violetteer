@@ -20,55 +20,55 @@ import { prisma } from '../server/lib/prisma.ts';
 const COLOR_FAMILIES = {
   pink: {
     displayName: 'Pink',
-    color: '#FF69B4',  // Hot pink
+    color: '#FF69B4', // Hot pink
     keywords: ['pink', 'coral', 'salmon', 'blush', 'rose'],
     sortOrder: 1,
   },
   red: {
     displayName: 'Red',
-    color: '#DC143C',  // Crimson
+    color: '#DC143C', // Crimson
     keywords: ['red', 'burgundy', 'raspberry', 'cherry', 'ruby', 'scarlet', 'cranberry', 'wine', 'crimson'],
     sortOrder: 2,
   },
   purple: {
     displayName: 'Purple',
-    color: '#8B008B',  // Dark magenta
+    color: '#8B008B', // Dark magenta
     keywords: ['purple', 'plum', 'grape', 'violet', 'magenta', 'fuchsia', 'orchid'],
     sortOrder: 3,
   },
   lavender: {
     displayName: 'Lavender',
-    color: '#E6E6FA',  // Lavender
+    color: '#E6E6FA', // Lavender
     keywords: ['lavender', 'lilac', 'mauve', 'periwinkle'],
     sortOrder: 4,
   },
   blue: {
     displayName: 'Blue',
-    color: '#4169E1',  // Royal blue
+    color: '#4169E1', // Royal blue
     keywords: ['blue', 'cobalt', 'navy', 'azure', 'sapphire', 'sky'],
     sortOrder: 5,
   },
   white: {
     displayName: 'White',
-    color: '#FFFFFF',  // White (will need border in UI)
+    color: '#FFFFFF', // White (will need border in UI)
     keywords: ['white', 'cream', 'ivory', 'snow'],
     sortOrder: 6,
   },
   yellow: {
     displayName: 'Yellow',
-    color: '#FFD700',  // Gold
+    color: '#FFD700', // Gold
     keywords: ['yellow', 'gold', 'lemon', 'butter', 'canary'],
     sortOrder: 7,
   },
   green: {
     displayName: 'Green',
-    color: '#228B22',  // Forest green
+    color: '#228B22', // Forest green
     keywords: ['green', 'lime', 'chartreuse', 'mint', 'emerald'],
     sortOrder: 8,
   },
   multicolor: {
     displayName: 'Multicolor',
-    color: '#FF00FF',  // Will use gradient in UI
+    color: '#FF00FF', // Will use gradient in UI
     keywords: ['fantasy', 'chimera', 'pinwheel', 'stripe', 'splash'],
     sortOrder: 9,
   },
@@ -109,7 +109,7 @@ async function createColorTags() {
  */
 function buildColorRegex(keywords: string[]) {
   // Match whole words only, case-insensitive
-  const pattern = keywords.map(k => `\\b${k}\\b`).join('|');
+  const pattern = keywords.map((k) => `\\b${k}\\b`).join('|');
   return new RegExp(pattern, 'i');
 }
 
@@ -178,7 +178,7 @@ async function tagPlants(tags: Awaited<ReturnType<typeof createColorTags>>) {
             plantId: plant.id,
             tagId: tagMap[colorName],
             source: 'auto',
-            confidence: 1.0,  // Keyword match = high confidence
+            confidence: 1.0, // Keyword match = high confidence
           });
         }
       }
@@ -199,7 +199,9 @@ async function tagPlants(tags: Awaited<ReturnType<typeof createColorTags>>) {
 
   console.log('\n\n--- Results ---\n');
   console.log(`Total plants: ${stats.totalPlants}`);
-  console.log(`Plants tagged: ${stats.plantsTagged} (${Math.round(stats.plantsTagged / stats.totalPlants * 100)}%)`);
+  console.log(
+    `Plants tagged: ${stats.plantsTagged} (${Math.round((stats.plantsTagged / stats.totalPlants) * 100)}%)`,
+  );
   console.log(`Plants without color: ${stats.totalPlants - stats.plantsTagged}\n`);
 
   console.log('Tags by color:');

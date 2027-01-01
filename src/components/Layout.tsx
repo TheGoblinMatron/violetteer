@@ -29,7 +29,11 @@ import { useAuth } from '../context/useAuth.ts';
 import { useProfile } from '../hooks/useProfile.ts';
 import './Catalog.css';
 
-export default function Layout({ children, lists = [], onCreateList }: {
+export default function Layout({
+  children,
+  lists = [],
+  onCreateList,
+}: {
   children: React.ReactNode;
   lists?: PlantList[];
   onCreateList: Lists['createList'];
@@ -48,7 +52,8 @@ export default function Layout({ children, lists = [], onCreateList }: {
   // Detect post-reset arrival: ?passwordReset=success means the user just
   // finished a reset flow. Auto-open the sign-in dialog with a banner so
   // they don't have to hunt for the sign-in button.
-  const resetComplete = !isAuthenticated && new URLSearchParams(location.search).get('passwordReset') === 'success';
+  const resetComplete =
+    !isAuthenticated && new URLSearchParams(location.search).get('passwordReset') === 'success';
   const [previousReset, setPreviousReset] = useState(false);
   if (resetComplete !== previousReset) {
     setPreviousReset(resetComplete);
@@ -95,17 +100,17 @@ export default function Layout({ children, lists = [], onCreateList }: {
   // Only show list tabs when authenticated
   const tabs = [
     { label: 'Browse Plants', value: '/' },
-    ...(isAuthenticated ? lists.map(list => ({
-      label: list.name,
-      value: `/list/${list.id}`
-    })) : [])
+    ...(isAuthenticated
+      ? lists.map((list) => ({
+          label: list.name,
+          value: `/list/${list.id}`,
+        }))
+      : []),
   ];
 
   // Only highlight a tab if the current path matches one of the tabs
   // This prevents MUI warnings when on pages like /plant/:id
-  const currentTabValue = tabs.some(tab => tab.value === location.pathname)
-    ? location.pathname
-    : false;
+  const currentTabValue = tabs.some((tab) => tab.value === location.pathname) ? location.pathname : false;
 
   /**
    * Get user initials for avatar
@@ -128,18 +133,20 @@ export default function Layout({ children, lists = [], onCreateList }: {
           </Link>
           {/* Navigation Tabs */}
           <Box className="site-tabs">
-            <Tabs value={currentTabValue} onChange={handleTabChange} variant="scrollable" scrollButtons="auto" sx={{ flex: 1 }}>
+            <Tabs
+              value={currentTabValue}
+              onChange={handleTabChange}
+              variant="scrollable"
+              scrollButtons="auto"
+              sx={{ flex: 1 }}
+            >
               {tabs.map((tab) => (
                 <Tab key={tab.value} label={tab.label} value={tab.value} />
               ))}
             </Tabs>
             {/* Only show create list button when authenticated */}
             {isAuthenticated && (
-              <IconButton
-                color="primary"
-                onClick={() => setShowCreateDialog(true)}
-                title="Create new list"
-              >
+              <IconButton color="primary" onClick={() => setShowCreateDialog(true)} title="Create new list">
                 <Add />
               </IconButton>
             )}
@@ -179,7 +186,7 @@ export default function Layout({ children, lists = [], onCreateList }: {
                       cursor: profile?.username ? 'pointer' : 'default',
                       '&:hover': {
                         backgroundColor: profile?.username ? undefined : 'transparent',
-                      }
+                      },
                     }}
                   >
                     <Box>
@@ -213,10 +220,12 @@ export default function Layout({ children, lists = [], onCreateList }: {
                     </MenuItem>
                   )}
                   {isAdmin && (
-                    <MenuItem onClick={() => {
-                      handleUserMenuClose();
-                      navigate('/admin/name-reviews');
-                    }}>
+                    <MenuItem
+                      onClick={() => {
+                        handleUserMenuClose();
+                        navigate('/admin/name-reviews');
+                      }}
+                    >
                       <Translate fontSize="small" sx={{ mr: 1 }} />
                       Review grower names
                     </MenuItem>
@@ -233,7 +242,12 @@ export default function Layout({ children, lists = [], onCreateList }: {
               <Button
                 variant="outlined"
                 startIcon={<PersonOutlined />}
-                sx={{ textTransform: 'none', borderRadius: 2, color: 'var(--plum)', borderColor: 'var(--stroke)' }}
+                sx={{
+                  textTransform: 'none',
+                  borderRadius: 2,
+                  color: 'var(--plum)',
+                  borderColor: 'var(--stroke)',
+                }}
                 onClick={() => setShowAuthDialog(true)}
               >
                 Sign in
@@ -244,9 +258,7 @@ export default function Layout({ children, lists = [], onCreateList }: {
       </header>
 
       {/* Page Content - flex: 1 ensures it fills remaining space */}
-      <Box sx={{ flex: 1, py: 3 }}>
-        {children}
-      </Box>
+      <Box sx={{ flex: 1, py: 3 }}>{children}</Box>
 
       {/* Create List Dialog */}
       <CreateListDialog

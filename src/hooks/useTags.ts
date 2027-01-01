@@ -22,16 +22,19 @@ export function useTags(category: string | null = null) {
    * @param {string|null} category - Optional category to filter by (e.g., 'color')
    */
   const fetchTags = useCallback(async () => {
-      const params = category ? `?category=${category}` : '';
-      return catalogFetch(`${API_URL}/tags${params}`).then(async (response) => {
-      if (!response.ok) throw new Error('Failed to load tags');
-      const data: typeof tags = await response.json();
-      setTags(data);
-    }).catch((error) => {
-      console.error('Error fetching tags:', error);
-    }).finally(() => {
-      setLoadedCategory(category);
-    });
+    const params = category ? `?category=${category}` : '';
+    return catalogFetch(`${API_URL}/tags${params}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Failed to load tags');
+        const data: typeof tags = await response.json();
+        setTags(data);
+      })
+      .catch((error) => {
+        console.error('Error fetching tags:', error);
+      })
+      .finally(() => {
+        setLoadedCategory(category);
+      });
   }, [category, catalogFetch]);
 
   // Fetch tags on mount and when category changes
@@ -43,8 +46,8 @@ export function useTags(category: string | null = null) {
     tags,
     loading: loadedCategory !== category,
     refetch: () => {
-    setLoadedCategory(undefined);
-    return fetchTags();
+      setLoadedCategory(undefined);
+      return fetchTags();
     },
   };
 }

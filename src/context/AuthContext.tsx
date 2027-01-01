@@ -28,7 +28,12 @@ import { AuthContext, useAuthValue } from './useAuth.ts';
 export function AuthProvider({ children }: React.PropsWithChildren) {
   const { checking, isPending, error, revalidate, scope, value } = useAuthValue();
   if (checking || isPending) return <div role="status">Checking session…</div>;
-  if (error) return <div role="alert">Could not check your session. <button onClick={revalidate}>Retry</button></div>;
+  if (error)
+    return (
+      <div role="alert">
+        Could not check your session. <button onClick={revalidate}>Retry</button>
+      </div>
+    );
 
   // Isolate all cached pages, autocomplete, detail dialogs, lists and late
   // responses by session and grant. A remount discards the previous state.

@@ -21,8 +21,14 @@ function PlantPhoto({ photo }: { photo?: Photo | null }) {
 }
 
 export default function PlantCard({
-  plant, isOwned, isWishlisted, onToggleOwned, onToggleWishlist, onRemove,
-  verbose = false, searchTerms = [],
+  plant,
+  isOwned,
+  isWishlisted,
+  onToggleOwned,
+  onToggleWishlist,
+  onRemove,
+  verbose = false,
+  searchTerms = [],
 }: {
   plant: PlantDisplay;
   isOwned?: boolean;
@@ -34,8 +40,9 @@ export default function PlantCard({
   searchTerms?: string[];
 }) {
   const { listing, additional } = namesFor(plant);
-  const matches = searchTerms.map(term => matchName(plant, searchKey(term)));
-  const name = (verbose || !('primaryPhoto' in plant)) && plant.regNum ? `${listing} (${plant.regNum})` : listing;
+  const matches = searchTerms.map((term) => matchName(plant, searchKey(term)));
+  const name =
+    (verbose || !('primaryPhoto' in plant)) && plant.regNum ? `${listing} (${plant.regNum})` : listing;
   const description = plant.description || '';
   // Some imported descriptions use a caret for an apostrophe in the name.
   // Compare only the heading, leaving the original description text intact.
@@ -46,11 +53,14 @@ export default function PlantCard({
       {'primaryPhoto' in plant && <PlantPhoto photo={plant.primaryPhoto} />}
       <div className="plant-caption">
         <h2>{name}</h2>
-        {additional.map(form => {
-          const match = matches.find(m => m?.form === form);
+        {additional.map((form) => {
+          const match = matches.find((m) => m?.form === form);
           return (
             <div key={form.kind} className="plant-alias">
-              <span>{match ? 'Matched ' : ''}{nameLabel(form)}</span>
+              <span>
+                {match ? 'Matched ' : ''}
+                {nameLabel(form)}
+              </span>
               {form.reviewed ? form.text : match?.text || form.text}
             </div>
           );
@@ -63,7 +73,9 @@ export default function PlantCard({
   return (
     <article className="plant-card">
       {plant.id ? (
-        <Link className="plant-link" to={`/plant/${plant.id}`}>{content}</Link>
+        <Link className="plant-link" to={`/plant/${plant.id}`}>
+          {content}
+        </Link>
       ) : (
         <div className="plant-link">{content}</div>
       )}

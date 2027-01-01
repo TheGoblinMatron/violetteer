@@ -19,15 +19,15 @@ import {
   Menu,
   MenuItem,
 } from '@mui/material';
-import {
-  PhotoCamera,
-  Delete,
-  MoreVert,
-} from '@mui/icons-material';
+import { PhotoCamera, Delete, MoreVert } from '@mui/icons-material';
 
 const API_URL = '/api';
 
-export default function AvatarUpload({ currentImage, displayName, onUploadSuccess }: {
+export default function AvatarUpload({
+  currentImage,
+  displayName,
+  onUploadSuccess,
+}: {
   currentImage?: string | null;
   displayName?: string | null;
   onUploadSuccess?: (image: string | null) => void;
@@ -40,12 +40,14 @@ export default function AvatarUpload({ currentImage, displayName, onUploadSucces
   // Get initials for fallback avatar
   const getInitials = () => {
     const name = displayName || '';
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2) || '?';
+    return (
+      name
+        .split(' ')
+        .map((n) => n[0])
+        .join('')
+        .toUpperCase()
+        .slice(0, 2) || '?'
+    );
   };
 
   // Handle file selection
@@ -153,11 +155,7 @@ export default function AvatarUpload({ currentImage, displayName, onUploadSucces
           }}
           onClick={handleUploadClick}
         >
-          {uploading ? (
-            <CircularProgress size={32} color="inherit" />
-          ) : (
-            getInitials()
-          )}
+          {uploading ? <CircularProgress size={32} color="inherit" /> : getInitials()}
         </Avatar>
 
         {/* Upload/Menu button */}

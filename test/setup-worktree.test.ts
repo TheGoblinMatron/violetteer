@@ -1,11 +1,21 @@
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
-import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, statSync, symlinkSync, unlinkSync, writeFileSync } from 'node:fs';
+import {
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readFileSync,
+  rmSync,
+  statSync,
+  symlinkSync,
+  unlinkSync,
+  writeFileSync,
+} from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join, resolve } from 'node:path';
 import test from 'node:test';
 
-test('Codex setup installs once and copies only missing private settings', t => {
+test('Codex setup installs once and copies only missing private settings', (t) => {
   const root = mkdtempSync(join(tmpdir(), 'violet setup '));
   t.after(() => rmSync(root, { recursive: true, force: true }));
   const primary = join(root, 'primary');
@@ -16,22 +26,37 @@ test('Codex setup installs once and copies only missing private settings', t => 
   writeFileSync(join(primary, 'package.json'), '{}');
   writeFileSync(join(primary, 'package-lock.json'), '{}');
   git('add', '.gitignore', 'package.json', 'package-lock.json');
-  git('-c', 'user.name=Test', '-c', 'user.email=test@example.invalid',
-    'commit', '--no-gpg-sign', '-qm', 'fixture');
+  git(
+    '-c',
+    'user.name=Test',
+    '-c',
+    'user.email=test@example.invalid',
+    'commit',
+    '--no-gpg-sign',
+    '-qm',
+    'fixture',
+  );
   git('worktree', 'add', '-q', '--detach', cwd);
 
   // Stand-ins record the install order without contacting npm or PostgreSQL.
-  writeFileSync(join(root, 'npm'), `#!/bin/sh
+  writeFileSync(
+    join(root, 'npm'),
+    `#!/bin/sh
 set -eu
 test ! -e .env
 echo "$@" >> calls
 mkdir -p node_modules/.bin
 printf '#!/bin/sh\\necho "$@" >> calls\\n' > node_modules/.bin/prisma
 chmod +x node_modules/.bin/prisma
-`, { mode: 0o755 });
-  const setup = (dir = cwd) => execFileSync(process.execPath, [resolve('scripts/setup-worktree.ts')], {
-    cwd: dir, env: { PATH: root + ':' + process.env.PATH }, stdio: 'pipe',
-  });
+`,
+    { mode: 0o755 },
+  );
+  const setup = (dir = cwd) =>
+    execFileSync(process.execPath, [resolve('scripts/setup-worktree.ts')], {
+      cwd: dir,
+      env: { PATH: root + ':' + process.env.PATH },
+      stdio: 'pipe',
+    });
   const local = join(cwd, '.env');
   assert.throws(() => setup(primary), /linked worktree/);
   const nested = join(cwd, 'nested');
@@ -64,6 +89,9 @@ chmod +x node_modules/.bin/prisma
   assert.deepEqual(readFileSync(join(cwd, 'calls'), 'utf8').trim().split('\n'), [
     'ci --ignore-scripts --no-fund',
     'rebuild --ignore-scripts=false @prisma/engines prisma',
-    'generate', 'generate', 'generate', 'generate',
+    'generate',
+    'generate',
+    'generate',
+    'generate',
   ]);
 });

@@ -35,7 +35,7 @@ function Reviews({ onReviewed }: ReviewProps) {
     const controller = new AbortController();
     request<ReviewItem[]>(catalogFetch, '', { signal: controller.signal })
       .then(setItems)
-      .catch(err => {
+      .catch((err) => {
         if (!controller.signal.aborted) setError(err instanceof Error ? err.message : String(err));
       });
     return () => controller.abort();
@@ -44,12 +44,24 @@ function Reviews({ onReviewed }: ReviewProps) {
   function reload() {
     setItems(null);
     setError('');
-    setVersion(v => v + 1);
+    setVersion((v) => v + 1);
   }
 
-  if (error) return <p role="alert">{error} <button onClick={reload}>Retry</button></p>;
+  if (error)
+    return (
+      <p role="alert">
+        {error} <button onClick={reload}>Retry</button>
+      </p>
+    );
   if (!items) return <p role="status">Loading proposals…</p>;
-  return <NameReviewQueue initialItems={items} onReviewed={onReviewed} approve={(item, value) => approve(catalogFetch, item, value)} reload={reload} />;
+  return (
+    <NameReviewQueue
+      initialItems={items}
+      onReviewed={onReviewed}
+      approve={(item, value) => approve(catalogFetch, item, value)}
+      reload={reload}
+    />
+  );
 }
 
 export default function NameReviewPage({ onReviewed }: ReviewProps) {
@@ -61,10 +73,19 @@ export default function NameReviewPage({ onReviewed }: ReviewProps) {
       <h1>Review grower names</h1>
       {isAdmin ? (
         <>
-          <p>Approvals update grower names in search, plant details and labels. The AVSA listing stays unchanged.</p>
+          <p>
+            Approvals update grower names in search, plant details and labels. The AVSA listing stays
+            unchanged.
+          </p>
           <Reviews onReviewed={onReviewed} />
         </>
-      ) : <p>{isAuthenticated ? 'An administrator account is required.' : 'Sign in with an administrator account to review names.'}</p>}
+      ) : (
+        <p>
+          {isAuthenticated
+            ? 'An administrator account is required.'
+            : 'Sign in with an administrator account to review names.'}
+        </p>
+      )}
     </main>
   );
 }

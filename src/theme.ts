@@ -1,20 +1,20 @@
-import { createTheme, getContrastRatio } from '@mui/material/styles'
-import { grey, green } from '@mui/material/colors'
+import { createTheme, getContrastRatio } from '@mui/material/styles';
+import { grey, green } from '@mui/material/colors';
 
 declare module '@mui/material/styles' {
   interface Palette {
-    heading: string
-    outline: string
-    placeholderIcon: string
+    heading: string;
+    outline: string;
+    placeholderIcon: string;
   }
   interface PaletteOptions {
-    heading?: string
-    outline?: string
-    placeholderIcon?: string
+    heading?: string;
+    outline?: string;
+    placeholderIcon?: string;
   }
   interface TypeBackground {
-    inset: string
-    placeholder: string
+    inset: string;
+    placeholder: string;
   }
 }
 
@@ -25,7 +25,7 @@ export const lightTheme = createTheme({
     outline: grey[200],
     placeholderIcon: grey[300],
   },
-})
+});
 
 export const darkTheme = createTheme({
   palette: {
@@ -40,12 +40,12 @@ export const darkTheme = createTheme({
     outline: '#405149',
     placeholderIcon: '#92ad9f',
   },
-})
+});
 
 // Blossom colors are data, so their labels must contrast with the swatch
 // even when MUI would normally replace the background on keyboard focus.
 export function blossomChip(color?: string | null) {
-  if (!color) return { bgcolor: 'action.selected', color: 'text.primary' }
+  if (!color) return { bgcolor: 'action.selected', color: 'text.primary' };
 
   return {
     bgcolor: color,
@@ -58,5 +58,5 @@ export function blossomChip(color?: string | null) {
       outlineColor: 'primary.main',
       outlineOffset: 2,
     },
-  }
+  };
 }

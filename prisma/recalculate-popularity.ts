@@ -52,7 +52,7 @@ async function recalculatePopularity() {
     // Get current value to check if it changed
     const current = await prisma.plant.findUnique({
       where: { id },
-      select: { collectionCount: true }
+      select: { collectionCount: true },
     });
 
     if (current?.collectionCount !== userCount) {
@@ -63,8 +63,8 @@ async function recalculatePopularity() {
       where: { id },
       data: {
         collectionCount: userCount,
-        lastCollected: lastAdded || null
-      }
+        lastCollected: lastAdded || null,
+      },
     });
 
     updated++;
@@ -78,7 +78,9 @@ async function recalculatePopularity() {
   // Show distribution stats
   console.log('\n=== Collection Count Distribution ===');
 
-  const stats = await prisma.$queryRaw<{ tier: string; count: number; percentage: import('@prisma/client').Prisma.Decimal }[]>`
+  const stats = await prisma.$queryRaw<
+    { tier: string; count: number; percentage: import('@prisma/client').Prisma.Decimal }[]
+  >`
     SELECT
       CASE
         WHEN "collectionCount" = 0 THEN '0 (likely extinct)'
@@ -100,18 +102,20 @@ async function recalculatePopularity() {
 
   // Show extinction candidates
   const extinctCount = await prisma.plant.count({
-    where: { collectionCount: 0 }
+    where: { collectionCount: 0 },
   });
 
   console.log(`\n=== Extinction Summary ===`);
-  console.log(`  Plants with 0 collectors: ${extinctCount} (${((extinctCount / totalPlants) * 100).toFixed(1)}%)`);
+  console.log(
+    `  Plants with 0 collectors: ${extinctCount} (${((extinctCount / totalPlants) * 100).toFixed(1)}%)`,
+  );
 
   // Top 10 most popular
   console.log('\n=== Top 10 Most Popular ===');
   const topPlants = await prisma.plant.findMany({
     orderBy: { collectionCount: 'desc' },
     take: 10,
-    select: { name: true, collectionCount: true }
+    select: { name: true, collectionCount: true },
   });
 
   topPlants.forEach((p, i) => {

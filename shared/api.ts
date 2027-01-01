@@ -108,7 +108,8 @@ export interface ProfileFields {
 
 // The profile update response omits the three affiliation fields.
 type Affiliations = 'isAvsaMember' | 'localClub' | 'otherAffiliation';
-export interface Profile extends Omit<ProfileFields, Affiliations>, Partial<Pick<ProfileFields, Affiliations>> {
+export interface Profile
+  extends Omit<ProfileFields, Affiliations>, Partial<Pick<ProfileFields, Affiliations>> {
   id: string;
   name: string | null;
   email: string;

@@ -6,7 +6,7 @@
  * schema migration.
  */
 export const PHOTO_SOURCES = Object.freeze({
-  USER: 'USER',                  // User uploaded their own photo
-  ARCHIVE: 'ARCHIVE',            // Admin uploaded historical/permissioned photo
-  AVSA_SEEDED: 'AVSA_SEEDED',    // Original AVSA catalog photo (pre-Violetteer)
+  USER: 'USER', // User uploaded their own photo
+  ARCHIVE: 'ARCHIVE', // Admin uploaded historical/permissioned photo
+  AVSA_SEEDED: 'AVSA_SEEDED', // Original AVSA catalog photo (pre-Violetteer)
 });

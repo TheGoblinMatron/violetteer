@@ -34,7 +34,15 @@ import {
 } from '@mui/material';
 import { Person } from '@mui/icons-material';
 
-export default function AddPlantToListDialog({ open, listId, allPlants, allPlantsLoading, onClose, onAddExisting, onCreateNew }: DialogProps & {
+export default function AddPlantToListDialog({
+  open,
+  listId,
+  allPlants,
+  allPlantsLoading,
+  onClose,
+  onAddExisting,
+  onCreateNew,
+}: DialogProps & {
   listId: number;
   allPlants: CatalogPlant[];
   allPlantsLoading: boolean;
@@ -53,7 +61,12 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
   // Free accounts can search supplemental fields, but only the catalog
   // identity can be returned. Never ship a hidden alias index to the client.
   const { fullCatalog, catalogFetch } = useAuth();
-  const [remote, setRemote] = useState<{ query: string; plants?: CatalogPlant[]; total?: number; error?: boolean } | null>(null);
+  const [remote, setRemote] = useState<{
+    query: string;
+    plants?: CatalogPlant[];
+    total?: number;
+    error?: boolean;
+  } | null>(null);
   const query = !fullCatalog && open && showingSuggestions ? searchQuery.trim() : '';
   useEffect(() => {
     if (!query) return;
@@ -77,7 +90,8 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
   const waiting = allPlantsLoading || (query && remote?.query !== query);
   const failed = query && !waiting && remote?.error;
   const matches = useMemo<({ plant: CatalogPlant } & Partial<NameMatch>)[]>(() => {
-    if (!fullCatalog) return remote?.query === query && remote.plants ? remote.plants.map(plant => ({ plant })) : [];
+    if (!fullCatalog)
+      return remote?.query === query && remote.plants ? remote.plants.map((plant) => ({ plant })) : [];
     const key = searchKey(searchQuery);
     if (!key) return [];
     const results = [];
@@ -85,13 +99,13 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
       const match = matchName(plant, key);
       if (match) results.push({ plant, ...match });
     }
-    return results.sort((a, b) =>
-      a.rank - b.rank || namesFor(a.plant).listing.localeCompare(namesFor(b.plant).listing)
+    return results.sort(
+      (a, b) => a.rank - b.rank || namesFor(a.plant).listing.localeCompare(namesFor(b.plant).listing),
     );
   }, [allPlants, searchQuery, fullCatalog, remote, query]);
 
   const suggestions = matches.slice(0, 5);
-  const totalMatches = fullCatalog ? matches.length : remote?.total ?? 0;
+  const totalMatches = fullCatalog ? matches.length : (remote?.total ?? 0);
   const exactMatch = matches[0]?.rank === 0;
   const additionalMatches = totalMatches - suggestions.length;
 
@@ -113,17 +127,20 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
     }
 
     // Create a new plant with minimal data
-    onCreateNew({
-      customName: searchQuery.trim()
-    }, listId);
-    
+    onCreateNew(
+      {
+        customName: searchQuery.trim(),
+      },
+      listId,
+    );
+
     closeDialog();
   };
 
   const handleKeyDown = (event: React.KeyboardEvent) => {
     if (event.key === 'Enter') {
       event.preventDefault();
-      
+
       if (waiting || failed || !showingSuggestions || event.nativeEvent.isComposing) return;
       // A handwritten label can match several cultivars. Never guess between them.
       if (totalMatches === 1 || (exactMatch && matches[1]?.rank !== 0)) {
@@ -160,7 +177,16 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
                     ? '1 match'
                     : `${totalMatches} matches${additionalMatches > 0 ? ` (top 5)` : ''}`}
                 </Typography>
-                <List dense sx={{ bgcolor: 'background.paper', border: 1, borderColor: 'divider', borderRadius: 1, py: 0 }}>
+                <List
+                  dense
+                  sx={{
+                    bgcolor: 'background.paper',
+                    border: 1,
+                    borderColor: 'divider',
+                    borderRadius: 1,
+                    py: 0,
+                  }}
+                >
                   {suggestions.map(({ plant, form, text }, index) => (
                     <Box key={plant.id}>
                       {index > 0 && <Divider />}
@@ -168,9 +194,16 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
                         <ListItemButton onClick={() => handleSelectExisting(plant)} sx={{ py: 0.75 }}>
                           <ListItemText
                             primary={
-                              <span>{namesFor(plant).listing} {plant.regNum && `(#${plant.regNum})`}</span>
+                              <span>
+                                {namesFor(plant).listing} {plant.regNum && `(#${plant.regNum})`}
+                              </span>
                             }
-                            secondary={[form && `${nameLabel(form)} · ${form.reviewed ? form.text : text}`, plant.hybridizer || plant.habit].filter(Boolean).join(' · ')}
+                            secondary={[
+                              form && `${nameLabel(form)} · ${form.reviewed ? form.text : text}`,
+                              plant.hybridizer || plant.habit,
+                            ]
+                              .filter(Boolean)
+                              .join(' · ')}
                             slotProps={{ secondary: { variant: 'caption' } }}
                           />
                         </ListItemButton>
@@ -219,7 +252,18 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
         )}
 
         {waiting && (
-          <Box sx={{ mt: 1.5, py: 1, px: 2, display: 'flex', alignItems: 'center', gap: 1.5, bgcolor: 'background.inset', borderRadius: 1 }}>
+          <Box
+            sx={{
+              mt: 1.5,
+              py: 1,
+              px: 2,
+              display: 'flex',
+              alignItems: 'center',
+              gap: 1.5,
+              bgcolor: 'background.inset',
+              borderRadius: 1,
+            }}
+          >
             <CircularProgress size={16} />
             <Typography variant="caption" color="text.secondary">
               Loading catalog...
@@ -234,7 +278,9 @@ export default function AddPlantToListDialog({ open, listId, allPlants, allPlant
         )}
       </DialogContent>
       <DialogActions sx={{ pt: 0 }}>
-        <Button size="small" onClick={closeDialog}>Cancel</Button>
+        <Button size="small" onClick={closeDialog}>
+          Cancel
+        </Button>
       </DialogActions>
     </Dialog>
   );

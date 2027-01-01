@@ -2,8 +2,6 @@ import { createContext, useContext, useCallback, useEffect, useRef, useState } f
 import { sessionDeadline } from '../lib/catalog-session.ts';
 import { useSession, signIn, signUp, signOut } from '../lib/auth-client.ts';
 
-
-
 // Create the context with null as default (will be set by Provider)
 export const AuthContext = createContext<ReturnType<typeof useAuthValue>['value'] | null>(null);
 
@@ -41,18 +39,21 @@ export function useAuthValue() {
     return () => clearTimeout(timer);
   }, [deadline, revalidate]);
 
-  const catalogFetch = useCallback(async (url: string, options: RequestInit = {}) => {
-    const response = await fetch(url, {
-      ...options,
-      credentials: 'include',
-      cache: 'no-store',
-      headers: { ...options.headers, 'X-Catalog-Scope': scope },
-    });
-    if (response.status === 401 || response.status === 409) {
-      await revalidate();
-    }
-    return response;
-  }, [scope, revalidate]);
+  const catalogFetch = useCallback(
+    async (url: string, options: RequestInit = {}) => {
+      const response = await fetch(url, {
+        ...options,
+        credentials: 'include',
+        cache: 'no-store',
+        headers: { ...options.headers, 'X-Catalog-Scope': scope },
+      });
+      if (response.status === 401 || response.status === 409) {
+        await revalidate();
+      }
+      return response;
+    },
+    [scope, revalidate],
+  );
 
   // Wrapper functions for signing in/out with better error handling
   const handleSignIn = async (email: string, password: string) => {

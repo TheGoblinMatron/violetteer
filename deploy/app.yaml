@@ -73,7 +73,7 @@ services:
         value: REPLACE_R2_SECRET
       - key: DISABLE_UPLOADS
         scope: RUN_TIME
-        value: "false"
+        value: 'false'
 jobs:
   - name: migrate
     kind: PRE_DEPLOY

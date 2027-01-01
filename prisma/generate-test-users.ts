@@ -18,7 +18,6 @@ import type { GeneratorClient } from './legacy.ts';
  * These are test-only accounts that cannot log in.
  */
 
-
 // ============================================================
 // STALE-SCHEMA GUARD (2026-06-08)
 // This script writes ListPlant rows directly with plantId, and
@@ -29,10 +28,12 @@ import type { GeneratorClient } from './legacy.ts';
 // then ListPlant with userPlantId. Raw SQL: Plant -> UserPlant
 // -> ListPlant -> List. Add userPlant.deleteMany() to cleanup.
 // ============================================================
-console.error('[stale-schema] prisma/generate-test-users.ts targets the pre-UserPlant schema and must be updated before use. See header comment.');
+console.error(
+  '[stale-schema] prisma/generate-test-users.ts targets the pre-UserPlant schema and must be updated before use. See header comment.',
+);
 process.exit(1);
 
-const { prisma } = await import('../server/lib/prisma.ts') as unknown as { prisma: GeneratorClient };
+const { prisma } = (await import('../server/lib/prisma.ts')) as unknown as { prisma: GeneratorClient };
 
 const TOTAL_USERS = 75;
 
@@ -62,22 +63,22 @@ function selectPlantsForUser<T extends { id: number }>(popular: T[], common: T[]
   const selected: number[] = [];
 
   // Each popular plant: 40% chance of being selected
-  popular.forEach(p => {
-    if (Math.random() < 0.40) selected.push(p.id);
+  popular.forEach((p) => {
+    if (Math.random() < 0.4) selected.push(p.id);
   });
 
   // Each common plant: 20% chance
-  common.forEach(p => {
-    if (Math.random() < 0.20) selected.push(p.id);
+  common.forEach((p) => {
+    if (Math.random() < 0.2) selected.push(p.id);
   });
 
   // Each uncommon plant: 5% chance
-  uncommon.forEach(p => {
+  uncommon.forEach((p) => {
     if (Math.random() < 0.05) selected.push(p.id);
   });
 
   // Each rare plant: 0.5% chance (most will have 0 owners)
-  rare.forEach(p => {
+  rare.forEach((p) => {
     if (Math.random() < 0.005) selected.push(p.id);
   });
 
@@ -106,7 +107,7 @@ async function recalculateAllCounts() {
   for (const { id, userCount } of counts) {
     await prisma.plant.update({
       where: { id },
-      data: { collectionCount: userCount }
+      data: { collectionCount: userCount },
     });
     updated++;
     if (updated % 500 === 0) {
@@ -122,7 +123,7 @@ async function generateTestUsers() {
 
   // Check for existing test users
   const existingTestUsers = await prisma.user.count({
-    where: { id: { startsWith: 'test-user-' } }
+    where: { id: { startsWith: 'test-user-' } },
   });
 
   if (existingTestUsers > 0) {
@@ -131,13 +132,13 @@ async function generateTestUsers() {
 
     // Delete in correct order due to foreign keys
     await prisma.listPlant.deleteMany({
-      where: { list: { user: { id: { startsWith: 'test-user-' } } } }
+      where: { list: { user: { id: { startsWith: 'test-user-' } } } },
     });
     await prisma.list.deleteMany({
-      where: { user: { id: { startsWith: 'test-user-' } } }
+      where: { user: { id: { startsWith: 'test-user-' } } },
     });
     await prisma.user.deleteMany({
-      where: { id: { startsWith: 'test-user-' } }
+      where: { id: { startsWith: 'test-user-' } },
     });
     console.log('Existing test users deleted.\n');
   }
@@ -145,7 +146,7 @@ async function generateTestUsers() {
   // Get all catalog plants
   const allPlants = await prisma.plant.findMany({
     where: { isInCatalog: true },
-    select: { id: true }
+    select: { id: true },
   });
 
   console.log(`Found ${allPlants.length} catalog plants\n`);
@@ -157,9 +158,9 @@ async function generateTestUsers() {
 
   // Shuffle and assign to popularity tiers
   const shuffled = shuffle(allPlants);
-  const popularCount = Math.floor(allPlants.length * 0.10);
+  const popularCount = Math.floor(allPlants.length * 0.1);
   const commonCount = Math.floor(allPlants.length * 0.25);
-  const uncommonCount = Math.floor(allPlants.length * 0.40);
+  const uncommonCount = Math.floor(allPlants.length * 0.4);
 
   const popular = shuffled.slice(0, popularCount);
   const common = shuffled.slice(popularCount, popularCount + commonCount);
@@ -188,7 +189,7 @@ async function generateTestUsers() {
         emailVerified: true,
         createdAt: new Date(),
         updatedAt: new Date(),
-      }
+      },
     });
 
     // Create their "My Collection" list
@@ -196,8 +197,8 @@ async function generateTestUsers() {
       data: {
         userId: user.id,
         name: 'My Collection',
-        isDefault: true
-      }
+        isDefault: true,
+      },
     });
 
     // Also create a Wishlist for completeness
@@ -205,8 +206,8 @@ async function generateTestUsers() {
       data: {
         userId: user.id,
         name: 'Wishlist',
-        isDefault: true
-      }
+        isDefault: true,
+      },
     });
 
     // Select plants based on probability distribution
@@ -216,11 +217,11 @@ async function generateTestUsers() {
     // Add plants to collection
     if (userPlants.length > 0) {
       await prisma.listPlant.createMany({
-        data: userPlants.map(plantId => ({
+        data: userPlants.map((plantId) => ({
           listId: collection.id,
           plantId,
-          dateAdded: new Date(Date.now() - Math.random() * 365 * 24 * 60 * 60 * 1000) // Random date within last year
-        }))
+          dateAdded: new Date(Date.now() - Math.random() * 365 * 24 * 60 * 60 * 1000), // Random date within last year
+        })),
       });
     }
 
@@ -263,7 +264,7 @@ async function generateTestUsers() {
     where: { isInCatalog: true },
     orderBy: { collectionCount: 'desc' },
     take: 10,
-    select: { name: true, collectionCount: true }
+    select: { name: true, collectionCount: true },
   });
 
   topPlants.forEach((p, i) => {

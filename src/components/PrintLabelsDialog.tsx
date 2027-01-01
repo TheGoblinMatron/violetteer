@@ -56,15 +56,22 @@ const LABEL_SIZES = {
 // Base URL for QR codes
 const PLANT_URL_BASE = 'https://violetteer.com/plant';
 
-export default function PrintLabelsDialog({ open, onClose, plants, previewOnly = false }: DialogProps & { plants: PlantDisplay[]; previewOnly?: boolean }) {
+export default function PrintLabelsDialog({
+  open,
+  onClose,
+  plants,
+  previewOnly = false,
+}: DialogProps & { plants: PlantDisplay[]; previewOnly?: boolean }) {
   const [labelSize, setLabelSize] = useState<keyof typeof LABEL_SIZES>('large');
   const [includeDescription, setIncludeDescription] = useState(false);
   const [selected, setSelected] = useState<LabelOptions>({
-    alias: true, cyrillic: true, english: true,
+    alias: true,
+    cyrillic: true,
+    english: true,
   });
-  const forms = plants.flatMap(plant => namesFor(plant).additional);
-  const available = new Map(forms.map(form => [labelOption(form), nameLabel(form)]));
-  const hasSuggestions = forms.some(form => form.suggested);
+  const forms = plants.flatMap((plant) => namesFor(plant).additional);
+  const available = new Map(forms.map((form) => [labelOption(form), nameLabel(form)]));
+  const hasSuggestions = forms.some((form) => form.suggested);
   const [includeQrCode, setIncludeQrCode] = useState(false);
   const [qrCodes, setQrCodes] = useState<Record<number, string>>({}); // Map of plant.id -> data URL
   const printRef = useRef<HTMLDivElement>(null);
@@ -114,10 +121,12 @@ export default function PrintLabelsDialog({ open, onClose, plants, previewOnly =
     if (!printContent) return;
 
     const sizeConfig = LABEL_SIZES[labelSize];
-    if ([...printContent.children].some(label => {
-      const names = label.querySelector<HTMLElement>('[data-names]');
-      return !names?.parentElement || names.offsetHeight > names.parentElement.clientHeight;
-    })) {
+    if (
+      [...printContent.children].some((label) => {
+        const names = label.querySelector<HTMLElement>('[data-names]');
+        return !names?.parentElement || names.offsetHeight > names.parentElement.clientHeight;
+      })
+    ) {
       alert('Some names do not fit. Choose a larger label, remove the QR code or select fewer name lines.');
       return;
     }
@@ -143,9 +152,12 @@ export default function PrintLabelsDialog({ open, onClose, plants, previewOnly =
       doc.body.append(doc.importNode(label, true));
     }
     printWindow.onafterprint = () => printWindow.close();
-    Promise.all([...doc.images].map(image => image.decode())).then(
+    Promise.all([...doc.images].map((image) => image.decode())).then(
       () => printWindow.print(),
-      () => { printWindow.close(); alert('Could not load QR codes. Please try again.'); }
+      () => {
+        printWindow.close();
+        alert('Could not load QR codes. Please try again.');
+      },
     );
   };
 
@@ -163,7 +175,7 @@ export default function PrintLabelsDialog({ open, onClose, plants, previewOnly =
   const sizeConfig = LABEL_SIZES[labelSize];
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth={previewOnly ? "sm" : "md"} fullWidth>
+    <Dialog open={open} onClose={onClose} maxWidth={previewOnly ? 'sm' : 'md'} fullWidth>
       <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
           <Print />
@@ -175,25 +187,56 @@ export default function PrintLabelsDialog({ open, onClose, plants, previewOnly =
       </DialogTitle>
 
       <DialogContent sx={{ px: { xs: 1.5, sm: 3 } }}>
-        <Box ref={printRef} sx={{
-          display: 'flex', flexWrap: 'wrap', gap: 1, p: 1.5, maxHeight: 250, overflow: 'auto',
-          bgcolor: 'background.placeholder', borderRadius: 1,
-        }}>
+        <Box
+          ref={printRef}
+          sx={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            gap: 1,
+            p: 1.5,
+            maxHeight: 250,
+            overflow: 'auto',
+            bgcolor: 'background.placeholder',
+            borderRadius: 1,
+          }}
+        >
           {plants.map((plant, index) => {
             const [listing, ...lines] = labelLines(plant, selected);
             const qr = includeQrCode && plant.id && qrCodes[plant.id];
             return (
-              <div key={plant.id ?? `custom-${index}`} style={{
-                width: sizeConfig.width, height: sizeConfig.height, padding: sizeConfig.padding,
-                boxSizing: 'border-box', background: 'white', color: '#242424', border: '1px solid #555',
-                borderRadius: 4, fontFamily: 'Arial, sans-serif', fontSize: sizeConfig.fontSize, lineHeight: 1.2,
-                display: 'flex', flexShrink: 0, alignItems: 'center', gap: 4, overflow: 'hidden', breakInside: 'avoid',
-              }}>
-                {qr && <img src={qr} width={LABEL_SIZES.large.qrSize} height={LABEL_SIZES.large.qrSize} alt="QR" />}
+              <div
+                key={plant.id ?? `custom-${index}`}
+                style={{
+                  width: sizeConfig.width,
+                  height: sizeConfig.height,
+                  padding: sizeConfig.padding,
+                  boxSizing: 'border-box',
+                  background: 'white',
+                  color: '#242424',
+                  border: '1px solid #555',
+                  borderRadius: 4,
+                  fontFamily: 'Arial, sans-serif',
+                  fontSize: sizeConfig.fontSize,
+                  lineHeight: 1.2,
+                  display: 'flex',
+                  flexShrink: 0,
+                  alignItems: 'center',
+                  gap: 4,
+                  overflow: 'hidden',
+                  breakInside: 'avoid',
+                }}
+              >
+                {qr && (
+                  <img src={qr} width={LABEL_SIZES.large.qrSize} height={LABEL_SIZES.large.qrSize} alt="QR" />
+                )}
                 <div style={{ minWidth: 0, overflowWrap: 'anywhere', maxHeight: '100%', overflow: 'hidden' }}>
                   <div data-names>
                     <div style={{ fontWeight: 'bold', fontSize: '1.1em' }}>{listing}</div>
-                    {lines.map(line => <div key={line} style={{ marginTop: 1 }}>{line}</div>)}
+                    {lines.map((line) => (
+                      <div key={line} style={{ marginTop: 1 }}>
+                        {line}
+                      </div>
+                    ))}
                   </div>
                   {includeDescription && plant.description && (
                     <div style={{ fontSize: '0.85em', marginTop: 2 }}>{plant.description}</div>
@@ -204,7 +247,8 @@ export default function PrintLabelsDialog({ open, onClose, plants, previewOnly =
           })}
         </Box>
         <Typography variant="caption" color="text.secondary">
-          Check that long names fit before printing. {previewOnly && 'Print or export from one of your lists.'}
+          Check that long names fit before printing.{' '}
+          {previewOnly && 'Print or export from one of your lists.'}
         </Typography>
         {available.size > 0 && (
           <Box sx={{ mt: 2 }}>
@@ -216,31 +260,49 @@ export default function PrintLabelsDialog({ open, onClose, plants, previewOnly =
               <FormControlLabel
                 key={kind}
                 label={label}
-                control={<Checkbox size="small" checked={!!selected[kind]}
-                  onChange={e => setSelected({ ...selected, [kind]: e.target.checked })} />}
+                control={
+                  <Checkbox
+                    size="small"
+                    checked={!!selected[kind]}
+                    onChange={(e) => setSelected({ ...selected, [kind]: e.target.checked })}
+                  />
+                }
               />
             ))}
-            {selected['suggested-cyrillic'] && plants.map(plant => {
-              const { listing, additional } = namesFor(plant);
-              const choice = additional.find(form => form.kind === 'cyrillic' && form.variant);
-              const id = plant.id;
-              if (!choice || id == null) return null;
-              return (
-                <FormControl key={plant.id} component="fieldset" fullWidth sx={{ mt: 1 }}>
-                  <Typography component="legend" variant="body2">{listing}</Typography>
-                  <RadioGroup
-                    value={selected.variants?.[id] ? 'alternate' : 'original'}
-                    onChange={e => setSelected({
-                      ...selected,
-                      variants: { ...selected.variants, [id]: e.target.value === 'alternate' },
-                    })}
-                  >
-                    <FormControlLabel value="original" control={<Radio size="small" />} label={choice.text} />
-                    <FormControlLabel value="alternate" control={<Radio size="small" />} label={choice.variant} />
-                  </RadioGroup>
-                </FormControl>
-              );
-            })}
+            {selected['suggested-cyrillic'] &&
+              plants.map((plant) => {
+                const { listing, additional } = namesFor(plant);
+                const choice = additional.find((form) => form.kind === 'cyrillic' && form.variant);
+                const id = plant.id;
+                if (!choice || id == null) return null;
+                return (
+                  <FormControl key={plant.id} component="fieldset" fullWidth sx={{ mt: 1 }}>
+                    <Typography component="legend" variant="body2">
+                      {listing}
+                    </Typography>
+                    <RadioGroup
+                      value={selected.variants?.[id] ? 'alternate' : 'original'}
+                      onChange={(e) =>
+                        setSelected({
+                          ...selected,
+                          variants: { ...selected.variants, [id]: e.target.value === 'alternate' },
+                        })
+                      }
+                    >
+                      <FormControlLabel
+                        value="original"
+                        control={<Radio size="small" />}
+                        label={choice.text}
+                      />
+                      <FormControlLabel
+                        value="alternate"
+                        control={<Radio size="small" />}
+                        label={choice.variant}
+                      />
+                    </RadioGroup>
+                  </FormControl>
+                );
+              })}
             {hasSuggestions && (
               <Typography variant="caption" sx={{ display: 'block' }} color="text.secondary">
                 Suggested names are unverified and print with a question mark.
@@ -306,7 +368,6 @@ export default function PrintLabelsDialog({ open, onClose, plants, previewOnly =
             label="Include description"
           />
         </Box>
-
       </DialogContent>
 
       <DialogActions>
@@ -317,7 +378,7 @@ export default function PrintLabelsDialog({ open, onClose, plants, previewOnly =
               Download CSV
             </Button>
             <Button
-              disabled={includeQrCode && plants.some(plant => plant.id && !qrCodes[plant.id])}
+              disabled={includeQrCode && plants.some((plant) => plant.id && !qrCodes[plant.id])}
               variant="contained"
               startIcon={<Print />}
               onClick={handlePrint}

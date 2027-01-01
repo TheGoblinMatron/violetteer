@@ -23,19 +23,22 @@ export function useLists() {
 
   const fetchLists = useCallback(async () => {
     if (!isAuthenticated) return;
-      return catalogFetch(`${API_URL}/lists`).then(async (response) => {
-      if (response.ok) {
-        const data: PlantList[] = await response.json();
-        setLists(data);
-      } else {
+    return catalogFetch(`${API_URL}/lists`)
+      .then(async (response) => {
+        if (response.ok) {
+          const data: PlantList[] = await response.json();
+          setLists(data);
+        } else {
+          setLists([]);
+        }
+      })
+      .catch((error) => {
+        console.error('Error fetching lists:', error);
         setLists([]);
-      }
-    }).catch((error) => {
-      console.error('Error fetching lists:', error);
-      setLists([]);
-    }).finally(() => {
-      setLoading(false);
-    });
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, [isAuthenticated, catalogFetch]);
 
   useEffect(() => {
@@ -126,9 +129,7 @@ export function useLists() {
    */
   const getListsForPlant = (catalogPlantId: number) => {
     return lists
-      .filter((list) =>
-        list.listPlants?.some((lp) => lp.userPlant?.catalogPlantId === catalogPlantId)
-      )
+      .filter((list) => list.listPlants?.some((lp) => lp.userPlant?.catalogPlantId === catalogPlantId))
       .map((list) => list.id);
   };
 

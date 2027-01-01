@@ -38,21 +38,23 @@ import { useAuth } from '../context/useAuth.ts';
 import { useProfile } from '../hooks/useProfile.ts';
 import AvatarUpload from './AvatarUpload.tsx';
 
-function profileFields(profile: ReturnType<typeof useProfile>['profile']) { return {
-        displayName: profile?.displayName || '',
-        username: profile?.username || '',
-        bio: profile?.bio || '',
-        location: profile?.location || '',
-        website: profile?.website || '',
-        socialInstagram: profile?.socialInstagram || '',
-        socialFacebook: profile?.socialFacebook || '',
-        socialTwitter: profile?.socialTwitter || '',
-        profileIsPublic: profile?.profileIsPublic ?? true,
-        showEmail: profile?.showEmail ?? false,
-        isAvsaMember: profile?.isAvsaMember ?? false,
-        localClub: profile?.localClub || '',
-        otherAffiliation: profile?.otherAffiliation || '',
-      }; }
+function profileFields(profile: ReturnType<typeof useProfile>['profile']) {
+  return {
+    displayName: profile?.displayName || '',
+    username: profile?.username || '',
+    bio: profile?.bio || '',
+    location: profile?.location || '',
+    website: profile?.website || '',
+    socialInstagram: profile?.socialInstagram || '',
+    socialFacebook: profile?.socialFacebook || '',
+    socialTwitter: profile?.socialTwitter || '',
+    profileIsPublic: profile?.profileIsPublic ?? true,
+    showEmail: profile?.showEmail ?? false,
+    isAvsaMember: profile?.isAvsaMember ?? false,
+    localClub: profile?.localClub || '',
+    otherAffiliation: profile?.otherAffiliation || '',
+  };
+}
 
 export default function SettingsPage() {
   const navigate = useNavigate();
@@ -62,7 +64,10 @@ export default function SettingsPage() {
   const [formData, setFormData] = useState(() => profileFields(profile));
 
   // Username validation
-  const [usernameStatus, setUsernameStatus] = useState<{ checking: boolean; available: boolean | null }>({ checking: false, available: null });
+  const [usernameStatus, setUsernameStatus] = useState<{ checking: boolean; available: boolean | null }>({
+    checking: false,
+    available: null,
+  });
   const [usernameTimeout, setUsernameTimeout] = useState<ReturnType<typeof setTimeout> | null>(null);
 
   // Success message
@@ -82,32 +87,36 @@ export default function SettingsPage() {
   }
 
   // Handle input changes
-  const handleChange = (field: keyof typeof formData) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
-    const value = event.target.type === 'checkbox' && 'checked' in event.target ? event.target.checked : event.target.value;
-    setFormData((prev) => ({ ...prev, [field]: value }));
+  const handleChange =
+    (field: keyof typeof formData) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
+      const value =
+        event.target.type === 'checkbox' && 'checked' in event.target
+          ? event.target.checked
+          : event.target.value;
+      setFormData((prev) => ({ ...prev, [field]: value }));
 
-    // Special handling for username - check availability
-    if (field === 'username') {
-      const username = event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '');
-      setFormData((prev) => ({ ...prev, username }));
+      // Special handling for username - check availability
+      if (field === 'username') {
+        const username = event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '');
+        setFormData((prev) => ({ ...prev, username }));
 
-      // Debounce username check
-      if (usernameTimeout) clearTimeout(usernameTimeout);
+        // Debounce username check
+        if (usernameTimeout) clearTimeout(usernameTimeout);
 
-      if (username && username !== profile?.username) {
-        setUsernameStatus({ checking: true, available: null });
-        const timeout = setTimeout(async () => {
-          const result = await checkUsername(username);
-          setUsernameStatus({ checking: false, available: result.available });
-        }, 500);
-        setUsernameTimeout(timeout);
-      } else if (username === profile?.username) {
-        setUsernameStatus({ checking: false, available: true });
-      } else {
-        setUsernameStatus({ checking: false, available: null });
+        if (username && username !== profile?.username) {
+          setUsernameStatus({ checking: true, available: null });
+          const timeout = setTimeout(async () => {
+            const result = await checkUsername(username);
+            setUsernameStatus({ checking: false, available: result.available });
+          }, 500);
+          setUsernameTimeout(timeout);
+        } else if (username === profile?.username) {
+          setUsernameStatus({ checking: false, available: true });
+        } else {
+          setUsernameStatus({ checking: false, available: null });
+        }
       }
-    }
-  };
+    };
 
   // Handle form submission
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
@@ -323,15 +332,14 @@ export default function SettingsPage() {
           </Typography>
 
           <FormControlLabel
-            control={
-              <Switch
-                checked={formData.isAvsaMember}
-                onChange={handleChange('isAvsaMember')}
-              />
-            }
+            control={<Switch checked={formData.isAvsaMember} onChange={handleChange('isAvsaMember')} />}
             label="I am an AVSA member"
           />
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 6, mt: -1, mb: 2 }}>
+          <Typography
+            variant="caption"
+            color="text.secondary"
+            sx={{ display: 'block', ml: 6, mt: -1, mb: 2 }}
+          >
             African Violet Society of America
           </Typography>
 
@@ -372,12 +380,7 @@ export default function SettingsPage() {
           </Typography>
 
           <FormControlLabel
-            control={
-              <Switch
-                checked={formData.profileIsPublic}
-                onChange={handleChange('profileIsPublic')}
-              />
-            }
+            control={<Switch checked={formData.profileIsPublic} onChange={handleChange('profileIsPublic')} />}
             label="Make my profile public"
           />
           <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 6, mt: -1 }}>
@@ -385,12 +388,7 @@ export default function SettingsPage() {
           </Typography>
 
           <FormControlLabel
-            control={
-              <Switch
-                checked={formData.showEmail}
-                onChange={handleChange('showEmail')}
-              />
-            }
+            control={<Switch checked={formData.showEmail} onChange={handleChange('showEmail')} />}
             label="Show email on public profile"
             sx={{ mt: 2 }}
           />
@@ -411,11 +409,7 @@ export default function SettingsPage() {
             {saving ? <CircularProgress size={24} /> : 'Save Changes'}
           </Button>
           {formData.username && (
-            <Button
-              variant="outlined"
-              size="large"
-              onClick={() => navigate(`/user/${formData.username}`)}
-            >
+            <Button variant="outlined" size="large" onClick={() => navigate(`/user/${formData.username}`)}>
               View Profile
             </Button>
           )}

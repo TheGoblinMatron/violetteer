@@ -22,7 +22,7 @@ const legacyPhotos = prisma.plant as unknown as LegacyPhotos;
 
 const argv = process.argv.slice(2);
 const DRY_RUN = argv.includes('--dry-run');
-const AVML_DB_ARG = argv.find(a => a.startsWith('--avml-db'));
+const AVML_DB_ARG = argv.find((a) => a.startsWith('--avml-db'));
 // Supports both `--avml-db=PATH` and `--avml-db PATH`. Guards against the case
 // where `--avml-db` is absent (indexOf returns -1, so we must not read argv[0]
 // as a fallback — that picks up an unrelated arg like `--dry-run`).
@@ -39,7 +39,10 @@ function log(msg: string) {
   console.log(`[migrate-photos] ${msg}`);
 }
 
-interface Credit { PhotoID: string; Name: string }
+interface Credit {
+  PhotoID: string;
+  Name: string;
+}
 interface Counts {
   plantsScanned: number;
   plantsSkippedAlreadyMigrated: number;
@@ -127,7 +130,7 @@ async function migratePhotoUrls(counts: Counts) {
 
       if (DRY_RUN) {
         counts.photoRowsCreated += urls.length;
-        if (urls.some(u => u.isPrimary)) counts.primaryPhotoIdsSet++;
+        if (urls.some((u) => u.isPrimary)) counts.primaryPhotoIdsSet++;
         continue;
       }
 
@@ -210,5 +213,8 @@ async function backfillCreditsFromAvmlDb(counts: Counts, path: string) {
 }
 
 main()
-  .catch((e) => { console.error(e); process.exitCode = 1; })
+  .catch((e) => {
+    console.error(e);
+    process.exitCode = 1;
+  })
   .finally(() => prisma.$disconnect());

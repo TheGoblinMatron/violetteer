@@ -44,11 +44,17 @@ export default function CultivarNames({ plant }: { plant: CatalogPlant }) {
         <div className="grower-names">
           <div className="listing-info" style={{ flexWrap: 'wrap' }}>
             <h2>Names for growers</h2>
-            <Button startIcon={<LocalOfferOutlined />} size="small" onClick={() => setPreview(true)}
-              sx={{ textTransform: 'none', color: 'var(--accent)' }}>Preview label</Button>
+            <Button
+              startIcon={<LocalOfferOutlined />}
+              size="small"
+              onClick={() => setPreview(true)}
+              sx={{ textTransform: 'none', color: 'var(--accent)' }}
+            >
+              Preview label
+            </Button>
           </div>
           <dl>
-            {additional.map(form => (
+            {additional.map((form) => (
               <div key={form.kind}>
                 <dt>
                   {nameLabel(form)}
@@ -75,7 +81,7 @@ export default function CultivarNames({ plant }: { plant: CatalogPlant }) {
               </div>
             ))}
           </dl>
-          {additional.some(form => form.suggested) && (
+          {additional.some((form) => form.suggested) && (
             <small>Suggested names are unverified. Check the spelling before printing.</small>
           )}
         </div>

@@ -8,24 +8,39 @@ import { withNames } from '../server/lib/catalogNames.ts';
 import { labelLines, matchName, searchKey, labelCsv } from '../shared/cultivarNames.ts';
 
 const source = Object.freeze({
-  id: 1, hybridizer: null, recNum: 16809, name: 'ЕК-Белыи Танец', alias: 'EK-Belyi Tanets',
-  regNum: '10170', engTrans: 'Possibly: White Dance',
+  id: 1,
+  hybridizer: null,
+  recNum: 16809,
+  name: 'ЕК-Белыи Танец',
+  alias: 'EK-Belyi Tanets',
+  regNum: '10170',
+  engTrans: 'Possibly: White Dance',
 });
 
 function fixture() {
   const nameReviews: (ReviewRecord['nameReviews'][number] & { reviewerId: string })[] = [];
   const record: ReviewRecord = { ...source, nameReviews };
   const db = {
-    $transaction: async (fn: (tx: unknown) => Promise<unknown>) => fn({
-      plant: { findUnique: async () => record },
-      growerNameReview: { create: async ({ data }: { data: GrowerNameReview & { reviewerId: string } }) => nameReviews.unshift({
-        ...data, reviewer: { username: data.reviewerId, name: null }, reviewedAt: new Date(),
-      }) },
-    }),
+    $transaction: async (fn: (tx: unknown) => Promise<unknown>) =>
+      fn({
+        plant: { findUnique: async () => record },
+        growerNameReview: {
+          create: async ({ data }: { data: GrowerNameReview & { reviewerId: string } }) =>
+            nameReviews.unshift({
+              ...data,
+              reviewer: { username: data.reviewerId, name: null },
+              reviewedAt: new Date(),
+            }),
+        },
+      }),
   };
   const save = (item: ReturnType<typeof reviewItems>[number], value: unknown) => {
     const input = {
-      source: item.source, revision: item.revision, value, name: 'Changed', reviewerId: 'other',
+      source: item.source,
+      revision: item.revision,
+      value,
+      name: 'Changed',
+      reviewerId: 'other',
     };
     return saveReview(db as unknown as PrismaClient, 1, item.kind, input, 'admin');
   };
@@ -57,7 +72,8 @@ test('independent approvals project into labels and search without changing the 
   const selected = { english: true, cyrillic: true };
   assert.deepEqual(labelLines(plant, selected), [source.alias, spelling.options[1], 'White Waltz']);
   assert.ok(labelCsv([plant], selected, 'base').endsWith('ЕК-Белый Танец,White Waltz'));
-  for (const text of [...spelling.options, 'White Waltz']) assert.equal(matchName(plant, searchKey(text))?.rank, 0);
+  for (const text of [...spelling.options, 'White Waltz'])
+    assert.equal(matchName(plant, searchKey(text))?.rank, 0);
   assert.equal(matchName(plant, searchKey('White Dance')), null);
 });
 
@@ -68,7 +84,10 @@ test('later corrections keep history and a changed proposal reopens the decision
   await assert.rejects(save(original, 'Stale'), { status: 409 });
   await assert.rejects(save(items[1], 'White Dance'), { status: 400 });
   const revised = await save(items[1], 'White Waltz');
-  assert.deepEqual(revised.items[1].history.map(row => row.value), ['White Waltz', 'White Dance']);
+  assert.deepEqual(
+    revised.items[1].history.map((row) => row.value),
+    ['White Waltz', 'White Dance'],
+  );
   record.engTrans = 'Possibly: Dance in White';
   assert.equal(reviewItems(record)[1].approved, null);
   await assert.rejects(save(revised.items[1], 'Outdated'), { status: 409 });
@@ -80,7 +99,16 @@ test('invalid language, empty values, multiline names and nonproposals cannot be
   const { record, save } = fixture();
   const [spelling, translation] = reviewItems(record);
   await assert.rejects(save(spelling, 'Latin'), { status: 400 });
-  for (const value of [null, '', ' ', 'Танец', 'Possibly: Waltz', 'White\nDance', '=Formula', 'a'.repeat(151)]) {
+  for (const value of [
+    null,
+    '',
+    ' ',
+    'Танец',
+    'Possibly: Waltz',
+    'White\nDance',
+    '=Formula',
+    'a'.repeat(151),
+  ]) {
     await assert.rejects(save(translation, value), { status: 400 });
   }
   record.engTrans = 'White Dance';
@@ -91,9 +119,14 @@ test('invalid language, empty values, multiline names and nonproposals cannot be
 test('both name review routes require the admin middleware', () => {
   const routes: unknown[][] = [];
   function guard() {}
-  registerNameReviewRoutes({
-    get: (...args: unknown[]) => routes.push(args), post: (...args: unknown[]) => routes.push(args),
-  } as unknown as Express, {} as PrismaClient, guard);
+  registerNameReviewRoutes(
+    {
+      get: (...args: unknown[]) => routes.push(args),
+      post: (...args: unknown[]) => routes.push(args),
+    } as unknown as Express,
+    {} as PrismaClient,
+    guard,
+  );
   assert.equal(routes.length, 2);
   for (const [, middleware] of routes) assert.equal(middleware, guard);
 });

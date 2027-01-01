@@ -25,19 +25,22 @@ export function useUserPlants() {
 
   const fetchUserPlants = useCallback(async () => {
     if (!isAuthenticated) return;
-      return catalogFetch(`${API_URL}/user-plants`).then(async (response) => {
-      if (response.ok) {
-        const data: UserPlant[] = await response.json();
-        setUserPlants(data);
-      } else {
+    return catalogFetch(`${API_URL}/user-plants`)
+      .then(async (response) => {
+        if (response.ok) {
+          const data: UserPlant[] = await response.json();
+          setUserPlants(data);
+        } else {
+          setUserPlants([]);
+        }
+      })
+      .catch((error) => {
         setUserPlants([]);
-      }
-    }).catch((error) => {
-      setUserPlants([]);
-      console.error('Error fetching user plants:', error);
-    }).finally(() => {
-      setLoading(false);
-    });
+        console.error('Error fetching user plants:', error);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, [isAuthenticated, catalogFetch]);
 
   useEffect(() => {
@@ -140,8 +143,8 @@ export function useUserPlants() {
     deleteUserPlant,
     getUserPlantForCatalogPlant,
     refetch: () => {
-    if (isAuthenticated) setLoading(true);
-    return fetchUserPlants();
+      if (isAuthenticated) setLoading(true);
+      return fetchUserPlants();
     },
   };
 }

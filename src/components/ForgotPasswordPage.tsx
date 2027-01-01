@@ -51,17 +51,24 @@ export default function ForgotPasswordPage() {
       <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8, px: 2 }}>
         <Card sx={{ maxWidth: 440, width: '100%' }}>
           <CardContent>
-            <Typography variant="h5" gutterBottom>Check your email</Typography>
+            <Typography variant="h5" gutterBottom>
+              Check your email
+            </Typography>
             <Alert severity="success" sx={{ mt: 2 }}>
-              If an account exists for <strong>{email}</strong>, you&apos;ll receive a password
-              reset link shortly. The link is valid for 1 hour.
+              If an account exists for <strong>{email}</strong>, you&apos;ll receive a password reset link
+              shortly. The link is valid for 1 hour.
             </Alert>
             <Typography variant="body2" sx={{ mt: 2, color: 'text.secondary' }}>
               Didn&apos;t get the email? Check your spam folder, or{' '}
-              <Link component="button" onClick={() => setSubmitted(false)}>try again</Link>.
+              <Link component="button" onClick={() => setSubmitted(false)}>
+                try again
+              </Link>
+              .
             </Typography>
             <Box sx={{ mt: 3 }}>
-              <Link component={RouterLink} to="/">Back to Violetteer</Link>
+              <Link component={RouterLink} to="/">
+                Back to Violetteer
+              </Link>
             </Box>
           </CardContent>
         </Card>
@@ -73,10 +80,11 @@ export default function ForgotPasswordPage() {
     <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8, px: 2 }}>
       <Card sx={{ maxWidth: 440, width: '100%' }}>
         <CardContent>
-          <Typography variant="h5" gutterBottom>Forgot your password?</Typography>
+          <Typography variant="h5" gutterBottom>
+            Forgot your password?
+          </Typography>
           <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
-            Enter the email address for your account and we&apos;ll send you a link
-            to reset your password.
+            Enter the email address for your account and we&apos;ll send you a link to reset your password.
           </Typography>
 
           <form onSubmit={handleSubmit}>
@@ -91,19 +99,15 @@ export default function ForgotPasswordPage() {
               sx={{ mb: 2 }}
               disabled={loading}
             />
-            <Button
-              type="submit"
-              variant="contained"
-              fullWidth
-              disabled={loading || !email}
-              sx={{ mt: 1 }}
-            >
+            <Button type="submit" variant="contained" fullWidth disabled={loading || !email} sx={{ mt: 1 }}>
               {loading ? <CircularProgress size={24} color="inherit" /> : 'Send reset link'}
             </Button>
           </form>
 
           <Box sx={{ mt: 3, textAlign: 'center' }}>
-            <Link component={RouterLink} to="/">Back to sign in</Link>
+            <Link component={RouterLink} to="/">
+              Back to sign in
+            </Link>
           </Box>
         </CardContent>
       </Card>

@@ -23,34 +23,65 @@ const preview = {
 test('hosted API fails closed with incomplete or unsafe settings', () => {
   validateRuntime(preview);
   for (const changes of [
-    { CF_ACCESS_AUD: '' }, { R2_BUCKET: '' }, { RESEND_API_KEY: 'REPLACE_KEY' },
-    { DATABASE_URL: 'postgres://test@localhost/db' }, { BETTER_AUTH_SECRET: 'weak' },
-    { FRONTEND_URL: 'http://example.com' }, { BETTER_AUTH_URL: 'https://other.example.com' },
+    { CF_ACCESS_AUD: '' },
+    { R2_BUCKET: '' },
+    { RESEND_API_KEY: 'REPLACE_KEY' },
+    { DATABASE_URL: 'postgres://test@localhost/db' },
+    { BETTER_AUTH_SECRET: 'weak' },
+    { FRONTEND_URL: 'http://example.com' },
+    { BETTER_AUTH_URL: 'https://other.example.com' },
     { CF_ACCESS_ISSUER: 'https://example.org' },
-  ]) assert.throws(() => validateRuntime({ ...preview, ...changes }));
+  ])
+    assert.throws(() => validateRuntime({ ...preview, ...changes }));
 });
 
 test('only a deliberate upload pause permits omitting both R2 write keys', () => {
-  const paused = { ...preview, DISABLE_UPLOADS: 'true', R2_ACCESS_KEY_ID: undefined, R2_SECRET_ACCESS_KEY: undefined };
+  const paused = {
+    ...preview,
+    DISABLE_UPLOADS: 'true',
+    R2_ACCESS_KEY_ID: undefined,
+    R2_SECRET_ACCESS_KEY: undefined,
+  };
   validateRuntime(paused);
   validateRuntime({ ...preview, DISABLE_UPLOADS: 'true' });
   for (const changes of [
-    { DISABLE_UPLOADS: undefined }, { DISABLE_UPLOADS: 'false' }, { DISABLE_UPLOADS: '1' },
-    { R2_ACCESS_KEY_ID: 'partial' }, { R2_SECRET_ACCESS_KEY: 'partial' },
-    { R2_BUCKET: '' }, { R2_ACCOUNT_ID: '' }, { CF_ACCESS_AUD: '' }, { RESEND_API_KEY: '' },
-  ]) assert.throws(() => validateRuntime({ ...paused, ...changes }));
+    { DISABLE_UPLOADS: undefined },
+    { DISABLE_UPLOADS: 'false' },
+    { DISABLE_UPLOADS: '1' },
+    { R2_ACCESS_KEY_ID: 'partial' },
+    { R2_SECRET_ACCESS_KEY: 'partial' },
+    { R2_BUCKET: '' },
+    { R2_ACCOUNT_ID: '' },
+    { CF_ACCESS_AUD: '' },
+    { RESEND_API_KEY: '' },
+  ])
+    assert.throws(() => validateRuntime({ ...paused, ...changes }));
 });
 
 test('direct requests and invalid Access assertions cannot enter the prototype', async () => {
   const { publicKey, privateKey } = await generateKeyPair('RS256');
   const gate = accessGate(preview.CF_ACCESS_ISSUER, preview.CF_ACCESS_AUD, publicKey);
-  const token = (aud: string, exp: string | number) => new SignJWT({ sub: 'tester' })
-    .setProtectedHeader({ alg: 'RS256' }).setIssuer(preview.CF_ACCESS_ISSUER)
-    .setAudience(aud).setExpirationTime(exp).sign(privateKey);
+  const token = (aud: string, exp: string | number) =>
+    new SignJWT({ sub: 'tester' })
+      .setProtectedHeader({ alg: 'RS256' })
+      .setIssuer(preview.CF_ACCESS_ISSUER)
+      .setAudience(aud)
+      .setExpirationTime(exp)
+      .sign(privateKey);
   async function run(value?: string) {
     const req: Parameters<typeof gate>[0] = { get: () => value };
     let result: number | string | undefined;
-    await gate(req, { sendStatus: status => { result = status; } }, () => { result = req.tester; });
+    await gate(
+      req,
+      {
+        sendStatus: (status) => {
+          result = status;
+        },
+      },
+      () => {
+        result = req.tester;
+      },
+    );
     return result;
   }
   assert.equal(await run(undefined), 403);
@@ -60,42 +91,56 @@ test('direct requests and invalid Access assertions cannot enter the prototype',
   assert.equal(await run(await token('preview', '5m')), 'tester');
 });
 
-test('Worker preserves API paths, form data, cookies and manual redirects', async t => {
+test('Worker preserves API paths, form data, cookies and manual redirects', async (t) => {
   const env = { API_ORIGIN: 'https://test.ondigitalocean.app' };
   const url = preview.FRONTEND_URL + '/api/plants/2/photos/upload?x=1';
   const headers = {
-    'Cf-Access-Jwt-Assertion': 'assertion', 'X-Violetteer-Access': 'untrusted',
-    'X-Catalog-Scope': 'id/false', 'X-Forwarded-For': 'untrusted', cookie: 'CF_Authorization=private; __Secure-better-auth.session_token=example', origin: preview.FRONTEND_URL,
+    'Cf-Access-Jwt-Assertion': 'assertion',
+    'X-Violetteer-Access': 'untrusted',
+    'X-Catalog-Scope': 'id/false',
+    'X-Forwarded-For': 'untrusted',
+    cookie: 'CF_Authorization=private; __Secure-better-auth.session_token=example',
+    origin: preview.FRONTEND_URL,
   };
   const downstream = new Response(null, { status: 302, headers: { location: 'https://example.org' } });
-  const proxy = t.mock.method(globalThis, 'fetch', async (target: URL, init: RequestInit & { headers: Headers }) => {
-    assert.equal(target.href, env.API_ORIGIN + '/api/plants/2/photos/upload?x=1');
-    assert.equal(init.headers.get('x-violetteer-access'), 'assertion');
-    assert.equal(init.headers.get('cookie'), '__Secure-better-auth.session_token=example');
-    assert.equal(init.headers.get('x-catalog-scope'), 'id/false');
-    assert.equal(init.headers.get('origin'), preview.FRONTEND_URL);
-    assert.equal(init.headers.has('x-forwarded-for'), false);
-    assert.equal(init.redirect, 'manual');
-    assert.equal(init.method, 'POST');
-    assert.equal(await new Response(init.body).text(), 'photo');
-    return downstream;
-  });
+  const proxy = t.mock.method(
+    globalThis,
+    'fetch',
+    async (target: URL, init: RequestInit & { headers: Headers }) => {
+      assert.equal(target.href, env.API_ORIGIN + '/api/plants/2/photos/upload?x=1');
+      assert.equal(init.headers.get('x-violetteer-access'), 'assertion');
+      assert.equal(init.headers.get('cookie'), '__Secure-better-auth.session_token=example');
+      assert.equal(init.headers.get('x-catalog-scope'), 'id/false');
+      assert.equal(init.headers.get('origin'), preview.FRONTEND_URL);
+      assert.equal(init.headers.has('x-forwarded-for'), false);
+      assert.equal(init.redirect, 'manual');
+      assert.equal(init.method, 'POST');
+      assert.equal(await new Response(init.body).text(), 'photo');
+      return downstream;
+    },
+  );
   assert.equal((await worker.fetch(new Request(url), env)).status, 403);
   const request = new Request(url, { headers, method: 'POST', body: 'photo' });
   assert.equal(await worker.fetch(request, env), downstream);
   assert.equal(proxy.mock.callCount(), 1);
 });
 
-test('R2 uploads stay private, use stable application paths, and allow only known key formats', async t => {
+test('R2 uploads stay private, use stable application paths, and allow only known key formats', async (t) => {
   Object.assign(process.env, preview);
   const storage = await import('../server/lib/spaces.ts');
-  const put = t.mock.method(S3Client.prototype, 'send', async ({ input }: { input: { Bucket: string; Body: Buffer; CacheControl: string; ACL?: string } }) => {
-    assert.equal(input.Bucket, preview.R2_BUCKET);
-    assert.equal(input.ACL, undefined);
-    assert.equal(input.CacheControl, 'private, no-store');
-    assert.equal((await sharp(input.Body).metadata()).format, 'webp');
-  });
-  const image = await sharp({ create: { width: 10, height: 10, channels: 3, background: 'red' } }).png().toBuffer();
+  const put = t.mock.method(
+    S3Client.prototype,
+    'send',
+    async ({ input }: { input: { Bucket: string; Body: Buffer; CacheControl: string; ACL?: string } }) => {
+      assert.equal(input.Bucket, preview.R2_BUCKET);
+      assert.equal(input.ACL, undefined);
+      assert.equal(input.CacheControl, 'private, no-store');
+      assert.equal((await sharp(input.Body).metadata()).format, 'webp');
+    },
+  );
+  const image = await sharp({ create: { width: 10, height: 10, channels: 3, background: 'red' } })
+    .png()
+    .toBuffer();
   const base = 'user-photos/2/abc-123';
   const urls = await storage.uploadImageVersions(image, base);
   assert.equal(urls.thumb, '/api/media/' + base + '-thumb.webp');
@@ -105,7 +150,7 @@ test('R2 uploads stay private, use stable application paths, and allow only know
   assert.equal(storage.validMediaKey(storage.getKeyFromUrl(urls.main)), true);
 });
 
-test('Worker reads only the exact private object authorized by the API', async t => {
+test('Worker reads only the exact private object authorized by the API', async (t) => {
   const key = 'avatars/example.webp';
   const req = new Request(preview.FRONTEND_URL + '/api/media/' + key, {
     headers: { 'Cf-Access-Jwt-Assertion': 'assertion' },
