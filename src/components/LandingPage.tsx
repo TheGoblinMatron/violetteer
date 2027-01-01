@@ -1,7 +1,10 @@
 import { FavoriteBorder, Search, YardOutlined } from '@mui/icons-material';
+import { Link, useLocation } from 'react-router-dom';
+import { authLink } from '../lib/auth-navigation.ts';
 import './LandingPage.css';
 
-export default function LandingPage({ onOpenAuth }: { onOpenAuth: (mode: 'login' | 'register') => void }) {
+export default function LandingPage() {
+  const location = useLocation();
   return (
     <main className="landing">
       <section className="landing-hero">
@@ -16,8 +19,8 @@ export default function LandingPage({ onOpenAuth }: { onOpenAuth: (mode: 'login'
             growing.
           </p>
           <div className="landing-actions">
-            <button onClick={() => onOpenAuth('register')}>Create a free account</button>
-            <button onClick={() => onOpenAuth('login')}>Sign in</button>
+            <Link to={authLink('register', location)}>Create a free account</Link>
+            <Link to={authLink('login', location)}>Sign in</Link>
           </div>
         </div>
         <img src="/windowsill.webp" width="1536" height="1024" alt="" />

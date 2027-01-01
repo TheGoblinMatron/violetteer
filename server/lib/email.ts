@@ -1,11 +1,7 @@
 /**
  * Email sender — thin wrapper around Resend.
  *
- * Exposes two functions used by better-auth:
- *   sendPasswordReset(toEmail, resetUrl, userName)
- *   sendVerificationEmail(toEmail, verifyUrl, userName)
- *
- * Both return a promise that resolves on success. On failure they log
+ * Both auth emails return a promise that resolves on success. On failure they log
  * the error but do NOT throw — we don't want a transient email outage
  * to break a signup or reset request from the user's perspective.
  *
@@ -14,11 +10,11 @@
  * fresh-cloned dev environments work without needing email config.
  */
 
+import { readFile } from 'node:fs/promises';
 import { Resend } from 'resend';
 
 const FROM_ADDRESS = 'Violetteer <noreply@violetteer.com>';
 const REPLY_TO = 'hello@violetteer.com';
-const APP_NAME = 'Violetteer';
 
 const apiKey = process.env.RESEND_API_KEY;
 const resend = apiKey ? new Resend(apiKey) : null;
@@ -40,17 +36,90 @@ function greetingName(userOrEmail: Recipient | string) {
   return userOrEmail?.name || userOrEmail?.email || 'there';
 }
 
-async function send({
-  to,
-  subject,
-  html,
-  text,
-}: {
-  to: string;
-  subject: string;
-  html: string;
-  text: string;
-}) {
+const templates = {
+  verified: {
+    subject: 'Verify your Violetteer email',
+    heading: 'Welcome to',
+    emphasis: 'Violetteer',
+    message: 'Verify your email address to finish setting up your Violetteer account.',
+    action: 'Verify email',
+    notice: 'If you didn’t sign up for Violetteer, you can ignore this email.',
+  },
+  reset: {
+    subject: 'Reset your Violetteer password',
+    heading: 'Reset your',
+    emphasis: 'password',
+    message: 'We received a request to reset your Violetteer password. You can now choose a new password.',
+    action: 'Reset password',
+    notice: 'If you didn’t request this, you can ignore this email. Your password won’t change.',
+  },
+};
+
+type Kind = keyof typeof templates;
+
+async function artwork(kind: Kind) {
+  try {
+    const content = await readFile(new URL(`../email-assets/${kind}.jpg`, import.meta.url));
+    return {
+      filename: `${kind}-violets.jpg`,
+      content,
+      contentType: 'image/jpeg',
+      contentId: `${kind}-violets`,
+    };
+  } catch {
+    // A missing illustration should never prevent account recovery.
+    console.warn(`[email] Sending ${kind} email without artwork`);
+    return undefined;
+  }
+}
+
+function renderEmail(kind: Kind, name: string, url: string, contentId?: string) {
+  const { subject, heading, emphasis, message, action, notice } = templates[kind];
+  const href = escapeHtml(url);
+  const expires = 'This link expires in one hour.';
+  const text = [`Hi ${name},`, message, `${action}: ${url}`, expires, notice, '— Violetteer'].join('\n\n');
+
+  // Use inline styles and presentation tables for email clients without app CSS.
+  const html = `<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>${subject}</title>
+</head>
+<body style="margin:0;padding:0;background-color:#f5f2f8">
+  <div style="display:none;max-height:0;overflow:hidden">${message} ${expires}</div>
+  <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#f5f2f8">
+    <tr><td align="center" style="padding:20px 10px">
+      <table role="presentation" width="100%" cellspacing="0" cellpadding="0" border="0" bgcolor="#ffffff" style="max-width:540px;table-layout:fixed;border:1px solid #e5e0ea;border-radius:18px">
+        <tr><td align="center" style="padding:28px 6%;font:16px/1.5 Arial,sans-serif;color:#30293b">
+          ${contentId ? `<img src="cid:${contentId}" width="270" alt="" style="display:block;width:100%;max-width:270px;height:auto;border:0">` : ''}
+          <h1 style="margin:20px 0 16px;font:bold 34px/1.15 Georgia,serif;letter-spacing:-1px;color:#46275f">${heading} <em style="color:#643c89">${emphasis}</em></h1>
+          <p style="margin:0 0 6px;overflow-wrap:anywhere">Hi ${escapeHtml(name)},</p>
+          <p style="margin:0 0 20px">${message}</p>
+          <table role="presentation" align="center" cellspacing="0" cellpadding="0" border="0" style="margin:0 auto">
+            <tr><td align="center" bgcolor="#643c89" style="border-radius:10px;mso-padding-alt:14px 36px">
+              <a href="${href}" style="display:inline-block;padding:14px 36px;font:bold 16px/20px Arial,sans-serif;color:#ffffff;text-decoration:none">${action}</a>
+            </td></tr>
+          </table>
+          <p style="margin:12px 0 22px;font-size:14px;color:#655e6e">${expires}</p>
+          <div style="border-top:1px solid #e5e0ea;padding-top:18px;text-align:left;font-size:14px;color:#655e6e">
+            <p style="margin:0 0 14px">${notice}</p>
+            <p style="margin:0 0 4px">If the button doesn’t work, copy this link into your browser.</p>
+            <a href="${href}" style="color:#643c89;word-break:break-all;overflow-wrap:anywhere;font-size:13px">${href}</a>
+          </div>
+        </td></tr>
+      </table>
+    </td></tr>
+  </table>
+</body>
+</html>`;
+  return { subject, html, text };
+}
+
+async function send(kind: Kind, to: string, user: Recipient, url: string) {
+  const image = resend ? await artwork(kind) : undefined;
+  const { subject, html, text } = renderEmail(kind, greetingName(user || to), url, image?.contentId);
   // Dev fallback: no API key configured
   if (!resend) {
     console.log(`\n=== [email-dev-stub] to=${to} subject=${subject} ===\n${text}\n=== end ===\n`);
@@ -59,6 +128,7 @@ async function send({
 
   try {
     const result = await resend.emails.send({
+      attachments: image ? [image] : undefined,
       from: FROM_ADDRESS,
       to,
       subject,
@@ -90,38 +160,7 @@ export async function sendPasswordReset({
   resetUrl: string;
   user: Recipient;
 }) {
-  const name = greetingName(user || to);
-  const subject = `Reset your ${APP_NAME} password`;
-
-  const text = [
-    `Hi ${name},`,
-    '',
-    `Someone requested a password reset for your ${APP_NAME} account.`,
-    '',
-    'To reset your password, visit this link (valid for 1 hour):',
-    resetUrl,
-    '',
-    `If you didn't request this, you can safely ignore this email — your password won't change.`,
-    '',
-    `— ${APP_NAME}`,
-  ].join('\n');
-
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 540px; margin: 0 auto; color: #222; line-height: 1.5;">
-      <h2 style="color: #6a1b9a;">Reset your ${APP_NAME} password</h2>
-      <p>Hi ${escapeHtml(name)},</p>
-      <p>Someone requested a password reset for your ${APP_NAME} account.</p>
-      <p>
-        <a href="${resetUrl}" style="display: inline-block; background: #6a1b9a; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px;">Reset password</a>
-      </p>
-      <p style="font-size: 13px; color: #666;">Or paste this link into your browser (valid for 1 hour):<br><a href="${resetUrl}" style="color: #6a1b9a; word-break: break-all;">${resetUrl}</a></p>
-      <p style="font-size: 13px; color: #666;">If you didn't request this, you can safely ignore this email — your password won't change.</p>
-      <hr style="border: none; border-top: 1px solid #eee; margin: 32px 0 16px;">
-      <p style="font-size: 12px; color: #999;">— ${APP_NAME}</p>
-    </div>
-  `;
-
-  return send({ to, subject, html, text });
+  return send('reset', to, user, resetUrl);
 }
 
 // ============================================================
@@ -137,36 +176,7 @@ export async function sendVerificationEmail({
   verifyUrl: string;
   user: Recipient;
 }) {
-  const name = greetingName(user || to);
-  const subject = `Verify your ${APP_NAME} email`;
-
-  const text = [
-    `Hi ${name},`,
-    '',
-    `Welcome to ${APP_NAME}! Please verify your email address by clicking the link below:`,
-    verifyUrl,
-    '',
-    `If you didn't sign up for ${APP_NAME}, you can safely ignore this email.`,
-    '',
-    `— ${APP_NAME}`,
-  ].join('\n');
-
-  const html = `
-    <div style="font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif; max-width: 540px; margin: 0 auto; color: #222; line-height: 1.5;">
-      <h2 style="color: #6a1b9a;">Welcome to ${APP_NAME}</h2>
-      <p>Hi ${escapeHtml(name)},</p>
-      <p>Please verify your email address so we know you can be reached.</p>
-      <p>
-        <a href="${verifyUrl}" style="display: inline-block; background: #6a1b9a; color: white; padding: 12px 24px; text-decoration: none; border-radius: 4px;">Verify email</a>
-      </p>
-      <p style="font-size: 13px; color: #666;">Or paste this link into your browser:<br><a href="${verifyUrl}" style="color: #6a1b9a; word-break: break-all;">${verifyUrl}</a></p>
-      <p style="font-size: 13px; color: #666;">If you didn't sign up for ${APP_NAME}, you can safely ignore this email.</p>
-      <hr style="border: none; border-top: 1px solid #eee; margin: 32px 0 16px;">
-      <p style="font-size: 12px; color: #999;">— ${APP_NAME}</p>
-    </div>
-  `;
-
-  return send({ to, subject, html, text });
+  return send('verified', to, user, verifyUrl);
 }
 
 // ============================================================
