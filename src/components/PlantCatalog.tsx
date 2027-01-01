@@ -248,11 +248,13 @@ export default function PlantCatalog({
           <div className="filter-heading">
             <TuneRounded fontSize="small" />
             <h2>Filters</h2>
-            {filterCount > 0 && (
-              <Button type="button" onClick={handleClearAllFilters}>
-                Clear all
-              </Button>
-            )}
+            <Button
+              type="button"
+              onClick={handleClearAllFilters}
+              sx={{ visibility: filterCount ? 'visible' : 'hidden' }}
+            >
+              Clear all
+            </Button>
           </div>
           <fieldset>
             <legend>Bloom color</legend>
