@@ -30,7 +30,7 @@ Keep the current app, Worker, database and Access policy. Authorize each provide
 | Production branch                 | `preview`                                         |
 | Enable Preview Builds             | Off                                               |
 | Root directory                    | Repository root                                   |
-| Node version                      | 24                                                |
+| Node version                      | 26                                                |
 | Build command                     | `npm ci --ignore-scripts && npm run build:worker` |
 | Deploy command                    | `npm run deploy:worker`                           |
 
@@ -46,7 +46,7 @@ The Git branch named `preview` publishes the one Access-protected Worker. Cloudf
 
 ## Verify without a cloud account
 
-Use Node 24 with npm. The project blocks unreviewed dependency install scripts. Run from the repository root.
+Use Node 26 with npm. The project blocks unreviewed dependency install scripts. Run from the repository root.
 
 ```sh
 npm ci --ignore-scripts

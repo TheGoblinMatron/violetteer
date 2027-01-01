@@ -29,10 +29,10 @@ jobs:
       - name: Exercise the release container and private origin
         if: matrix.check == 'container'
         run: sh deploy/test-container.sh
-      - name: Select preinstalled Node 24 and PostgreSQL
+      - name: Select preinstalled Node 26 and PostgreSQL
         if: matrix.check != 'container'
         run: |
-          node_bin=$(find "$RUNNER_TOOL_CACHE/node" -path '*/24.*/x64/bin/node' | sort -V | tail -1)
+          node_bin=$(find "$RUNNER_TOOL_CACHE/node" -path '*/26.*/x64/bin/node' | sort -V | tail -1)
           test -x "$node_bin"
           dirname "$node_bin" >> "$GITHUB_PATH"
           pg_config --bindir >> "$GITHUB_PATH"
