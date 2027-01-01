@@ -14,35 +14,33 @@ import type { UserPlant, UserPlantFields } from '../../shared/api.ts';
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 
 const API_URL = '/api';
 
 export function useUserPlants() {
   const [userPlants, setUserPlants] = useState<UserPlant[]>([]);
-  const [loading, setLoading] = useState(false);
   const { catalogFetch, isAuthenticated, loading: authLoading } = useAuth();
+  const [loading, setLoading] = useState(isAuthenticated);
 
   const fetchUserPlants = useCallback(async () => {
-    if (!isAuthenticated) {
-      setUserPlants([]);
-      return;
-    }
-    setLoading(true);
-    try {
-      const response = await catalogFetch(`${API_URL}/user-plants`);
-      if (response.ok) {
-        const data: UserPlant[] = await response.json();
-        setUserPlants(data);
-      } else {
+    if (!isAuthenticated) return;
+    return catalogFetch(`${API_URL}/user-plants`)
+      .then(async (response) => {
+        if (response.ok) {
+          const data: UserPlant[] = await response.json();
+          setUserPlants(data);
+        } else {
+          setUserPlants([]);
+        }
+      })
+      .catch((error) => {
         setUserPlants([]);
-      }
-    } catch (error) {
-      setUserPlants([]);
-      console.error('Error fetching user plants:', error);
-    } finally {
-      setLoading(false);
-    }
+        console.error('Error fetching user plants:', error);
+      })
+      .finally(() => {
+        setLoading(false);
+      });
   }, [isAuthenticated, catalogFetch]);
 
   useEffect(() => {
@@ -144,6 +142,9 @@ export function useUserPlants() {
     updateUserPlant,
     deleteUserPlant,
     getUserPlantForCatalogPlant,
-    refetch: fetchUserPlants,
+    refetch: () => {
+      if (isAuthenticated) setLoading(true);
+      return fetchUserPlants();
+    },
   };
 }

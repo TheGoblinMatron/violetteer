@@ -89,10 +89,13 @@ export const optionalAuth: RequestHandler = async (req, res, next) => {
 };
 
 function requirePermission(allowed: (user: AuthSession['user']) => boolean): RequestHandler[] {
-  return [requireAuth, (req, res, next) => {
-    if (!req.user || !allowed(req.user)) return res.status(403).json({ error: 'Forbidden' });
-    next();
-  }];
+  return [
+    requireAuth,
+    (req, res, next) => {
+      if (!req.user || !allowed(req.user)) return res.status(403).json({ error: 'Forbidden' });
+      next();
+    },
+  ];
 }
 
 export const requireAdmin = requirePermission(canCurateArchive);

@@ -29,9 +29,13 @@ import {
   Link,
   Typography,
 } from '@mui/material';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 
-export default function AuthDialog({ open, onClose, initialBanner = '' }: DialogProps & { initialBanner?: string }) {
+export default function AuthDialog({
+  open,
+  onClose,
+  initialBanner = '',
+}: DialogProps & { initialBanner?: string }) {
   // Tab state: 0 = Login, 1 = Register
   const [tab, setTab] = useState(0);
 
@@ -76,7 +80,7 @@ export default function AuthDialog({ open, onClose, initialBanner = '' }: Dialog
         setSignedUpEmail(email);
       }
     } catch (err) {
-      setError(err instanceof Error && err.message || 'An error occurred');
+      setError((err instanceof Error && err.message) || 'An error occurred');
     } finally {
       setLoading(false);
     }
@@ -111,28 +115,25 @@ export default function AuthDialog({ open, onClose, initialBanner = '' }: Dialog
         <DialogTitle>Check your email</DialogTitle>
         <DialogContent>
           <Alert severity="success" sx={{ mt: 1 }}>
-            We sent a verification link to <strong>{signedUpEmail}</strong>.
-            Click the link in the email to activate your account.
+            We sent a verification link to <strong>{signedUpEmail}</strong>. Click the link in the email to
+            activate your account.
           </Alert>
           <Typography variant="body2" sx={{ mt: 2, color: 'text.secondary' }}>
-            Didn&apos;t get the email? Check your spam folder. The link expires
-            after 24 hours; you can sign up again with the same email if needed.
+            Didn&apos;t get the email? Check your spam folder. The link expires after 24 hours; you can sign
+            up again with the same email if needed.
           </Typography>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={handleClose} variant="contained">Got it</Button>
+          <Button onClick={handleClose} variant="contained">
+            Got it
+          </Button>
         </DialogActions>
       </Dialog>
     );
   }
 
   return (
-    <Dialog
-      open={open}
-      onClose={handleClose}
-      maxWidth="xs"
-      fullWidth
-    >
+    <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth>
       {/* Tabs for switching between Login and Register */}
       <DialogTitle sx={{ pb: 0 }}>
         <Tabs
@@ -205,12 +206,7 @@ export default function AuthDialog({ open, onClose, initialBanner = '' }: Dialog
           {/* Forgot password link — only on the sign-in tab */}
           {tab === 0 && (
             <Box sx={{ textAlign: 'right', mt: 1 }}>
-              <Link
-                component={RouterLink}
-                to="/forgot-password"
-                onClick={handleClose}
-                variant="body2"
-              >
+              <Link component={RouterLink} to="/forgot-password" onClick={handleClose} variant="body2">
                 Forgot password?
               </Link>
             </Box>
@@ -221,12 +217,7 @@ export default function AuthDialog({ open, onClose, initialBanner = '' }: Dialog
           <Button onClick={handleClose} disabled={loading}>
             Cancel
           </Button>
-          <Button
-            type="submit"
-            variant="contained"
-            disabled={loading}
-            sx={{ minWidth: 100 }}
-          >
+          <Button type="submit" variant="contained" disabled={loading} sx={{ minWidth: 100 }}>
             {loading ? (
               <CircularProgress size={24} color="inherit" />
             ) : tab === 0 ? (

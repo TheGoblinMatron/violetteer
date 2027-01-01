@@ -9,7 +9,7 @@ import type { AdminStats } from '../../shared/api.ts';
  * Protected: Only accessible to users with isAdmin: true
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   useTheme,
@@ -22,12 +22,7 @@ import {
   Button,
   Alert,
 } from '@mui/material';
-import {
-  People,
-  LocalFlorist,
-  Collections,
-  Refresh,
-} from '@mui/icons-material';
+import { People, LocalFlorist, Collections, Refresh } from '@mui/icons-material';
 import {
   PieChart,
   Pie,
@@ -43,7 +38,7 @@ import {
   LineChart,
   Line,
 } from 'recharts';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 
 export default function AdminDashboard() {
   const { isAdmin, isAuthenticated, loading: authLoading } = useAuth();
@@ -72,33 +67,33 @@ export default function AdminDashboard() {
     }
   }, [authLoading, isAuthenticated, isAdmin, navigate]);
 
+  const fetchStats = useCallback(async () => {
+    return fetch('/api/admin/stats', {
+      credentials: 'include',
+    })
+      .then(async (response) => {
+        if (!response.ok) {
+          throw new Error('Failed to fetch stats');
+        }
+
+        const data: AdminStats = await response.json();
+        setError(null);
+        setStats(data);
+      })
+      .catch((err) => {
+        setError(err instanceof Error ? err.message : String(err));
+      })
+      .finally(() => {
+        setLoading(false);
+      });
+  }, []);
+
   // Fetch stats on mount
   useEffect(() => {
     if (isAdmin) {
       fetchStats();
     }
-  }, [isAdmin]);
-
-  const fetchStats = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await fetch('/api/admin/stats', {
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to fetch stats');
-      }
-
-      const data: AdminStats = await response.json();
-      setStats(data);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setLoading(false);
-    }
-  };
+  }, [isAdmin, fetchStats]);
 
   const handleRefresh = async () => {
     try {
@@ -109,6 +104,8 @@ export default function AdminDashboard() {
         credentials: 'include',
       });
       // Then fetch fresh data
+      setLoading(true);
+      setError(null);
       await fetchStats();
     } finally {
       setRefreshing(false);
@@ -152,8 +149,7 @@ export default function AdminDashboard() {
       {/* Cache indicator */}
       {stats?.cached && stats.cachedAt && (
         <Alert severity="info" sx={{ mb: 3 }}>
-          Showing cached data from {new Date(stats.cachedAt).toLocaleString()}.
-          Click Refresh to update.
+          Showing cached data from {new Date(stats.cachedAt).toLocaleString()}. Click Refresh to update.
         </Alert>
       )}
 
@@ -184,21 +180,27 @@ export default function AdminDashboard() {
                 <Box sx={{ textAlign: 'center' }}>
                   <People sx={{ fontSize: 32, color: 'primary.main', mb: 0.5 }} />
                   <Typography variant="h5">{stats.totalUsers.toLocaleString()}</Typography>
-                  <Typography variant="body2" color="text.secondary">Registered Users</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Registered Users
+                  </Typography>
                 </Box>
               </Grid>
               <Grid size={{ xs: 6, sm: 3 }}>
                 <Box sx={{ textAlign: 'center' }}>
                   <LocalFlorist sx={{ fontSize: 32, color: 'success.main', mb: 0.5 }} />
                   <Typography variant="h5">{stats.totalCatalogPlants.toLocaleString()}</Typography>
-                  <Typography variant="body2" color="text.secondary">Catalog Varieties</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Catalog Varieties
+                  </Typography>
                 </Box>
               </Grid>
               <Grid size={{ xs: 6, sm: 3 }}>
                 <Box sx={{ textAlign: 'center' }}>
                   <Collections sx={{ fontSize: 32, color: 'secondary.main', mb: 0.5 }} />
                   <Typography variant="h5">{stats.totalCollectedPlants.toLocaleString()}</Typography>
-                  <Typography variant="body2" color="text.secondary">Plants in Collections</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Plants in Collections
+                  </Typography>
                 </Box>
               </Grid>
               <Grid size={{ xs: 6, sm: 3 }}>
@@ -214,7 +216,9 @@ export default function AdminDashboard() {
                     }}
                   />
                   <Typography variant="h5">{stats.colorStats.length}</Typography>
-                  <Typography variant="body2" color="text.secondary">Color Categories</Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Color Categories
+                  </Typography>
                 </Box>
               </Grid>
             </Grid>
@@ -223,12 +227,12 @@ export default function AdminDashboard() {
             <Box sx={{ display: 'flex', gap: 3, borderTop: '1px solid', borderColor: 'divider', pt: 3 }}>
               {/* Color Popularity Pie Chart - grows to fill available space */}
               <Box sx={{ flex: 1, minWidth: 0 }}>
-                  <Typography variant="h6" gutterBottom>
-                    Blossom Colors in Collections
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                    Distribution of flower colors in user collections
-                  </Typography>
+                <Typography variant="h6" gutterBottom>
+                  Blossom Colors in Collections
+                </Typography>
+                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
+                  Distribution of flower colors in user collections
+                </Typography>
 
                 {stats.colorStats.length > 0 ? (
                   <ResponsiveContainer width="100%" height={350}>
@@ -272,17 +276,12 @@ export default function AdminDashboard() {
                           );
                         })}
                       </Pie>
-                      <Tooltip
-                        formatter={(value, name) => [`${value} plants`, name]}
-                        {...tooltipProps}
-                      />
+                      <Tooltip formatter={(value, name) => [`${value} plants`, name]} {...tooltipProps} />
                     </PieChart>
                   </ResponsiveContainer>
                 ) : (
                   <Box sx={{ textAlign: 'center', py: 8 }}>
-                    <Typography color="text.secondary">
-                      No collection data yet.
-                    </Typography>
+                    <Typography color="text.secondary">No collection data yet.</Typography>
                   </Box>
                 )}
               </Box>
@@ -338,7 +337,9 @@ export default function AdminDashboard() {
                             <Cell
                               key={`bar-${index}`}
                               fill={entry.color || '#8884d8'}
-                              stroke={entry.name === 'white' || entry.color === '#FFFFFF' ? '#ccc' : undefined}
+                              stroke={
+                                entry.name === 'white' || entry.color === '#FFFFFF' ? '#ccc' : undefined
+                              }
                               strokeWidth={entry.name === 'white' || entry.color === '#FFFFFF' ? 1 : 0}
                             />
                           ))}

@@ -19,34 +19,146 @@ import { prisma } from '../server/lib/prisma.ts';
 
 // Adjectives for plant names
 const adjectives = [
-  'Gleaming', 'Whispering', 'Velvet', 'Frosty', 'Dancing', 'Hidden', 'Gentle',
-  'Luminous', 'Twilight', 'Serene', 'Mystic', 'Radiant', 'Tranquil', 'Ethereal',
-  'Enchanted', 'Drifting', 'Shimmering', 'Wandering', 'Peaceful', 'Dreaming',
-  'Golden', 'Silver', 'Crimson', 'Azure', 'Emerald', 'Ivory', 'Obsidian',
-  'Celestial', 'Gossamer', 'Dusky', 'Blushing', 'Sparkling', 'Misty', 'Glowing',
-  'Silken', 'Tender', 'Bold', 'Quiet', 'Spirited', 'Graceful', 'Timeless',
-  'Fleeting', 'Delicate', 'Vivid', 'Mellow', 'Wistful', 'Jovial', 'Solemn'
+  'Gleaming',
+  'Whispering',
+  'Velvet',
+  'Frosty',
+  'Dancing',
+  'Hidden',
+  'Gentle',
+  'Luminous',
+  'Twilight',
+  'Serene',
+  'Mystic',
+  'Radiant',
+  'Tranquil',
+  'Ethereal',
+  'Enchanted',
+  'Drifting',
+  'Shimmering',
+  'Wandering',
+  'Peaceful',
+  'Dreaming',
+  'Golden',
+  'Silver',
+  'Crimson',
+  'Azure',
+  'Emerald',
+  'Ivory',
+  'Obsidian',
+  'Celestial',
+  'Gossamer',
+  'Dusky',
+  'Blushing',
+  'Sparkling',
+  'Misty',
+  'Glowing',
+  'Silken',
+  'Tender',
+  'Bold',
+  'Quiet',
+  'Spirited',
+  'Graceful',
+  'Timeless',
+  'Fleeting',
+  'Delicate',
+  'Vivid',
+  'Mellow',
+  'Wistful',
+  'Jovial',
+  'Solemn',
 ];
 
 // Nouns for plant names
 const nouns = [
-  'Moonbeam', 'Stardust', 'Willow', 'Meadow', 'Zephyr', 'Ember', 'Aurora',
-  'Cascade', 'Whisper', 'Velvet', 'Petal', 'Dewdrop', 'Sunrise', 'Twilight',
-  'Harmony', 'Serenade', 'Sonata', 'Lullaby', 'Echo', 'Mirage', 'Oasis',
-  'Horizon', 'Zenith', 'Solstice', 'Equinox', 'Nebula', 'Comet', 'Galaxy',
-  'Reverie', 'Bliss', 'Haven', 'Sanctuary', 'Refuge', 'Paradise', 'Eden',
-  'Breeze', 'Gale', 'Storm', 'Mist', 'Fog', 'Rain', 'Snow', 'Frost',
-  'Brook', 'River', 'Lake', 'Ocean', 'Wave', 'Tide', 'Current', 'Spring',
-  'Fern', 'Moss', 'Ivy', 'Clover', 'Thistle', 'Bramble', 'Heather', 'Laurel'
+  'Moonbeam',
+  'Stardust',
+  'Willow',
+  'Meadow',
+  'Zephyr',
+  'Ember',
+  'Aurora',
+  'Cascade',
+  'Whisper',
+  'Velvet',
+  'Petal',
+  'Dewdrop',
+  'Sunrise',
+  'Twilight',
+  'Harmony',
+  'Serenade',
+  'Sonata',
+  'Lullaby',
+  'Echo',
+  'Mirage',
+  'Oasis',
+  'Horizon',
+  'Zenith',
+  'Solstice',
+  'Equinox',
+  'Nebula',
+  'Comet',
+  'Galaxy',
+  'Reverie',
+  'Bliss',
+  'Haven',
+  'Sanctuary',
+  'Refuge',
+  'Paradise',
+  'Eden',
+  'Breeze',
+  'Gale',
+  'Storm',
+  'Mist',
+  'Fog',
+  'Rain',
+  'Snow',
+  'Frost',
+  'Brook',
+  'River',
+  'Lake',
+  'Ocean',
+  'Wave',
+  'Tide',
+  'Current',
+  'Spring',
+  'Fern',
+  'Moss',
+  'Ivy',
+  'Clover',
+  'Thistle',
+  'Bramble',
+  'Heather',
+  'Laurel',
 ];
 
 // Made-up hybridizer names (no similarity to real people)
 const hybridizers = [
-  'T. Fernwood', 'M. Ashbrook', 'K. Willowmere', 'J. Thornberry', 'S. Clearwater',
-  'R. Hollowell', 'P. Silverstone', 'L. Mossdale', 'A. Wintergreen', 'E. Foxglove',
-  'C. Briarwood', 'D. Heatherton', 'F. Oakenshield', 'G. Willowbrook', 'H. Ferndale',
-  'I. Brookstone', 'N. Ashworth', 'O. Thornhill', 'Q. Meadowcroft', 'U. Starling',
-  'V. Nightingale', 'W. Larkwood', 'X. Finchley', 'Y. Swiftwater', 'Z. Birchwood'
+  'T. Fernwood',
+  'M. Ashbrook',
+  'K. Willowmere',
+  'J. Thornberry',
+  'S. Clearwater',
+  'R. Hollowell',
+  'P. Silverstone',
+  'L. Mossdale',
+  'A. Wintergreen',
+  'E. Foxglove',
+  'C. Briarwood',
+  'D. Heatherton',
+  'F. Oakenshield',
+  'G. Willowbrook',
+  'H. Ferndale',
+  'I. Brookstone',
+  'N. Ashworth',
+  'O. Thornhill',
+  'Q. Meadowcroft',
+  'U. Starling',
+  'V. Nightingale',
+  'W. Larkwood',
+  'X. Finchley',
+  'Y. Swiftwater',
+  'Z. Birchwood',
 ];
 
 // Habits with weighted distribution
@@ -59,34 +171,69 @@ const habits = [
   { name: 'Trailer', weight: 4 },
   { name: 'Standard Trailer', weight: 2 },
   { name: 'Semiminiature Trailer', weight: 2 },
-  { name: 'Miniature Trailer', weight: 2 }
+  { name: 'Miniature Trailer', weight: 2 },
 ];
 
 // Blossom components
 const blossomForms = ['Single', 'Semidouble', 'Double'];
 const blossomColors = [
-  'pink', 'blue', 'purple', 'white', 'red', 'coral', 'lavender', 'mauve',
-  'violet', 'raspberry', 'plum', 'burgundy', 'rose', 'magenta', 'fuchsia',
-  'light pink', 'dark blue', 'pale lavender', 'deep purple', 'bright red'
+  'pink',
+  'blue',
+  'purple',
+  'white',
+  'red',
+  'coral',
+  'lavender',
+  'mauve',
+  'violet',
+  'raspberry',
+  'plum',
+  'burgundy',
+  'rose',
+  'magenta',
+  'fuchsia',
+  'light pink',
+  'dark blue',
+  'pale lavender',
+  'deep purple',
+  'bright red',
 ];
 const blossomShapes = ['star', 'pansy', 'bell', 'wasp'];
 const blossomModifiers = [
-  '', '', '',  // Empty for variety (no modifier)
-  'frilled', 'ruffled', 'with white edge', 'with green edge',
-  'with pink fantasy', 'with blue fantasy', 'with darker center',
-  'with lighter center', 'with veining', 'with speckling'
+  '',
+  '',
+  '', // Empty for variety (no modifier)
+  'frilled',
+  'ruffled',
+  'with white edge',
+  'with green edge',
+  'with pink fantasy',
+  'with blue fantasy',
+  'with darker center',
+  'with lighter center',
+  'with veining',
+  'with speckling',
 ];
 
 // Foliage components
 const foliageColors = [
-  'Dark green', 'Medium green', 'Light green',
-  'Variegated medium green and white', 'Variegated dark green and pink',
-  'Variegated light green and cream'
+  'Dark green',
+  'Medium green',
+  'Light green',
+  'Variegated medium green and white',
+  'Variegated dark green and pink',
+  'Variegated light green and cream',
 ];
 const foliageTextures = ['plain', 'quilted', 'serrated', 'spooned', 'wavy'];
 const foliageFeatures = [
-  '', '', '',  // Empty for variety
-  'girl-type', 'pointed', 'heart-shaped', 'red back', 'ruffled edge'
+  '',
+  '',
+  '', // Empty for variety
+  'girl-type',
+  'pointed',
+  'heart-shaped',
+  'red back',
+  'ruffled edge',
 ];
 
 // ============================================
@@ -168,15 +315,15 @@ function generatePlant(index: number) {
   const vintage = regDate.substring(0, 4);
 
   return {
-    recNum: 1000 + index,  // Start after seed data
+    recNum: 1000 + index, // Start after seed data
     name: generatePlantName(index),
     hybridizer: pick(hybridizers),
     habit: pickWeighted(habits),
-    regNum: String(50000 + index),  // Fictional registration numbers
+    regNum: String(50000 + index), // Fictional registration numbers
     regDate: regDate,
     blossom: generateBlossom(),
     foliage: generateFoliage(),
-    vintage: vintage
+    vintage: vintage,
   };
 }
 
@@ -215,7 +362,7 @@ async function main() {
   const samples = await prisma.plant.findMany({
     where: { recNum: { gte: 1000 } },
     take: 5,
-    orderBy: { id: 'desc' }
+    orderBy: { id: 'desc' },
   });
 
   for (const plant of samples) {

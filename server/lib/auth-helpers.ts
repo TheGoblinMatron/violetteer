@@ -26,7 +26,11 @@ interface GrantLookup {
 
 // Resolve against the current account on every request, including session
 // refreshes. The end of the grant is exclusive. Grants can overlap.
-export async function catalogAccess(prisma: GrantLookup, userId: string | null | undefined, now = new Date()) {
+export async function catalogAccess(
+  prisma: GrantLookup,
+  userId: string | null | undefined,
+  now = new Date(),
+) {
   if (!userId) return { full: false, expiresAt: null };
   const grant = await prisma.catalogGrant.findFirst({
     where: { userId, startsAt: { lte: now }, expiresAt: { gt: now }, revokedAt: null },
@@ -54,7 +58,7 @@ export function canCurateArchive(user: Actor | undefined) {
  * @param {{ isAdmin: boolean, verifiedHybridizerName?: string } | null} user
  * @param {{ hybridizer?: string | null }} plant
  */
-export function canEditCatalogPlant(user: Actor, plant?: Pick<Plant, 'hybridizer'>) {
+export function canEditCatalogPlant(user: Actor, _plant?: Pick<Plant, 'hybridizer'>) {
   if (!user) return false;
   if (user.isAdmin) return true;
   // Future: hybridizer self-curation goes here.
@@ -78,7 +82,10 @@ export function canSetCoverPhoto(user: Actor, plant: Pick<Plant, 'hybridizer'>) 
  * @param {{ id: string, isAdmin: boolean } | null} user
  * @param {{ userId: string | null, source: string }} photo
  */
-export function canDeletePhoto(user: Pick<User, 'id' | 'isAdmin'> | null, photo: Pick<PlantPhoto, 'source' | 'userId'>) {
+export function canDeletePhoto(
+  user: Pick<User, 'id' | 'isAdmin'> | null,
+  photo: Pick<PlantPhoto, 'source' | 'userId'>,
+) {
   if (!user) return false;
   if (user.isAdmin) return true;
   if (photo.source === 'USER' && photo.userId === user.id) return true;

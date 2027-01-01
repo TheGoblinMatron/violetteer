@@ -32,7 +32,7 @@ async function backfillDescriptions() {
     const plants = await prisma.plant.findMany({
       skip: processed,
       take: BATCH_SIZE,
-      orderBy: { id: 'asc' }
+      orderBy: { id: 'asc' },
     });
 
     // Update each plant with its generated description
@@ -43,7 +43,7 @@ async function backfillDescriptions() {
       if (plant.description !== description) {
         await prisma.plant.update({
           where: { id: plant.id },
-          data: { description }
+          data: { description },
         });
         updated++;
       }

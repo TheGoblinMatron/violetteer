@@ -2,8 +2,17 @@ import type { DialogProps } from '../props.ts';
 import type { Photo } from '../../../shared/api.ts';
 import { useState } from 'react';
 import {
-  Dialog, DialogTitle, DialogContent, DialogActions,
-  TextField, Button, Box, Alert, CircularProgress, Typography, Link,
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
+  TextField,
+  Button,
+  Box,
+  Alert,
+  CircularProgress,
+  Typography,
+  Link,
 } from '@mui/material';
 
 const EXAMPLE_NOTES = [
@@ -13,7 +22,12 @@ const EXAMPLE_NOTES = [
   '"Public domain by age — published in The American Magazine of African Violets, vol. 12, 1962."',
 ];
 
-export default function ArchiveUploadDialog({ open, onClose, plantId, onUploaded }: DialogProps & { plantId: number; onUploaded: (photo: Photo) => void }) {
+export default function ArchiveUploadDialog({
+  open,
+  onClose,
+  plantId,
+  onUploaded,
+}: DialogProps & { plantId: number; onUploaded: (photo: Photo) => void }) {
   const [file, setFile] = useState<File | null>(null);
   const [photographerName, setPhotographerName] = useState('');
   const [attributionNote, setAttributionNote] = useState('');
@@ -31,7 +45,12 @@ export default function ArchiveUploadDialog({ open, onClose, plantId, onUploaded
     setError('');
   };
 
-  const handleClose = () => { if (!loading) { reset(); onClose(); } };
+  const handleClose = () => {
+    if (!loading) {
+      reset();
+      onClose();
+    }
+  };
 
   const canSubmit = file && photographerName.trim() && attributionNote.trim() && !loading;
 
@@ -73,7 +92,11 @@ export default function ArchiveUploadDialog({ open, onClose, plantId, onUploaded
       <DialogTitle>Upload archive photo</DialogTitle>
       <form onSubmit={handleSubmit}>
         <DialogContent>
-          {error && <Alert severity="error" sx={{ mb: 2 }}>{error}</Alert>}
+          {error && (
+            <Alert severity="error" sx={{ mb: 2 }}>
+              {error}
+            </Alert>
+          )}
 
           <Button variant="outlined" component="label" fullWidth sx={{ mb: 2 }} disabled={loading}>
             {file ? file.name : 'Choose image (JPG, PNG, WebP)'}
@@ -87,7 +110,9 @@ export default function ArchiveUploadDialog({ open, onClose, plantId, onUploaded
 
           <TextField
             label="Photographer's name"
-            fullWidth required disabled={loading}
+            fullWidth
+            required
+            disabled={loading}
             value={photographerName}
             onChange={(e) => setPhotographerName(e.target.value)}
             sx={{ mb: 2 }}
@@ -95,7 +120,11 @@ export default function ArchiveUploadDialog({ open, onClose, plantId, onUploaded
 
           <TextField
             label="Attribution note"
-            fullWidth required multiline rows={3} disabled={loading}
+            fullWidth
+            required
+            multiline
+            rows={3}
+            disabled={loading}
             value={attributionNote}
             onChange={(e) => setAttributionNote(e.target.value)}
             placeholder='e.g., "Used with permission of David Johnson; granted via email 2024-11-15."'
@@ -104,9 +133,14 @@ export default function ArchiveUploadDialog({ open, onClose, plantId, onUploaded
           />
 
           <Link
-            component="button" type="button" variant="caption"
-            onClick={(e) => { e.preventDefault();
-    if (!file) return; setShowExamples(s => !s); }}
+            component="button"
+            type="button"
+            variant="caption"
+            onClick={(e) => {
+              e.preventDefault();
+              if (!file) return;
+              setShowExamples((s) => !s);
+            }}
             sx={{ display: 'block', mb: 2 }}
           >
             {showExamples ? 'Hide' : 'ⓘ More'} examples
@@ -123,13 +157,16 @@ export default function ArchiveUploadDialog({ open, onClose, plantId, onUploaded
 
           <TextField
             label="Caption (optional)"
-            fullWidth disabled={loading}
+            fullWidth
+            disabled={loading}
             value={caption}
             onChange={(e) => setCaption(e.target.value)}
           />
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button onClick={handleClose} disabled={loading}>Cancel</Button>
+          <Button onClick={handleClose} disabled={loading}>
+            Cancel
+          </Button>
           <Button type="submit" variant="contained" disabled={!canSubmit}>
             {loading ? <CircularProgress size={24} color="inherit" /> : 'Upload archive photo'}
           </Button>

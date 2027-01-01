@@ -37,7 +37,7 @@ import {
   CameraAlt,
 } from '@mui/icons-material';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 import { blossomChip } from '../theme.ts';
 import PlantFormDialog from './PlantFormDialog.tsx';
 import CreateListDialog from './CreateListDialog.tsx';
@@ -103,7 +103,7 @@ export default function PlantDetail({
     return () => controller.abort();
   }, [catalogFetch, fullCatalog, id, revision]);
 
-  const handleImageUploaded = () => setRevision(value => value + 1);
+  const handleImageUploaded = () => setRevision((value) => value + 1);
   const plant = plantDetails?.id === Number(id) ? plantDetails : null;
   const plantListIds = plant ? getListsForPlant(plant.id) : [];
 
@@ -154,7 +154,7 @@ export default function PlantDetail({
 
   const handleUpdate = async (updatedPlant: CatalogPlant) => {
     await onUpdatePlant(updatedPlant);
-    setRevision(value => value + 1);
+    setRevision((value) => value + 1);
     setShowEditDialog(false);
   };
 
@@ -187,16 +187,20 @@ export default function PlantDetail({
             Back to Catalog
           </Button>
           <Box sx={{ display: 'flex', gap: 0.5 }}>
-            {isAdmin ? <IconButton size="small" onClick={() => setShowEditDialog(true)} title="Edit">
-              <Edit fontSize="small" />
-            </IconButton> : (
+            {isAdmin ? (
+              <IconButton size="small" onClick={() => setShowEditDialog(true)} title="Edit">
+                <Edit fontSize="small" />
+              </IconButton>
+            ) : (
               <Button size="small" startIcon={<CameraAlt />} onClick={() => setShowEditDialog(true)}>
                 Add photo
               </Button>
             )}
-            {isAdmin && <IconButton size="small" color="error" onClick={handleDelete} title="Delete">
-              <Delete fontSize="small" />
-            </IconButton>}
+            {isAdmin && (
+              <IconButton size="small" color="error" onClick={handleDelete} title="Delete">
+                <Delete fontSize="small" />
+              </IconButton>
+            )}
           </Box>
         </Box>
 
@@ -306,12 +310,16 @@ export default function PlantDetail({
           <div className="cultivar-facts">
             <Paper sx={{ p: 2.5, mb: 3 }}>
               {fullCatalog && <Typography variant="subtitle2">Catalog description</Typography>}
-              {plant.description && <Typography variant="body1" sx={{ mt: 2, lineHeight: 1.6, wordWrap: 'break-word' }}>
-                {plant.description}
-              </Typography>}
-              {!fullCatalog && <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                Full descriptions and official photos require active catalog access.
-              </Typography>}
+              {plant.description && (
+                <Typography variant="body1" sx={{ mt: 2, lineHeight: 1.6, wordWrap: 'break-word' }}>
+                  {plant.description}
+                </Typography>
+              )}
+              {!fullCatalog && (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  Full descriptions and official photos require active catalog access.
+                </Typography>
+              )}
             </Paper>
 
             {/* Additional Information (lineage, altReg, vintage only) */}
@@ -339,95 +347,100 @@ export default function PlantDetail({
             )}
 
             {/* Tags Section - grouped by category */}
-            {plant.plantTags && plant.plantTags.length > 0 && (() => {
-              // Group tags by category
-              const tagsByCategory = plant.plantTags.reduce<Record<string, NonNullable<Detail['plantTags']>>>((acc, plantTag) => {
-                const category = plantTag.tag.category;
-                if (!acc[category]) acc[category] = [];
-                acc[category].push(plantTag);
-                return acc;
-              }, {});
+            {plant.plantTags &&
+              plant.plantTags.length > 0 &&
+              (() => {
+                // Group tags by category
+                const tagsByCategory = plant.plantTags.reduce<
+                  Record<string, NonNullable<Detail['plantTags']>>
+                >((acc, plantTag) => {
+                  const category = plantTag.tag.category;
+                  if (!acc[category]) acc[category] = [];
+                  acc[category].push(plantTag);
+                  return acc;
+                }, {});
 
-              // Human-readable category labels
-              const categoryLabels: Record<string, string> = {
-                color: 'Blossom Color',
-                leaf_color: 'Leaf Color',
-                bloom_type: 'Bloom Type',
-                foliage: 'Foliage',
-                habit: 'Growth Habit',
-                size: 'Size',
-              };
+                // Human-readable category labels
+                const categoryLabels: Record<string, string> = {
+                  color: 'Blossom Color',
+                  leaf_color: 'Leaf Color',
+                  bloom_type: 'Bloom Type',
+                  foliage: 'Foliage',
+                  habit: 'Growth Habit',
+                  size: 'Size',
+                };
 
-              return (
-                <Paper sx={{ p: 3, mt: 3 }}>
-                  <Typography variant="h6" gutterBottom>
-                    Tags
-                  </Typography>
-                  {Object.entries(tagsByCategory).map(([category, plantTags]) => (
-                    <Box key={category} sx={{ mb: 1.5, '&:last-child': { mb: 0 } }}>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                        {categoryLabels[category] || category}
-                      </Typography>
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                        {plantTags.map((plantTag) => {
-                          const tag = plantTag.tag;
-                          return (
-                            <Chip
-                              key={plantTag.id}
-                              label={tag.displayName}
-                              size="small"
-                              sx={{
-                                ...blossomChip(tag.color),
-                                fontWeight: 500,
-                              }}
-                            />
-                          );
-                        })}
+                return (
+                  <Paper sx={{ p: 3, mt: 3 }}>
+                    <Typography variant="h6" gutterBottom>
+                      Tags
+                    </Typography>
+                    {Object.entries(tagsByCategory).map(([category, plantTags]) => (
+                      <Box key={category} sx={{ mb: 1.5, '&:last-child': { mb: 0 } }}>
+                        <Typography
+                          variant="caption"
+                          color="text.secondary"
+                          sx={{ display: 'block', mb: 0.5 }}
+                        >
+                          {categoryLabels[category] || category}
+                        </Typography>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                          {plantTags.map((plantTag) => {
+                            const tag = plantTag.tag;
+                            return (
+                              <Chip
+                                key={plantTag.id}
+                                label={tag.displayName}
+                                size="small"
+                                sx={{
+                                  ...blossomChip(tag.color),
+                                  fontWeight: 500,
+                                }}
+                              />
+                            );
+                          })}
+                        </Box>
                       </Box>
-                    </Box>
-                  ))}
-                </Paper>
-              );
-            })()}
+                    ))}
+                  </Paper>
+                );
+              })()}
           </div>
 
           {/* Column 3: Community Stats & User Lists */}
           <div className="cultivar-community">
             {/* Community Stats */}
-            {fullCatalog && <Paper sx={{ p: 3, mb: 3 }}>
-              <Typography variant="h6" gutterBottom>
-                Community
-              </Typography>
+            {fullCatalog && (
+              <Paper sx={{ p: 3, mb: 3 }}>
+                <Typography variant="h6" gutterBottom>
+                  Community
+                </Typography>
 
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Collections sx={{ color: 'success.main', fontSize: 20 }} />
-                <Typography variant="h6" sx={{ lineHeight: 1 }}>
-                  {plant.collectionCount || 0}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {plant.collectionCount === 1 ? 'Collection' : 'Collections'}
-                </Typography>
-              </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Collections sx={{ color: 'success.main', fontSize: 20 }} />
+                  <Typography variant="h6" sx={{ lineHeight: 1 }}>
+                    {plant.collectionCount || 0}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {plant.collectionCount === 1 ? 'Collection' : 'Collections'}
+                  </Typography>
+                </Box>
 
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
-                <Favorite sx={{ color: 'error.main', fontSize: 20 }} />
-                <Typography variant="h6" sx={{ lineHeight: 1 }}>
-                  {plant.wishlistCount || 0}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Wishlisted
-                </Typography>
-              </Box>
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
+                  <Favorite sx={{ color: 'error.main', fontSize: 20 }} />
+                  <Typography variant="h6" sx={{ lineHeight: 1 }}>
+                    {plant.wishlistCount || 0}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Wishlisted
+                  </Typography>
+                </Box>
 
-              {plant.extinctionStatus === 'likely_extinct' && (
-                <Chip
-                  label="Likely Extinct"
-                  color="warning"
-                  size="small"
-                  sx={{ mt: 1.5 }}
-                />
-              )}
-            </Paper>}
+                {plant.extinctionStatus === 'likely_extinct' && (
+                  <Chip label="Likely Extinct" color="warning" size="small" sx={{ mt: 1.5 }} />
+                )}
+              </Paper>
+            )}
 
             {/* User's Lists */}
             <Paper sx={{ p: 3 }}>
@@ -464,16 +477,8 @@ export default function PlantDetail({
                           {list.name}
                         </Typography>
                       </Box>
-                      <IconButton
-                        size="small"
-                        onClick={() => handleToggleList(list.id)}
-                        sx={{ p: 0.5 }}
-                      >
-                        {isInList ? (
-                          <Remove fontSize="small" />
-                        ) : (
-                          <Add fontSize="small" />
-                        )}
+                      <IconButton size="small" onClick={() => handleToggleList(list.id)} sx={{ p: 0.5 }}>
+                        {isInList ? <Remove fontSize="small" /> : <Add fontSize="small" />}
                       </IconButton>
                     </Box>
 
@@ -501,9 +506,7 @@ export default function PlantDetail({
                               <Button
                                 size="small"
                                 variant="contained"
-                                onClick={() =>
-                                  handleSaveNotes(list.id, plant.id, listPlant.userPlant.id)
-                                }
+                                onClick={() => handleSaveNotes(list.id, plant.id, listPlant.userPlant.id)}
                                 sx={{ minWidth: 0, px: 1.5 }}
                               >
                                 Save

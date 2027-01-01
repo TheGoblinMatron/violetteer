@@ -6,10 +6,17 @@ import { changesListing, withNames, listWithNames, findCatalogPage } from '../se
 import { namesFor, searchKey, matchName, labelLines, labelCsv } from '../shared/cultivarNames.ts';
 
 const converted = Object.freeze({
-  id: 1, recNum: 16804, name: 'ЕК-21 Век', alias: 'EK-21 Vek', engTrans: 'EK-21st Century',
+  id: 1,
+  recNum: 16804,
+  name: 'ЕК-21 Век',
+  alias: 'EK-21 Vek',
+  engTrans: 'EK-21st Century',
 });
 const example = withNames({
-  id: 2, regNum: '10693', name: 'RM-Korolevskie Kruzheva', engTrans: 'RM-Royal Laces',
+  id: 2,
+  regNum: '10693',
+  name: 'RM-Korolevskie Kruzheva',
+  engTrans: 'RM-Royal Laces',
 });
 const both = { cyrillic: true, english: true };
 
@@ -24,7 +31,9 @@ test('conversion reference restores only known source pairings, without mutating
 });
 
 test('each proposal works with either a converted or an untouched source record', () => {
-  const ref: Record<string, [string, string]> = JSON.parse(readFileSync(new URL('../server/data/first-class-names.json', import.meta.url), 'utf8'));
+  const ref: Record<string, [string, string]> = JSON.parse(
+    readFileSync(new URL('../server/data/first-class-names.json', import.meta.url), 'utf8'),
+  );
   assert.equal(Object.keys(ref).length, 279);
   for (const [recNum, [latin, cyrillic]] of Object.entries(ref)) {
     for (const row of [{ name: latin }, { name: cyrillic, alias: latin }]) {
@@ -43,7 +52,7 @@ test('case, punctuation, spacing and Cyrillic variants affect search only', () =
   assert.equal(matchName(example, searchKey('КРУЖЕВА'))?.form?.kind, 'cyrillic');
   assert.equal(matchName(example, searchKey('royal'))?.form?.kind, 'english');
   assert.equal(matchName(example, searchKey('missing')), null);
-  assert.equal(searchKey("Rob’s"), searchKey("ROB'S"));
+  assert.equal(searchKey('Rob’s'), searchKey("ROB'S"));
   assert.equal(searchKey('ёлка'), searchKey('Елка'));
   const different = withNames({ id: 5, recNum: 16809, name: 'ЕК-Белыи Танец', alias: 'EK-Belyi Tanets' });
   const options = { 'suggested-cyrillic': true, variants: { 5: true } };
@@ -70,8 +79,16 @@ test('label choices and UTF-8 CSV keep listing first and respect uncertainty', (
   const plant = withNames({ ...converted, engTrans: 'Possibly: Test' });
   assert.deepEqual(labelLines(plant, both), ['EK-21 Vek']);
   assert.deepEqual(labelLines(plant, { ...both, 'suggested-english': true }), ['EK-21 Vek', '? Test']);
-  assert.deepEqual(labelLines(plant, { 'suggested-cyrillic': true, 'suggested-english': true }), ['EK-21 Vek', '? ЕК-21 Век', '? Test']);
-  assert.deepEqual(labelLines(example, both), ['RM-Korolevskie Kruzheva', 'РМ-Королевские Кружева', 'RM-Royal Laces']);
+  assert.deepEqual(labelLines(plant, { 'suggested-cyrillic': true, 'suggested-english': true }), [
+    'EK-21 Vek',
+    '? ЕК-21 Век',
+    '? Test',
+  ]);
+  assert.deepEqual(labelLines(example, both), [
+    'RM-Korolevskie Kruzheva',
+    'РМ-Королевские Кружева',
+    'RM-Royal Laces',
+  ]);
   assert.deepEqual(labelLines(example, { english: true }), ['RM-Korolevskie Kruzheva', 'RM-Royal Laces']);
   const csv = labelCsv([plant, example, { name: 'NOID, "blue"' }], both, 'base');
   assert.match(csv, /^\uFEFFname,alias,description,url,cyrillic,englishTranslation/);
@@ -86,13 +103,18 @@ test('AND across names, sorting and pagination operate on cultivars, not name ro
     plant: {
       findMany: async ({ where }: { where: { id?: { in: number[] } } }) => {
         const ids = where.id?.in;
-        return ids ? data.filter(row => ids.includes(row.id)) : data;
+        return ids ? data.filter((row) => ids.includes(row.id)) : data;
       },
     },
   } as unknown as Parameters<typeof findCatalogPage>[0];
   const options = {
-    searchTerms: ['век', 'Century'], sortBy: 'name', skip: 1, limit: 1,
-    where: {}, select: catalogReadSelect(false), full: false,
+    searchTerms: ['век', 'Century'],
+    sortBy: 'name',
+    skip: 1,
+    limit: 1,
+    where: {},
+    select: catalogReadSelect(false),
+    full: false,
   };
   const result = await findCatalogPage(db, options);
   assert.equal(result.total, 2);

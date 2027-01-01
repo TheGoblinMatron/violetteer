@@ -1,0 +1,9 @@
+# Generated dependencies and reference data
+package-lock.json
+server/data/first-class-names.json
+# Preserve product decisions, source transcripts and historical plans
+docs/product/
+docs/superpowers/
+.agents/
+AGENTS.md
+FUTURE_FEATURES.md

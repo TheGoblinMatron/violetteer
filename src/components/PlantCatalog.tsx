@@ -4,20 +4,27 @@ import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Button, Chip, IconButton, Pagination, Tooltip, useMediaQuery } from '@mui/material';
 import {
-  Add, Search, GridViewRounded, ViewListRounded, NotesRounded, TuneRounded,
-  KeyboardArrowDownRounded, ChevronLeft, ChevronRight,
+  Add,
+  Search,
+  GridViewRounded,
+  ViewListRounded,
+  NotesRounded,
+  TuneRounded,
+  KeyboardArrowDownRounded,
+  ChevronLeft,
+  ChevronRight,
 } from '@mui/icons-material';
 import PlantFormDialog from './PlantFormDialog.tsx';
 import PlantCard from './PlantCard.tsx';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 import { useTags } from '../hooks/useTags.ts';
 
 export default function PlantCatalog({
   plants,
   error,
   lists,
-  pagination,      // { page, limit, total, totalPages }
-  onPageChange,    // (page, search) => void
+  pagination, // { page, limit, total, totalPages }
+  onPageChange, // (page, search) => void
   onAddToList,
   onRemoveFromList,
   getUserPlantForCatalogPlant,
@@ -60,25 +67,35 @@ export default function PlantCatalog({
    * Update URL search params helper
    * Removes empty values to keep URL clean
    */
-  const updateSearchParams = useCallback((updates: Record<string, string | number | string[] | boolean | null>) => {
-    setSearchParams((prev) => {
-      const newParams = new URLSearchParams(prev);
-      Object.entries(updates).forEach(([key, value]) => {
-        if (value === null || value === undefined || value === '' ||
-            (Array.isArray(value) && value.length === 0) ||
-            (key === 'sort' && value === 'popularity') ||
-            (key === 'page' && value === 1) ||
-            (key === 'photos' && value === false)) {
-          newParams.delete(key);
-        } else if (Array.isArray(value)) {
-          newParams.set(key, value.join(','));
-        } else {
-          newParams.set(key, String(value));
-        }
-      });
-      return newParams;
-    }, { replace: true });
-  }, [setSearchParams]);
+  const updateSearchParams = useCallback(
+    (updates: Record<string, string | number | string[] | boolean | null>) => {
+      setSearchParams(
+        (prev) => {
+          const newParams = new URLSearchParams(prev);
+          Object.entries(updates).forEach(([key, value]) => {
+            if (
+              value === null ||
+              value === undefined ||
+              value === '' ||
+              (Array.isArray(value) && value.length === 0) ||
+              (key === 'sort' && value === 'popularity') ||
+              (key === 'page' && value === 1) ||
+              (key === 'photos' && value === false)
+            ) {
+              newParams.delete(key);
+            } else if (Array.isArray(value)) {
+              newParams.set(key, value.join(','));
+            } else {
+              newParams.set(key, String(value));
+            }
+          });
+          return newParams;
+        },
+        { replace: true },
+      );
+    },
+    [setSearchParams],
+  );
 
   // Sync URL state with data fetching on mount and when URL changes
   useEffect(() => {
@@ -126,7 +143,7 @@ export default function PlantCatalog({
    */
   const handleToggleTag = (tagName: string) => {
     const newTags = selectedTags.includes(tagName)
-      ? selectedTags.filter(t => t !== tagName)
+      ? selectedTags.filter((t) => t !== tagName)
       : [...selectedTags, tagName];
     updateSearchParams({ tags: newTags, page: 1 });
   };
@@ -159,7 +176,7 @@ export default function PlantCatalog({
     }
 
     const newFilters = [...activeFilters, term];
-    setSearchInput('');  // Clear input after applying
+    setSearchInput(''); // Clear input after applying
     updateSearchParams({ q: newFilters, page: 1 });
   };
 
@@ -169,7 +186,7 @@ export default function PlantCatalog({
    * @param {string} filterToRemove - The filter term to remove
    */
   const handleRemoveFilter = (filterToRemove: string) => {
-    const newFilters = activeFilters.filter(f => f !== filterToRemove);
+    const newFilters = activeFilters.filter((f) => f !== filterToRemove);
     updateSearchParams({ q: newFilters, page: 1 });
   };
 
@@ -181,11 +198,18 @@ export default function PlantCatalog({
   };
 
   return (
-    <main className={fullCatalog ? "catalog browse-width" : "catalog browse-width identity-only"} aria-label="Browse plants">
-      <form className="plant-search" role="search" onSubmit={(event) => {
-        event.preventDefault();
-        handleSearch();
-      }}>
+    <main
+      className={fullCatalog ? 'catalog browse-width' : 'catalog browse-width identity-only'}
+      aria-label="Browse plants"
+    >
+      <form
+        className="plant-search"
+        role="search"
+        onSubmit={(event) => {
+          event.preventDefault();
+          handleSearch();
+        }}
+      >
         <div className="search-field">
           <Search fontSize="small" />
           <input
@@ -195,7 +219,9 @@ export default function PlantCatalog({
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
           />
-          <button type="submit" className="search-submit">Search</button>
+          <button type="submit" className="search-submit">
+            Search
+          </button>
         </div>
         {fullCatalog && !wide && (
           <button
@@ -215,49 +241,59 @@ export default function PlantCatalog({
         )}
       </form>
 
-      {fullCatalog && <aside id="catalog-filters" aria-label="Filter plants" hidden={!wide && !filtersOpen}>
-        <div className="filter-heading">
-          <TuneRounded fontSize="small" />
-          <h2>Filters</h2>
-          {filterCount > 0 && <button type="button" onClick={handleClearAllFilters}>Clear all</button>}
-        </div>
-        <fieldset>
-          <legend>Bloom color</legend>
-          <div className="color-options">
-            {colorTags.map(tag => (
-              <label key={tag.id}>
-                <input
-                  type="checkbox"
-                  checked={selectedTags.includes(tag.name)}
-                  onChange={() => handleToggleTag(tag.name)}
-                />
-                <span className="color-swatch" style={{ backgroundColor: tag.color ?? undefined }} />
-                {tag.displayName}
-              </label>
-            ))}
+      {fullCatalog && (
+        <aside id="catalog-filters" aria-label="Filter plants" hidden={!wide && !filtersOpen}>
+          <div className="filter-heading">
+            <TuneRounded fontSize="small" />
+            <h2>Filters</h2>
+            {filterCount > 0 && (
+              <button type="button" onClick={handleClearAllFilters}>
+                Clear all
+              </button>
+            )}
           </div>
-        </fieldset>
-        <label className="photo-option">
-          <input type="checkbox" checked={hasPhotosOnly} onChange={handleToggleHasPhotos} />
-          With photos only
-        </label>
-      </aside>}
+          <fieldset>
+            <legend>Bloom color</legend>
+            <div className="color-options">
+              {colorTags.map((tag) => (
+                <label key={tag.id}>
+                  <input
+                    type="checkbox"
+                    checked={selectedTags.includes(tag.name)}
+                    onChange={() => handleToggleTag(tag.name)}
+                  />
+                  <span className="color-swatch" style={{ backgroundColor: tag.color ?? undefined }} />
+                  {tag.displayName}
+                </label>
+              ))}
+            </div>
+          </fieldset>
+          <label className="photo-option">
+            <input type="checkbox" checked={hasPhotosOnly} onChange={handleToggleHasPhotos} />
+            With photos only
+          </label>
+        </aside>
+      )}
 
       <section className="catalog-results" aria-label="Search results">
         <div className="results-toolbar">
-          <strong role="status">{pagination.total.toLocaleString()} {pagination.total === 1 ? 'plant' : 'plants'}</strong>
+          <strong role="status">
+            {pagination.total.toLocaleString()} {pagination.total === 1 ? 'plant' : 'plants'}
+          </strong>
           {filterCount > 0 && (
             <div className="applied-filters">
-              {activeFilters.map(filter => (
+              {activeFilters.map((filter) => (
                 <Chip key={filter} label={filter} size="small" onDelete={() => handleRemoveFilter(filter)} />
               ))}
-              {selectedTags.map(tagName => {
-                const tag = colorTags.find(t => t.name === tagName);
+              {selectedTags.map((tagName) => {
+                const tag = colorTags.find((t) => t.name === tagName);
                 return (
                   <Chip
                     key={`color-${tagName}`}
                     label={tag?.displayName || tagName}
-                    icon={<span className="color-swatch" style={{ backgroundColor: tag?.color ?? undefined }} />}
+                    icon={
+                      <span className="color-swatch" style={{ backgroundColor: tag?.color ?? undefined }} />
+                    }
                     size="small"
                     onDelete={() => handleToggleTag(tagName)}
                   />
@@ -265,22 +301,30 @@ export default function PlantCatalog({
               })}
               {hasPhotosOnly && <Chip label="With photos" size="small" onDelete={handleToggleHasPhotos} />}
               {!wide && filterCount > 1 && (
-                <button type="button" onClick={handleClearAllFilters}>Clear all</button>
+                <button type="button" onClick={handleClearAllFilters}>
+                  Clear all
+                </button>
               )}
             </div>
           )}
           <div className="result-options">
-            {fullCatalog && <label className="plant-sort">
-              <select aria-label="Sort plants" value={sortBy} onChange={handleSortChange}>
-                <option value="popularity">Most popular</option>
-                <option value="name">A–Z</option>
-                <option value="recent">Recently added</option>
-              </select>
-              <KeyboardArrowDownRounded fontSize="small" />
-            </label>}
+            {fullCatalog && (
+              <label className="plant-sort">
+                <select aria-label="Sort plants" value={sortBy} onChange={handleSortChange}>
+                  <option value="popularity">Most popular</option>
+                  <option value="name">A–Z</option>
+                  <option value="recent">Recently added</option>
+                </select>
+                <KeyboardArrowDownRounded fontSize="small" />
+              </label>
+            )}
             <div className="view-controls" role="group" aria-label="Results view">
               <Tooltip title="Grid view">
-                <IconButton aria-label="Grid view" aria-pressed={!listView} onClick={() => setListView(false)}>
+                <IconButton
+                  aria-label="Grid view"
+                  aria-pressed={!listView}
+                  onClick={() => setListView(false)}
+                >
                   <GridViewRounded fontSize="small" />
                 </IconButton>
               </Tooltip>
@@ -289,19 +333,35 @@ export default function PlantCatalog({
                   <ViewListRounded fontSize="small" />
                 </IconButton>
               </Tooltip>
-              {fullCatalog && <Tooltip title={showDescriptions ? 'Hide descriptions' : 'Show descriptions'}>
-                <IconButton aria-label="Show descriptions" aria-pressed={showDescriptions} onClick={() => setShowDescriptions(!showDescriptions)}>
-                  <NotesRounded fontSize="small" />
-                </IconButton>
-              </Tooltip>}
+              {fullCatalog && (
+                <Tooltip title={showDescriptions ? 'Hide descriptions' : 'Show descriptions'}>
+                  <IconButton
+                    aria-label="Show descriptions"
+                    aria-pressed={showDescriptions}
+                    onClick={() => setShowDescriptions(!showDescriptions)}
+                  >
+                    <NotesRounded fontSize="small" />
+                  </IconButton>
+                </Tooltip>
+              )}
             </div>
             {wide && pagination.totalPages > 1 && (
               <div className="page-stepper">
-                <IconButton size="small" aria-label="Previous page" disabled={currentPage <= 1} onClick={() => handlePageChange(currentPage - 1)}>
+                <IconButton
+                  size="small"
+                  aria-label="Previous page"
+                  disabled={currentPage <= 1}
+                  onClick={() => handlePageChange(currentPage - 1)}
+                >
                   <ChevronLeft fontSize="small" />
                 </IconButton>
                 {currentPage} / {pagination.totalPages}
-                <IconButton size="small" aria-label="Next page" disabled={currentPage >= pagination.totalPages} onClick={() => handlePageChange(currentPage + 1)}>
+                <IconButton
+                  size="small"
+                  aria-label="Next page"
+                  disabled={currentPage >= pagination.totalPages}
+                  onClick={() => handlePageChange(currentPage + 1)}
+                >
                   <ChevronRight fontSize="small" />
                 </IconButton>
               </div>
@@ -310,7 +370,7 @@ export default function PlantCatalog({
         </div>
 
         <div className={listView ? 'plant-list' : 'plant-grid'}>
-          {plants.map(plant => (
+          {plants.map((plant) => (
             <PlantCard
               key={plant.id}
               plant={plant}
@@ -323,8 +383,16 @@ export default function PlantCatalog({
             />
           ))}
         </div>
-        {error && <div role="alert">Could not load the catalog. <button onClick={() =>
-          onPageChange(currentPage, activeFilters, sortBy, selectedTags, hasPhotosOnly)}>Retry</button></div>}
+        {error && (
+          <div role="alert">
+            Could not load the catalog.{' '}
+            <button
+              onClick={() => onPageChange(currentPage, activeFilters, sortBy, selectedTags, hasPhotosOnly)}
+            >
+              Retry
+            </button>
+          </div>
+        )}
         {!error && plants.length === 0 && (
           <div className="empty-results">
             <h2>No cultivars found</h2>
@@ -344,7 +412,12 @@ export default function PlantCatalog({
           />
         )}
       </section>
-      <PlantFormDialog open={showAddDialog} plant={null} onClose={() => setShowAddDialog(false)} onSubmit={handleAddPlant} />
+      <PlantFormDialog
+        open={showAddDialog}
+        plant={null}
+        onClose={() => setShowAddDialog(false)}
+        onSubmit={handleAddPlant}
+      />
     </main>
   );
 }

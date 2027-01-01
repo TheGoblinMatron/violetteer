@@ -1,7 +1,14 @@
 import type { Prisma, Review } from '@prisma/client';
 import type { AdminStats, ListFields, ProfileFields, UserPlantFields } from '../shared/api.ts';
 import { registerNameReviewRoutes } from './lib/nameReviews.ts';
-import { changesListing, findCatalogPage, withNames, catalogResult, listWithNames, userPlantWithNames } from './lib/catalogNames.ts';
+import {
+  changesListing,
+  findCatalogPage,
+  withNames,
+  catalogResult,
+  listWithNames,
+  userPlantWithNames,
+} from './lib/catalogNames.ts';
 import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import express from 'express';
@@ -13,12 +20,24 @@ import { auth } from './lib/auth.ts';
 import { requireAuth, optionalAuth, requireAdmin, requireCatalogEditor } from './middleware/auth.ts';
 import { authenticatedUser, canDeletePhoto, canSetCoverPhoto } from './lib/auth-helpers.ts';
 import {
-  catalogPhotos, catalogReadSelect, editableFields, listInclude, publishedPlant,
-  reviewSelect, userPlantInclude,
+  catalogPhotos,
+  catalogReadSelect,
+  editableFields,
+  listInclude,
+  publishedPlant,
+  reviewSelect,
+  userPlantInclude,
 } from './lib/catalog.ts';
 import { generateDescription } from './lib/plantDescription.ts';
 import { accessGate } from './lib/runtime.ts';
-import { uploadAvatar, uploadImageVersions, deleteImage, storageConfigured, usesR2, validMediaKey } from './lib/spaces.ts';
+import {
+  uploadAvatar,
+  uploadImageVersions,
+  deleteImage,
+  storageConfigured,
+  usesR2,
+  validMediaKey,
+} from './lib/spaces.ts';
 import { randomUUID } from 'crypto';
 import multer from 'multer';
 
@@ -48,8 +67,11 @@ if (hosted) {
 // Key hosted limits by a signed tester identity, never a caller-supplied IP.
 function requestLimit(max: number, windowMs: number) {
   return rateLimit({
-    max, windowMs, standardHeaders: true, legacyHeaders: false,
-    ...(hosted && { keyGenerator: req => req.tester! }),
+    max,
+    windowMs,
+    standardHeaders: true,
+    legacyHeaders: false,
+    ...(hosted && { keyGenerator: (req) => req.tester! }),
     message: { error: 'Too many requests, please try again later.' },
   });
 }
@@ -62,8 +84,6 @@ function allowUpload(req: express.Request, res: express.Response, next: express.
   }
   return hosted ? uploadLimit(req, res, next) : next();
 }
-
-
 
 // Configure multer for handling file uploads (memory storage)
 const upload = multer({
@@ -81,10 +101,12 @@ const upload = multer({
   },
 });
 
-app.use(cors({
-  origin: process.env.FRONTEND_URL || 'http://localhost:5173',
-  credentials: true,
-}));
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    credentials: true,
+  }),
+);
 const authLimiter = requestLimit(100, 15 * 60_000);
 app.use('/api/auth', authLimiter, toNodeHandler(auth));
 
@@ -106,7 +128,10 @@ if (usesR2) {
         })
       : await prisma.plantPhoto.findFirst({
           where: {
-            AND: [catalogPhotos(req.fullCatalog === true).where, { OR: [{ imageUrl: url }, { thumbnailUrl: url }] }],
+            AND: [
+              catalogPhotos(req.fullCatalog === true).where,
+              { OR: [{ imageUrl: url }, { thumbnailUrl: url }] },
+            ],
             plant: publishedPlant,
           },
           select: { id: true },
@@ -171,14 +196,23 @@ app.put('/api/users/me', requireAuth, async (req, res) => {
     // Only allow updating these specific fields
     const body: Partial<ProfileFields> = req.body;
     const allowedFields = [
-      'displayName', 'bio', 'location', 'website', 'username',
-      'socialInstagram', 'socialFacebook', 'socialTwitter',
-      'profileIsPublic', 'showEmail',
-      'isAvsaMember', 'localClub', 'otherAffiliation'
+      'displayName',
+      'bio',
+      'location',
+      'website',
+      'username',
+      'socialInstagram',
+      'socialFacebook',
+      'socialTwitter',
+      'profileIsPublic',
+      'showEmail',
+      'isAvsaMember',
+      'localClub',
+      'otherAffiliation',
     ] as const satisfies readonly (keyof ProfileFields)[];
 
     const updateData: Partial<ProfileFields> = Object.fromEntries(
-      allowedFields.filter(field => body[field] !== undefined).map(field => [field, body[field]])
+      allowedFields.filter((field) => body[field] !== undefined).map((field) => [field, body[field]]),
     );
 
     // Validate username format and uniqueness if being changed
@@ -188,18 +222,18 @@ app.put('/api/users/me', requireAuth, async (req, res) => {
         const usernameRegex = /^[a-z0-9_]+$/;
         if (!usernameRegex.test(updateData.username)) {
           return res.status(400).json({
-            error: 'Username can only contain lowercase letters, numbers, and underscores'
+            error: 'Username can only contain lowercase letters, numbers, and underscores',
           });
         }
         if (updateData.username.length < 3 || updateData.username.length > 30) {
           return res.status(400).json({
-            error: 'Username must be between 3 and 30 characters'
+            error: 'Username must be between 3 and 30 characters',
           });
         }
 
         // Check uniqueness
         const existing = await prisma.user.findUnique({
-          where: { username: updateData.username }
+          where: { username: updateData.username },
         });
         if (existing && existing.id !== userId) {
           return res.status(400).json({ error: 'Username already taken' });
@@ -260,7 +294,7 @@ app.get('/api/users/check-username/:username', async (req, res) => {
     }
 
     const existing = await prisma.user.findUnique({
-      where: { username }
+      where: { username },
     });
 
     res.json({ available: !existing });
@@ -326,7 +360,7 @@ app.delete('/api/users/me/avatar', requireAuth, async (req, res) => {
     }
 
     // Update user to remove image URL
-    const user = await prisma.user.update({
+    await prisma.user.update({
       where: { id: userId },
       data: { image: null },
       select: {
@@ -356,11 +390,11 @@ app.get('/api/users/:username', optionalAuth, async (req, res) => {
         lists: {
           where: { isPublic: true },
           include: {
-            _count: { select: { listPlants: true } }
+            _count: { select: { listPlants: true } },
           },
-          orderBy: { createdAt: 'asc' }
-        }
-      }
+          orderBy: { createdAt: 'asc' },
+        },
+      },
     });
 
     if (!user) {
@@ -376,23 +410,23 @@ app.get('/api/users/:username', optionalAuth, async (req, res) => {
     const [totalPlantsResult, photosContributed, reviewsWritten] = await Promise.all([
       // Count unique plants across all user's lists
       prisma.userPlant.count({
-        where: { userId: user.id, listEntries: { some: {} } }
+        where: { userId: user.id, listEntries: { some: {} } },
       }),
       // Photos contributed
       prisma.plantPhoto.count({
-        where: { userId: user.id }
+        where: { userId: user.id },
       }),
       // Reviews written
       prisma.review.count({
-        where: { userId: user.id }
-      })
+        where: { userId: user.id },
+      }),
     ]);
 
     const stats = {
       totalPlants: totalPlantsResult,
       publicLists: user.lists.length,
       photosContributed,
-      reviewsWritten
+      reviewsWritten,
     };
 
     // Return public-safe fields only
@@ -413,7 +447,7 @@ app.get('/api/users/:username', optionalAuth, async (req, res) => {
       localClub: user.localClub,
       otherAffiliation: user.otherAffiliation,
       stats,
-      lists: user.lists.map(list => ({
+      lists: user.lists.map((list) => ({
         id: list.id,
         name: list.name,
         description: list.description,
@@ -453,7 +487,7 @@ app.get('/api/tags', requireAuth, async (req, res) => {
     });
 
     // Transform to include count as a direct property
-    const tagsWithCounts = tags.map(tag => ({
+    const tagsWithCounts = tags.map((tag) => ({
       id: tag.id,
       category: tag.category,
       name: tag.name,
@@ -507,8 +541,8 @@ app.get('/api/plants', requireAuth, async (req, res) => {
     const limit = Math.max(1, Math.min(parseInt(String(req.query.limit)) || 50, 100)); // Cap at 100
     const searchParam = (req.query.search as string | undefined) || '';
     const sortBy = fullCatalog ? (req.query.sortBy as string | undefined) || 'popularity' : 'name';
-    const tagsParam = (req.query.tags as string | undefined) || '';  // Comma-separated tag names (e.g., "pink,blue")
-    const hasPhotos = req.query.hasPhotos === 'true';  // Filter to show only plants with images
+    const tagsParam = (req.query.tags as string | undefined) || ''; // Comma-separated tag names (e.g., "pink,blue")
+    const hasPhotos = req.query.hasPhotos === 'true'; // Filter to show only plants with images
 
     if (!fullCatalog && (tagsParam || hasPhotos)) {
       return res.status(403).json({ error: 'Catalog access required for these filters' });
@@ -519,12 +553,18 @@ app.get('/api/plants', requireAuth, async (req, res) => {
 
     // Parse search terms (comma-separated)
     const searchTerms = searchParam
-      ? searchParam.split(',').map(s => s.trim()).filter(Boolean)
+      ? searchParam
+          .split(',')
+          .map((s) => s.trim())
+          .filter(Boolean)
       : [];
 
     // Parse tag filters (comma-separated tag names)
     const tagFilters = tagsParam
-      ? tagsParam.split(',').map(s => s.trim().toLowerCase()).filter(Boolean)
+      ? tagsParam
+          .split(',')
+          .map((s) => s.trim().toLowerCase())
+          .filter(Boolean)
       : [];
 
     // Build the WHERE clause
@@ -533,7 +573,7 @@ app.get('/api/plants', requireAuth, async (req, res) => {
 
     // Tag filters
     if (tagFilters.length > 0) {
-      tagFilters.forEach(tagName => {
+      tagFilters.forEach((tagName) => {
         andConditions.push({
           plantTags: {
             some: {
@@ -562,8 +602,14 @@ app.get('/api/plants', requireAuth, async (req, res) => {
     const orderBy = orderByOptions[sortBy] || orderByOptions.name;
 
     const { plants, total } = await findCatalogPage(prisma, {
-      where, searchTerms, sortBy, orderBy: [...orderBy, { id: 'asc' }], skip, limit,
-      select: catalogReadSelect(fullCatalog), full: fullCatalog,
+      where,
+      searchTerms,
+      sortBy,
+      orderBy: [...orderBy, { id: 'asc' }],
+      skip,
+      limit,
+      select: catalogReadSelect(fullCatalog),
+      full: fullCatalog,
     });
 
     // Calculate total pages
@@ -590,7 +636,7 @@ app.get('/api/plants/all', requireAuth, async (req, res) => {
       where: publishedPlant,
       select: catalogReadSelect(fullCatalog),
     });
-    res.json(plants.map(row => catalogResult(row, fullCatalog)));
+    res.json(plants.map((row) => catalogResult(row, fullCatalog)));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -654,7 +700,7 @@ app.put('/api/plants/:id', ...requireCatalogEditor, async (req, res) => {
 
     // Fetch current plant data to merge with updates for description generation
     const currentPlant = await prisma.plant.findUnique({
-      where: { id: parseInt(String(req.params.id)), ...publishedPlant }
+      where: { id: parseInt(String(req.params.id)), ...publishedPlant },
     });
 
     if (!currentPlant) {
@@ -667,8 +713,11 @@ app.put('/api/plants/:id', ...requireCatalogEditor, async (req, res) => {
     if (changesListing(currentPlant, updateData)) {
       return res.status(409).json({ error: 'A catalog name correction requires registry review.' });
     }
-    if (/^Possibly:/i.test(currentPlant.engTrans ?? '') && 'engTrans' in updateData &&
-        updateData.engTrans !== currentPlant.engTrans) {
+    if (
+      /^Possibly:/i.test(currentPlant.engTrans ?? '') &&
+      'engTrans' in updateData &&
+      updateData.engTrans !== currentPlant.engTrans
+    ) {
       return res.status(409).json({ error: 'Use Review grower names to correct this translation.' });
     }
     const mergedData = { ...currentPlant, ...updateData };
@@ -692,7 +741,7 @@ app.put('/api/plants/:id', ...requireCatalogEditor, async (req, res) => {
 app.delete('/api/plants/:id', ...requireCatalogEditor, async (req, res) => {
   try {
     await prisma.plant.delete({
-      where: { id: parseInt(String(req.params.id)) }
+      where: { id: parseInt(String(req.params.id)) },
     });
     res.json({ message: 'Plant deleted' });
   } catch {
@@ -714,14 +763,11 @@ app.get('/api/lists', requireAuth, async (req, res) => {
   const userId = authenticatedUser(req).id;
   try {
     const lists = await prisma.list.findMany({
-      where: { userId },  // Only this user's lists
+      where: { userId }, // Only this user's lists
       include: listInclude(userId, fullCatalog),
-      orderBy: [
-        { isDefault: 'desc' },
-        { createdAt: 'asc' }
-      ]
+      orderBy: [{ isDefault: 'desc' }, { createdAt: 'asc' }],
     });
-    res.json(lists.map(list => listWithNames(list, fullCatalog)));
+    res.json(lists.map((list) => listWithNames(list, fullCatalog)));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -739,7 +785,7 @@ app.get('/api/lists/:id', requireAuth, async (req, res) => {
     const list = await prisma.list.findFirst({
       where: {
         id: parseInt(String(req.params.id)),
-        userId  // Must belong to this user
+        userId, // Must belong to this user
       },
       include: listInclude(userId, fullCatalog),
     });
@@ -763,13 +809,13 @@ app.post('/api/lists', requireAuth, async (req, res) => {
     const { name, description, color, isPublic }: ListFields = req.body;
     const list = await prisma.list.create({
       data: {
-        userId: authenticatedUser(req).id,  // Always use authenticated user's ID
+        userId: authenticatedUser(req).id, // Always use authenticated user's ID
         name,
         description,
         color,
-        isPublic: isPublic || false
+        isPublic: isPublic || false,
       },
-      include: { listPlants: true }
+      include: { listPlants: true },
     });
     res.json(list);
   } catch {
@@ -788,8 +834,8 @@ app.put('/api/lists/:id', requireAuth, async (req, res) => {
     const existingList = await prisma.list.findFirst({
       where: {
         id: parseInt(String(req.params.id)),
-        userId: authenticatedUser(req).id
-      }
+        userId: authenticatedUser(req).id,
+      },
     });
 
     if (!existingList) {
@@ -799,7 +845,7 @@ app.put('/api/lists/:id', requireAuth, async (req, res) => {
     const { name, description, color, isPublic }: ListFields = req.body;
     const list = await prisma.list.update({
       where: { id: parseInt(String(req.params.id)) },
-      data: { name, description, color, isPublic }
+      data: { name, description, color, isPublic },
     });
     res.json(list);
   } catch {
@@ -818,8 +864,8 @@ app.delete('/api/lists/:id', requireAuth, async (req, res) => {
     const existingList = await prisma.list.findFirst({
       where: {
         id: parseInt(String(req.params.id)),
-        userId: authenticatedUser(req).id
-      }
+        userId: authenticatedUser(req).id,
+      },
     });
 
     if (!existingList) {
@@ -831,7 +877,7 @@ app.delete('/api/lists/:id', requireAuth, async (req, res) => {
     }
 
     await prisma.list.delete({
-      where: { id: parseInt(String(req.params.id)) }
+      where: { id: parseInt(String(req.params.id)) },
     });
     res.json({ message: 'List deleted' });
   } catch {
@@ -855,31 +901,31 @@ app.post('/api/lists/:listId/user-plants/:userPlantId', requireAuth, async (req,
     const userPlantId = parseInt(String(req.params.userPlantId));
 
     const list = await prisma.list.findFirst({
-      where: { id: listId, userId }
+      where: { id: listId, userId },
     });
     if (!list) return res.status(404).json({ error: 'List not found' });
 
     // Verify the UserPlant belongs to this user
     const userPlant = await prisma.userPlant.findFirst({
-      where: { id: userPlantId, userId }
+      where: { id: userPlantId, userId },
     });
     if (!userPlant) return res.status(404).json({ error: 'UserPlant not found' });
 
     const existingEntry = await prisma.listPlant.findUnique({
-      where: { listId_userPlantId: { listId, userPlantId } }
+      where: { listId_userPlantId: { listId, userPlantId } },
     });
 
     const listPlant = await prisma.listPlant.upsert({
       where: { listId_userPlantId: { listId, userPlantId } },
       update: {},
-      create: { listId, userPlantId }
+      create: { listId, userPlantId },
     });
 
     // Track popularity: if adding to "My Collection" for the first time
     if (list.name === 'My Collection' && !existingEntry && userPlant.catalogPlantId) {
       await prisma.plant.update({
         where: { id: userPlant.catalogPlantId },
-        data: { collectionCount: { increment: 1 }, lastCollected: new Date() }
+        data: { collectionCount: { increment: 1 }, lastCollected: new Date() },
       });
     }
 
@@ -900,13 +946,13 @@ app.put('/api/user-plants/:userPlantId/notes', requireAuth, async (req, res) => 
     const { notes }: { notes?: string | null } = req.body;
 
     const userPlant = await prisma.userPlant.findFirst({
-      where: { id: userPlantId, userId: authenticatedUser(req).id }
+      where: { id: userPlantId, userId: authenticatedUser(req).id },
     });
     if (!userPlant) return res.status(404).json({ error: 'UserPlant not found' });
 
     const updated = await prisma.userPlant.update({
       where: { id: userPlantId },
-      data: { customNotes: notes }
+      data: { customNotes: notes },
     });
     res.json(updated);
   } catch {
@@ -927,17 +973,17 @@ app.delete('/api/lists/:listId/user-plants/:userPlantId', requireAuth, async (re
     const userPlantId = parseInt(String(req.params.userPlantId));
 
     const list = await prisma.list.findFirst({
-      where: { id: listId, userId }
+      where: { id: listId, userId },
     });
     if (!list) return res.status(404).json({ error: 'List not found' });
 
     const userPlant = await prisma.userPlant.findFirst({
-      where: { id: userPlantId, userId }
+      where: { id: userPlantId, userId },
     });
     if (!userPlant) return res.status(404).json({ error: 'UserPlant not found' });
 
     const existingEntry = await prisma.listPlant.findUnique({
-      where: { listId_userPlantId: { listId, userPlantId } }
+      where: { listId_userPlantId: { listId, userPlantId } },
     });
 
     await prisma.listPlant.deleteMany({ where: { listId, userPlantId } });
@@ -945,11 +991,11 @@ app.delete('/api/lists/:listId/user-plants/:userPlantId', requireAuth, async (re
     if (list.name === 'My Collection' && existingEntry && userPlant.catalogPlantId) {
       await prisma.plant.update({
         where: { id: userPlant.catalogPlantId },
-        data: { collectionCount: { decrement: 1 } }
+        data: { collectionCount: { decrement: 1 } },
       });
       await prisma.plant.updateMany({
         where: { id: userPlant.catalogPlantId, collectionCount: { lt: 0 } },
-        data: { collectionCount: 0 }
+        data: { collectionCount: 0 },
       });
     }
 
@@ -970,9 +1016,9 @@ app.get('/api/user-plants', requireAuth, async (req, res) => {
     const userPlants = await prisma.userPlant.findMany({
       where: { userId: authenticatedUser(req).id },
       include: userPlantInclude(fullCatalog),
-      orderBy: { createdAt: 'asc' }
+      orderBy: { createdAt: 'asc' },
     });
-    res.json(userPlants.map(row => userPlantWithNames(row, fullCatalog)));
+    res.json(userPlants.map((row) => userPlantWithNames(row, fullCatalog)));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -987,12 +1033,22 @@ app.post('/api/user-plants', requireAuth, async (req, res) => {
   const fullCatalog = req.fullCatalog === true;
   const userId = authenticatedUser(req).id;
   try {
-    const { catalogPlantId, customName, customHybridizer, customBlossom, customFoliage, customHabit, customNotes, dateAcquired, sourceNotes }: UserPlantInput = req.body;
+    const {
+      catalogPlantId,
+      customName,
+      customHybridizer,
+      customBlossom,
+      customFoliage,
+      customHabit,
+      customNotes,
+      dateAcquired,
+      sourceNotes,
+    }: UserPlantInput = req.body;
 
     if (catalogPlantId) {
       const existing = await prisma.userPlant.findFirst({
         where: { userId, catalogPlantId: parseInt(String(catalogPlantId)) },
-        include: userPlantInclude(fullCatalog)
+        include: userPlantInclude(fullCatalog),
       });
       if (existing) return res.json(userPlantWithNames(existing, fullCatalog));
       const published = await prisma.plant.findUnique({
@@ -1006,10 +1062,16 @@ app.post('/api/user-plants', requireAuth, async (req, res) => {
       data: {
         userId,
         catalogPlantId: catalogPlantId ? parseInt(String(catalogPlantId)) : null,
-        customName, customHybridizer, customBlossom, customFoliage, customHabit,
-        customNotes, dateAcquired, sourceNotes
+        customName,
+        customHybridizer,
+        customBlossom,
+        customFoliage,
+        customHabit,
+        customNotes,
+        dateAcquired,
+        sourceNotes,
       },
-      include: userPlantInclude(fullCatalog)
+      include: userPlantInclude(fullCatalog),
     });
 
     res.json(userPlantWithNames(userPlant, fullCatalog));
@@ -1026,16 +1088,34 @@ app.put('/api/user-plants/:id', requireAuth, async (req, res) => {
   try {
     const userPlantId = parseInt(String(req.params.id));
     const existing = await prisma.userPlant.findFirst({
-      where: { id: userPlantId, userId: authenticatedUser(req).id }
+      where: { id: userPlantId, userId: authenticatedUser(req).id },
     });
     if (!existing) return res.status(404).json({ error: 'UserPlant not found' });
 
-    const { customName, customHybridizer, customBlossom, customFoliage, customHabit, customNotes, dateAcquired, sourceNotes }: UserPlantInput = req.body;
+    const {
+      customName,
+      customHybridizer,
+      customBlossom,
+      customFoliage,
+      customHabit,
+      customNotes,
+      dateAcquired,
+      sourceNotes,
+    }: UserPlantInput = req.body;
 
     const updated = await prisma.userPlant.update({
       where: { id: userPlantId },
-      data: { customName, customHybridizer, customBlossom, customFoliage, customHabit, customNotes, dateAcquired, sourceNotes },
-      include: userPlantInclude(fullCatalog)
+      data: {
+        customName,
+        customHybridizer,
+        customBlossom,
+        customFoliage,
+        customHabit,
+        customNotes,
+        dateAcquired,
+        sourceNotes,
+      },
+      include: userPlantInclude(fullCatalog),
     });
     res.json(userPlantWithNames(updated, fullCatalog));
   } catch {
@@ -1050,7 +1130,7 @@ app.delete('/api/user-plants/:id', requireAuth, async (req, res) => {
   try {
     const userPlantId = parseInt(String(req.params.id));
     const existing = await prisma.userPlant.findFirst({
-      where: { id: userPlantId, userId: authenticatedUser(req).id }
+      where: { id: userPlantId, userId: authenticatedUser(req).id },
     });
     if (!existing) return res.status(404).json({ error: 'UserPlant not found' });
 
@@ -1090,72 +1170,78 @@ app.post('/api/plants/:plantId/photos', requireAuth, (req, res) => {
  * Creates main (1024px) and thumbnail (300x300) versions.
  * Uploads to object storage and creates PlantPhoto record.
  */
-app.post('/api/plants/:plantId/photos/upload', requireAuth, allowUpload, upload.single('photo'), async (req, res) => {
-  try {
-    const plantId = parseInt(String(req.params.plantId));
+app.post(
+  '/api/plants/:plantId/photos/upload',
+  requireAuth,
+  allowUpload,
+  upload.single('photo'),
+  async (req, res) => {
+    try {
+      const plantId = parseInt(String(req.params.plantId));
 
-    if (!req.file) {
-      return res.status(400).json({ error: 'No image file provided' });
-    }
-
-    // Defense in depth: client also gates submit, but trust nothing from client.
-    // Boolean parsed from multipart form data may arrive as string 'true'.
-    const affirmed = req.body.affirmedOwnWork === true || req.body.affirmedOwnWork === 'true';
-    if (!affirmed) {
-      return res.status(400).json({ error: 'You must affirm this is your own photo to upload.' });
-    }
-
-    // Check if object storage is configured
-    if (!storageConfigured) {
-      return res.status(500).json({ error: 'Image upload not configured' });
-    }
-
-    // Verify plant exists
-    const plant = await prisma.plant.findUnique({
-      where: { id: plantId, ...publishedPlant },
-      select: { primaryPhotoId: true },
-    });
-
-    if (!plant) {
-      return res.status(404).json({ error: 'Plant not found' });
-    }
-
-    // Generate unique ID for this photo
-    const photoId = randomUUID();
-    const baseKey = `user-photos/${plantId}/${photoId}`;
-
-    // Upload main and thumbnail versions
-    const urls = await uploadImageVersions(req.file.buffer, baseKey);
-
-    // Create photo record
-    const photo = await prisma.$transaction(async (tx) => {
-      const created = await tx.plantPhoto.create({
-        data: {
-          plantId,
-          userId: authenticatedUser(req).id,
-          imageUrl: urls.main,
-          thumbnailUrl: urls.thumb,
-          caption: req.body.caption || null,
-          source: 'USER',
-        }
-      });
-      // If the plant has no primary yet, point it at this new photo so the
-      // catalog grid has something to render.
-      if (plant.primaryPhotoId === null) {
-        await tx.plant.update({
-          where: { id: plantId },
-          data: { primaryPhotoId: created.id },
-        });
+      if (!req.file) {
+        return res.status(400).json({ error: 'No image file provided' });
       }
-      return created;
-    });
 
-    res.json(photo);
-  } catch (error) {
-    console.error('Photo upload error:', error);
-    res.status(500).json({ error: 'Failed to upload photo' });
-  }
-});
+      // Defense in depth: client also gates submit, but trust nothing from client.
+      // Boolean parsed from multipart form data may arrive as string 'true'.
+      const affirmed = req.body.affirmedOwnWork === true || req.body.affirmedOwnWork === 'true';
+      if (!affirmed) {
+        return res.status(400).json({ error: 'You must affirm this is your own photo to upload.' });
+      }
+
+      // Check if object storage is configured
+      if (!storageConfigured) {
+        return res.status(500).json({ error: 'Image upload not configured' });
+      }
+
+      // Verify plant exists
+      const plant = await prisma.plant.findUnique({
+        where: { id: plantId, ...publishedPlant },
+        select: { primaryPhotoId: true },
+      });
+
+      if (!plant) {
+        return res.status(404).json({ error: 'Plant not found' });
+      }
+
+      // Generate unique ID for this photo
+      const photoId = randomUUID();
+      const baseKey = `user-photos/${plantId}/${photoId}`;
+
+      // Upload main and thumbnail versions
+      const urls = await uploadImageVersions(req.file.buffer, baseKey);
+
+      // Create photo record
+      const photo = await prisma.$transaction(async (tx) => {
+        const created = await tx.plantPhoto.create({
+          data: {
+            plantId,
+            userId: authenticatedUser(req).id,
+            imageUrl: urls.main,
+            thumbnailUrl: urls.thumb,
+            caption: req.body.caption || null,
+            source: 'USER',
+          },
+        });
+        // If the plant has no primary yet, point it at this new photo so the
+        // catalog grid has something to render.
+        if (plant.primaryPhotoId === null) {
+          await tx.plant.update({
+            where: { id: plantId },
+            data: { primaryPhotoId: created.id },
+          });
+        }
+        return created;
+      });
+
+      res.json(photo);
+    } catch (error) {
+      console.error('Photo upload error:', error);
+      res.status(500).json({ error: 'Failed to upload photo' });
+    }
+  },
+);
 
 /**
  * UPLOAD an archive photo (admin only).
@@ -1163,62 +1249,76 @@ app.post('/api/plants/:plantId/photos/upload', requireAuth, allowUpload, upload.
  * Used for historical / permissioned photos where the photographer is not
  * the uploader. Requires photographerName + attributionNote (free text).
  */
-app.post('/api/admin/photos/archive', ...requireAdmin, allowUpload, upload.single('photo'), async (req, res) => {
-  try {
-    if (!req.file) {
-      return res.status(400).json({ error: 'No image file provided' });
-    }
-    const { plantId, photographerName, attributionNote, caption }: {
-      plantId?: string; photographerName?: string; attributionNote?: string; caption?: string;
-    } = req.body;
-    if (!plantId) return res.status(400).json({ error: 'plantId is required' });
-    if (!photographerName || !photographerName.trim()) {
-      return res.status(400).json({ error: 'photographerName is required for archive uploads' });
-    }
-    if (!attributionNote || !attributionNote.trim()) {
-      return res.status(400).json({ error: 'attributionNote is required for archive uploads' });
-    }
-
-    if (!storageConfigured) {
-      return res.status(500).json({ error: 'Image upload not configured' });
-    }
-
-    const plantIdInt = parseInt(plantId);
-    const plant = await prisma.plant.findUnique({ where: { id: plantIdInt } });
-    if (!plant) return res.status(404).json({ error: 'Plant not found' });
-
-    const photoId = randomUUID();
-    const baseKey = `archive-photos/${plantIdInt}/${photoId}`;
-    const urls = await uploadImageVersions(req.file.buffer, baseKey);
-
-    const photo = await prisma.$transaction(async (tx) => {
-      const created = await tx.plantPhoto.create({
-        data: {
-          plantId: plantIdInt,
-          userId: authenticatedUser(req).id,  // uploader provenance, NOT photographer credit
-          imageUrl: urls.main,
-          thumbnailUrl: urls.thumb,
-          caption: caption || null,
-          source: 'ARCHIVE',
-          photographerName: photographerName.trim(),
-          attributionNote: attributionNote.trim(),
-        }
-      });
-      if (plant.primaryPhotoId === null) {
-        await tx.plant.update({
-          where: { id: plantIdInt },
-          data: { primaryPhotoId: created.id },
-        });
+app.post(
+  '/api/admin/photos/archive',
+  ...requireAdmin,
+  allowUpload,
+  upload.single('photo'),
+  async (req, res) => {
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: 'No image file provided' });
       }
-      return created;
-    });
+      const {
+        plantId,
+        photographerName,
+        attributionNote,
+        caption,
+      }: {
+        plantId?: string;
+        photographerName?: string;
+        attributionNote?: string;
+        caption?: string;
+      } = req.body;
+      if (!plantId) return res.status(400).json({ error: 'plantId is required' });
+      if (!photographerName || !photographerName.trim()) {
+        return res.status(400).json({ error: 'photographerName is required for archive uploads' });
+      }
+      if (!attributionNote || !attributionNote.trim()) {
+        return res.status(400).json({ error: 'attributionNote is required for archive uploads' });
+      }
 
-    res.json({ id: photo.id });
-  } catch (error) {
-    console.error('Archive photo upload error:', error);
-    res.status(500).json({ error: 'Failed to upload archive photo' });
-  }
-});
+      if (!storageConfigured) {
+        return res.status(500).json({ error: 'Image upload not configured' });
+      }
+
+      const plantIdInt = parseInt(plantId);
+      const plant = await prisma.plant.findUnique({ where: { id: plantIdInt } });
+      if (!plant) return res.status(404).json({ error: 'Plant not found' });
+
+      const photoId = randomUUID();
+      const baseKey = `archive-photos/${plantIdInt}/${photoId}`;
+      const urls = await uploadImageVersions(req.file.buffer, baseKey);
+
+      const photo = await prisma.$transaction(async (tx) => {
+        const created = await tx.plantPhoto.create({
+          data: {
+            plantId: plantIdInt,
+            userId: authenticatedUser(req).id, // uploader provenance, NOT photographer credit
+            imageUrl: urls.main,
+            thumbnailUrl: urls.thumb,
+            caption: caption || null,
+            source: 'ARCHIVE',
+            photographerName: photographerName.trim(),
+            attributionNote: attributionNote.trim(),
+          },
+        });
+        if (plant.primaryPhotoId === null) {
+          await tx.plant.update({
+            where: { id: plantIdInt },
+            data: { primaryPhotoId: created.id },
+          });
+        }
+        return created;
+      });
+
+      res.json({ id: photo.id });
+    } catch (error) {
+      console.error('Archive photo upload error:', error);
+      res.status(500).json({ error: 'Failed to upload archive photo' });
+    }
+  },
+);
 
 /**
  * Set the primary (cover) photo for a plant.
@@ -1283,7 +1383,7 @@ app.get('/api/plants/:plantId/reviews', requireAuth, async (req, res) => {
   const reviews = await prisma.review.findMany({
     where: { plantId: parseInt(String(req.params.plantId)), plant: publishedPlant },
     select: reviewSelect,
-    orderBy: { createdAt: 'desc' }
+    orderBy: { createdAt: 'desc' },
   });
   res.json(reviews);
 });
@@ -1293,7 +1393,8 @@ app.post('/api/plants/:plantId/reviews', requireAuth, async (req, res) => {
   const plantId = parseInt(String(req.params.plantId));
   const { userName, rating, title, content }: ReviewInput = req.body;
   const plant = await prisma.plant.findUnique({
-    where: { id: plantId, ...publishedPlant }, select: { id: true },
+    where: { id: plantId, ...publishedPlant },
+    select: { id: true },
   });
   if (!plant) return res.status(404).json({ error: 'Plant not found' });
   const review = await prisma.review.create({
@@ -1304,8 +1405,8 @@ app.post('/api/plants/:plantId/reviews', requireAuth, async (req, res) => {
       userName,
       rating,
       title,
-      content
-    }
+      content,
+    },
   });
   res.json(review);
 });
@@ -1316,7 +1417,7 @@ app.put('/api/reviews/:id', requireAuth, async (req, res) => {
   const review = await prisma.review.update({
     where: { id: parseInt(String(req.params.id)), userId: authenticatedUser(req).id },
     select: reviewSelect,
-    data: { rating, title, content }
+    data: { rating, title, content },
   });
   res.json(review);
 });
@@ -1324,7 +1425,7 @@ app.put('/api/reviews/:id', requireAuth, async (req, res) => {
 // DELETE review
 app.delete('/api/reviews/:id', requireAuth, async (req, res) => {
   await prisma.review.delete({
-    where: { id: parseInt(String(req.params.id)), userId: authenticatedUser(req).id }
+    where: { id: parseInt(String(req.params.id)), userId: authenticatedUser(req).id },
   });
   res.json({ message: 'Review deleted' });
 });
@@ -1444,8 +1545,8 @@ app.get('/api/admin/stats', ...requireAdmin, async (req, res) => {
           name: collected.name,
           displayName: collected.displayName,
           color: collected.color,
-          count: collected.count,           // Plants of this color in collections
-          catalogCount,                      // Plants of this color in catalog
+          count: collected.count, // Plants of this color in collections
+          catalogCount, // Plants of this color in catalog
           collectionPct: Math.round(collectionPct * 10) / 10,
           catalogPct: Math.round(catalogPct * 10) / 10,
           collectionIndex: Math.round(collectionIndex * 100) / 100,
@@ -1529,7 +1630,7 @@ app.use(handleError);
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const port = Number(process.env.PORT || 3001);
-  const server = app.listen(port, hosted ? '0.0.0.0' : '127.0.0.1', error => {
+  const server = app.listen(port, hosted ? '0.0.0.0' : '127.0.0.1', (error) => {
     if (error) throw error;
     const address = server.address();
     if (address && typeof address !== 'string') console.log(`Server listening on port ${address.port}`);

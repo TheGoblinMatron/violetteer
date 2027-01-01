@@ -24,7 +24,7 @@ import type { CultivarNames } from '../../shared/cultivarNames.ts';
 
 import { useState, useRef, useCallback } from 'react';
 
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 
 const API_URL = '/api';
 
@@ -61,44 +61,53 @@ export function usePlants() {
    * Without it, this function would be recreated on every render,
    * which would cause useEffect to re-run unnecessarily.
    */
-  const fetchCatalogPage = useCallback(async (page = 1, filters: string[] | string = [], sortBy = 'popularity', tags: string[] | string = [], hasPhotosOnly = false) => {
-    const request = ++pageRequest.current;
-    try {
-      // Normalize filters to array
-      const filterArray = Array.isArray(filters) ? filters : (filters ? [filters] : []);
-      const tagArray = Array.isArray(tags) ? tags : (tags ? [tags] : []);
+  const fetchCatalogPage = useCallback(
+    async (
+      page = 1,
+      filters: string[] | string = [],
+      sortBy = 'popularity',
+      tags: string[] | string = [],
+      hasPhotosOnly = false,
+    ) => {
+      const request = ++pageRequest.current;
+      try {
+        // Normalize filters to array
+        const filterArray = Array.isArray(filters) ? filters : filters ? [filters] : [];
+        const tagArray = Array.isArray(tags) ? tags : tags ? [tags] : [];
 
-      // Build URL with query parameters
-      // Multiple filters are joined with commas for the backend
-      const params = new URLSearchParams({
-        page: page.toString(),
-        limit: '50',
-        sortBy,
-        ...(filterArray.length > 0 && { search: filterArray.join(',') }),
-        ...(tagArray.length > 0 && { tags: tagArray.join(',') }),
-        ...(hasPhotosOnly && { hasPhotos: 'true' }),
-      });
+        // Build URL with query parameters
+        // Multiple filters are joined with commas for the backend
+        const params = new URLSearchParams({
+          page: page.toString(),
+          limit: '50',
+          sortBy,
+          ...(filterArray.length > 0 && { search: filterArray.join(',') }),
+          ...(tagArray.length > 0 && { tags: tagArray.join(',') }),
+          ...(hasPhotosOnly && { hasPhotos: 'true' }),
+        });
 
-      const response = await catalogFetch(`${API_URL}/plants?${params}`);
-      if (!response.ok) throw new Error('Catalog unavailable');
-      const data: Pagination & { plants: CatalogPlant[] } = await response.json();
-      if (request !== pageRequest.current) return;
-      setError(false);
+        const response = await catalogFetch(`${API_URL}/plants?${params}`);
+        if (!response.ok) throw new Error('Catalog unavailable');
+        const data: Pagination & { plants: CatalogPlant[] } = await response.json();
+        if (request !== pageRequest.current) return;
+        setError(false);
 
-      // Update state with paginated data
-      setCatalogPlants(data.plants);
-      setPagination({
-        page: data.page,
-        limit: data.limit,
-        total: data.total,
-        totalPages: data.totalPages,
-      });
-    } catch {
-      if (request !== pageRequest.current) return;
-      setCatalogPlants([]);
-      setError(true);
-    }
-  }, [catalogFetch]);
+        // Update state with paginated data
+        setCatalogPlants(data.plants);
+        setPagination({
+          page: data.page,
+          limit: data.limit,
+          total: data.total,
+          totalPages: data.totalPages,
+        });
+      } catch {
+        if (request !== pageRequest.current) return;
+        setCatalogPlants([]);
+        setError(true);
+      }
+    },
+    [catalogFetch],
+  );
 
   /**
    * Fetch all plants for autocomplete (lazy-loaded)
@@ -148,12 +157,8 @@ export function usePlants() {
       const updatedPlant: CatalogPlant = await response.json();
 
       // Update local state
-      setCatalogPlants((prev) =>
-        prev.map((p) => (p.id === updatedPlant.id ? updatedPlant : p))
-      );
-      setAllPlants((prev) =>
-        prev.map((p) => (p.id === updatedPlant.id ? updatedPlant : p))
-      );
+      setCatalogPlants((prev) => prev.map((p) => (p.id === updatedPlant.id ? updatedPlant : p)));
+      setAllPlants((prev) => prev.map((p) => (p.id === updatedPlant.id ? updatedPlant : p)));
     } catch (error) {
       console.error('Error updating plant:', error);
     }
@@ -194,7 +199,8 @@ export function usePlants() {
   };
 
   function applyReviewedNames(plantId: number, names: CultivarNames) {
-    const update = (plants: CatalogPlant[]) => plants.map(plant => plant.id === plantId ? { ...plant, names } : plant);
+    const update = (plants: CatalogPlant[]) =>
+      plants.map((plant) => (plant.id === plantId ? { ...plant, names } : plant));
     setCatalogPlants(update);
     setAllPlants(update);
   }
@@ -206,14 +212,14 @@ export function usePlants() {
     allPlants,
     error,
     allPlantsError,
-    allPlantsLoading,    // True while fetching all plants for autocomplete
+    allPlantsLoading, // True while fetching all plants for autocomplete
 
     // Pagination state and controls
-    pagination,          // { page, limit, total, totalPages }
-    fetchCatalogPage,    // (page, search) => void - fetch a specific page
+    pagination, // { page, limit, total, totalPages }
+    fetchCatalogPage, // (page, search) => void - fetch a specific page
 
     // Lazy-loading
-    fetchAllPlants,      // Call this when you need allPlants data
+    fetchAllPlants, // Call this when you need allPlants data
 
     // CRUD operations
     updatePlant,

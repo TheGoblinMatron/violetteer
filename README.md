@@ -53,14 +53,16 @@ The API filters both original and thumbnail URLs. Existing public-read objects a
 
 ## Checks
 
-| Command | Coverage |
-| --- | --- |
-| `npm test` | Prisma client generation, Node tests under `test/**/*.test.ts` and the authorization helper smoke checks |
-| `CATALOG_ROUTE_TESTS=1 npm test` | Also runs HTTP checks with a temporary PostgreSQL cluster. Requires `initdb` and `pg_ctl` on PATH and permission to create local sockets |
-| `node scripts/test-auth-helpers.ts` | Authorization helpers alone, with no dependency setup |
-| `npm run typecheck` | Generate the Prisma client and check the whole repository with strict TypeScript |
-| `npm run build` | Run the type check and build the frontend with Vite |
-| `npm run lint` | Repository-wide ESLint checks, including existing violations |
-| `./node_modules/.bin/prisma validate` | Prisma schema validation with `DATABASE_URL` set |
+| Command                               | Coverage                                                                                                                                 |
+| ------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| `npm test`                            | Prisma client generation, Node tests under `test/**/*.test.ts` and the authorization helper smoke checks                                 |
+| `CATALOG_ROUTE_TESTS=1 npm test`      | Also runs HTTP checks with a temporary PostgreSQL cluster. Requires `initdb` and `pg_ctl` on PATH and permission to create local sockets |
+| `node scripts/test-auth-helpers.ts`   | Authorization helpers alone, with no dependency setup                                                                                    |
+| `npm run typecheck`                   | Generate the Prisma client and check the whole repository with strict TypeScript                                                         |
+| `npm run build`                       | Run the type check and build the frontend with Vite                                                                                      |
+| `npm run lint`                        | Repository-wide ESLint checks with zero warnings allowed                                                                                 |
+| `npm run format:check`                | Check formatting with Prettier                                                                                                           |
+| `npm run format`                      | Apply Prettier formatting                                                                                                                |
+| `./node_modules/.bin/prisma validate` | Prisma schema validation with `DATABASE_URL` set                                                                                         |
 
 Keep database inspection scripts separate from automated tests. In particular, `test-prisma.ts` reads and prints every plant.

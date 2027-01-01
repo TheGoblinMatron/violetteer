@@ -26,12 +26,17 @@ export default {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);
     }
-    const cookies = request.headers.get('cookie')?.split(/; */)
-      .filter(value => /^(?:__Secure-)?better-auth\./.test(value));
+    const cookies = request.headers
+      .get('cookie')
+      ?.split(/; */)
+      .filter((value) => /^(?:__Secure-)?better-auth\./.test(value));
     if (cookies?.length) headers.set('cookie', cookies.join('; '));
     // Forward redirects to the browser, never send session cookies to R2.
     const response = await fetch(target, {
-      method: request.method, headers, body: request.body, redirect: 'manual',
+      method: request.method,
+      headers,
+      body: request.body,
+      redirect: 'manual',
       cache: 'no-store',
     });
     if (response.status !== 204 || !incoming.pathname.startsWith('/api/media/')) return response;
@@ -41,7 +46,11 @@ export default {
     const object = await env.MEDIA.get(key);
     if (!object) return new Response(null, { status: 404 });
     return new Response(object.body, {
-      headers: { 'Content-Type': 'image/webp', 'Cache-Control': 'private, no-store', 'X-Content-Type-Options': 'nosniff' },
+      headers: {
+        'Content-Type': 'image/webp',
+        'Cache-Control': 'private, no-store',
+        'X-Content-Type-Options': 'nosniff',
+      },
     });
   },
 };

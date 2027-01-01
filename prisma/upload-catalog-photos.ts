@@ -40,7 +40,7 @@ const MAPPING_FILE = '/Users/sara/Documents/FirstClass/photo-mapping-spaces.json
 // Parse command line args
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');
-const limitArg = args.find(a => a.startsWith('--limit='));
+const limitArg = args.find((a) => a.startsWith('--limit='));
 const LIMIT = limitArg ? parseInt(limitArg.split('=')[1]) : null;
 
 // Initialize S3 client for DO Spaces
@@ -70,7 +70,11 @@ function parsePhotoFilename(filename: string) {
 /**
  * Upload a processed image to DO Spaces
  */
-async function uploadProcessed(buffer: Buffer, key: string, options: ResizeOptions & { quality?: number } = {}) {
+async function uploadProcessed(
+  buffer: Buffer,
+  key: string,
+  options: ResizeOptions & { quality?: number } = {},
+) {
   const { width, height, fit = 'cover', quality = 80 } = options;
 
   let processed = sharp(buffer);
@@ -86,14 +90,16 @@ async function uploadProcessed(buffer: Buffer, key: string, options: ResizeOptio
     return `${process.env.DO_SPACES_CDN_URL}/${key}`;
   }
 
-  await s3Client.send(new PutObjectCommand({
-    Bucket: process.env.DO_SPACES_BUCKET,
-    Key: key,
-    Body: optimizedBuffer,
-    ContentType: 'image/webp',
-    ACL: 'public-read',
-    CacheControl: 'max-age=31536000',
-  }));
+  await s3Client.send(
+    new PutObjectCommand({
+      Bucket: process.env.DO_SPACES_BUCKET,
+      Key: key,
+      Body: optimizedBuffer,
+      ContentType: 'image/webp',
+      ACL: 'public-read',
+      CacheControl: 'max-age=31536000',
+    }),
+  );
 
   return `${process.env.DO_SPACES_CDN_URL}/${key}`;
 }
@@ -124,7 +130,9 @@ async function uploadPhoto(filePath: string, recNum: number, letter: string) {
 
     return { main: mainUrl, thumb: thumbUrl };
   } catch (error) {
-    console.error(`  ✗ Failed to upload ${recNum}-${letter}: ${error instanceof Error ? error.message : String(error)}`);
+    console.error(
+      `  ✗ Failed to upload ${recNum}-${letter}: ${error instanceof Error ? error.message : String(error)}`,
+    );
     return null;
   }
 }
@@ -137,7 +145,7 @@ function loadExistingMapping(): PhotoMapping {
     try {
       const data = fs.readFileSync(MAPPING_FILE, 'utf-8');
       return JSON.parse(data);
-    } catch (error) {
+    } catch {
       console.warn('Warning: Could not parse existing mapping file, starting fresh');
     }
   }
@@ -176,7 +184,7 @@ async function main() {
   }
 
   // Read all photo files
-  const files = fs.readdirSync(PHOTOS_DIR).filter(f => f.endsWith('.jpg'));
+  const files = fs.readdirSync(PHOTOS_DIR).filter((f) => f.endsWith('.jpg'));
   console.log(`Found ${files.length.toLocaleString()} photos in ${PHOTOS_DIR}\n`);
 
   // Group photos by recNum
@@ -200,7 +208,9 @@ async function main() {
     photosByRecNum[recNum].sort((a, b) => a.letter.localeCompare(b.letter));
   }
 
-  const recNums = Object.keys(photosByRecNum).map(Number).sort((a, b) => a - b);
+  const recNums = Object.keys(photosByRecNum)
+    .map(Number)
+    .sort((a, b) => a - b);
   console.log(`Photos belong to ${recNums.length.toLocaleString()} unique plants\n`);
 
   // Apply limit if specified
@@ -246,7 +256,9 @@ async function main() {
 
     // Progress
     const progress = Math.round(((i + 1) / toProcess.length) * 100);
-    process.stdout.write(`\r  Progress: ${i + 1}/${toProcess.length} plants (${progress}%) - Uploaded: ${uploaded}, Skipped: ${skipped}`);
+    process.stdout.write(
+      `\r  Progress: ${i + 1}/${toProcess.length} plants (${progress}%) - Uploaded: ${uploaded}, Skipped: ${skipped}`,
+    );
 
     // Save mapping periodically (every 50 plants)
     if ((i + 1) % 50 === 0 && !DRY_RUN) {
@@ -275,13 +287,13 @@ async function main() {
         await legacyPhotos.updateMany({
           where: { recNum: parseInt(recNum) },
           data: {
-            imageUrl: urls.main[0],       // First main photo as primary
-            thumbnailUrl: urls.thumb[0],  // First thumbnail
-            featuredPhotos: urls.main,    // All main photos
+            imageUrl: urls.main[0], // First main photo as primary
+            thumbnailUrl: urls.thumb[0], // First thumbnail
+            featuredPhotos: urls.main, // All main photos
           },
         });
         updated++;
-      } catch (error) {
+      } catch {
         // Plant might not exist in database yet
       }
     }

@@ -8,7 +8,11 @@ function git(...args: string[]) {
 
 // npm ci searches parent directories for a project and removes its dependencies.
 // Make sure our node_modules check below examines that same root.
-if (git('rev-parse', '--show-prefix').trimEnd() || !existsSync('package.json') || !existsSync('package-lock.json')) {
+if (
+  git('rev-parse', '--show-prefix').trimEnd() ||
+  !existsSync('package.json') ||
+  !existsSync('package-lock.json')
+) {
   throw new Error('Run setup at the root of a linked worktree with a lockfile.');
 }
 // Git lists the primary checkout first, even when it has switched branches.

@@ -26,7 +26,7 @@ const resend = apiKey ? new Resend(apiKey) : null;
 if (!resend) {
   console.warn(
     '[email] RESEND_API_KEY not set — emails will be logged to console instead of sent. ' +
-    'Set RESEND_API_KEY in .env to enable real email delivery.'
+      'Set RESEND_API_KEY in .env to enable real email delivery.',
   );
 }
 
@@ -40,7 +40,17 @@ function greetingName(userOrEmail: Recipient | string) {
   return userOrEmail?.name || userOrEmail?.email || 'there';
 }
 
-async function send({ to, subject, html, text }: { to: string; subject: string; html: string; text: string }) {
+async function send({
+  to,
+  subject,
+  html,
+  text,
+}: {
+  to: string;
+  subject: string;
+  html: string;
+  text: string;
+}) {
   // Dev fallback: no API key configured
   if (!resend) {
     console.log(`\n=== [email-dev-stub] to=${to} subject=${subject} ===\n${text}\n=== end ===\n`);
@@ -71,7 +81,15 @@ async function send({ to, subject, html, text }: { to: string; subject: string; 
 // Password reset
 // ============================================================
 
-export async function sendPasswordReset({ to, resetUrl, user }: { to: string; resetUrl: string; user: Recipient }) {
+export async function sendPasswordReset({
+  to,
+  resetUrl,
+  user,
+}: {
+  to: string;
+  resetUrl: string;
+  user: Recipient;
+}) {
   const name = greetingName(user || to);
   const subject = `Reset your ${APP_NAME} password`;
 
@@ -110,7 +128,15 @@ export async function sendPasswordReset({ to, resetUrl, user }: { to: string; re
 // Email verification
 // ============================================================
 
-export async function sendVerificationEmail({ to, verifyUrl, user }: { to: string; verifyUrl: string; user: Recipient }) {
+export async function sendVerificationEmail({
+  to,
+  verifyUrl,
+  user,
+}: {
+  to: string;
+  verifyUrl: string;
+  user: Recipient;
+}) {
   const name = greetingName(user || to);
   const subject = `Verify your ${APP_NAME} email`;
 

@@ -8,32 +8,33 @@ import type { Tag } from '../../shared/api.ts';
 
 import { useState, useEffect, useCallback } from 'react';
 
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 
 const API_URL = '/api';
 
 export function useTags(category: string | null = null) {
   const { catalogFetch, fullCatalog } = useAuth();
   const [tags, setTags] = useState<(Tag & { plantCount: number })[]>([]);
-  const [loading, setLoading] = useState(true);
+  const [loadedCategory, setLoadedCategory] = useState<string | null | undefined>();
 
   /**
    * Fetch tags from the API
    * @param {string|null} category - Optional category to filter by (e.g., 'color')
    */
   const fetchTags = useCallback(async () => {
-    setLoading(true);
-    try {
-      const params = category ? `?category=${category}` : '';
-      const response = await catalogFetch(`${API_URL}/tags${params}`);
-      if (!response.ok) throw new Error('Failed to load tags');
-      const data: typeof tags = await response.json();
-      setTags(data);
-    } catch (error) {
-      console.error('Error fetching tags:', error);
-    } finally {
-      setLoading(false);
-    }
+    const params = category ? `?category=${category}` : '';
+    return catalogFetch(`${API_URL}/tags${params}`)
+      .then(async (response) => {
+        if (!response.ok) throw new Error('Failed to load tags');
+        const data: typeof tags = await response.json();
+        setTags(data);
+      })
+      .catch((error) => {
+        console.error('Error fetching tags:', error);
+      })
+      .finally(() => {
+        setLoadedCategory(category);
+      });
   }, [category, catalogFetch]);
 
   // Fetch tags on mount and when category changes
@@ -43,7 +44,10 @@ export function useTags(category: string | null = null) {
 
   return {
     tags,
-    loading,
-    refetch: fetchTags,
+    loading: loadedCategory !== category,
+    refetch: () => {
+      setLoadedCategory(undefined);
+      return fetchTags();
+    },
   };
 }

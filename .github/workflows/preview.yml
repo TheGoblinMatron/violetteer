@@ -12,6 +12,11 @@ permissions:
 
 jobs:
   verify:
+    name: ${{ matrix.check }}
+    strategy:
+      fail-fast: false
+      matrix:
+        check: [quality, tests, build, container]
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -21,29 +26,39 @@ jobs:
           git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Exercise the release container and private origin
+        if: matrix.check == 'container'
+        run: sh deploy/test-container.sh
       - name: Select preinstalled Node 24 and PostgreSQL
+        if: matrix.check != 'container'
         run: |
           node_bin=$(find "$RUNNER_TOOL_CACHE/node" -path '*/24.*/x64/bin/node' | sort -V | tail -1)
           test -x "$node_bin"
           dirname "$node_bin" >> "$GITHUB_PATH"
           pg_config --bindir >> "$GITHUB_PATH"
-      - name: Install locked dependencies and generate Prisma
+      - name: Install locked dependencies
+        if: matrix.check != 'container'
         run: |
           node --version
           npm ci --ignore-scripts --no-audit --no-fund
-          npm rebuild --ignore-scripts=false @prisma/engines prisma
-          ./node_modules/.bin/prisma generate
-      - name: Exercise account boundaries and disposable database migrations
-        run: CATALOG_ROUTE_TESTS=1 npm test
-      - name: Check deployment code and build the frontend
+      - name: Check repository lint and formatting
+        if: matrix.check == 'quality'
         run: |
-          ./node_modules/.bin/eslint deploy/worker.ts server/lib/runtime.ts test/deployment.test.ts test/worker-publish.test.ts
+          npm run lint
+          npm run format:check
+      - name: Prepare Prisma
+        if: matrix.check == 'tests' || matrix.check == 'build'
+        run: npm rebuild --ignore-scripts=false @prisma/engines prisma
+      - name: Exercise account boundaries and disposable database migrations
+        if: matrix.check == 'tests'
+        run: CATALOG_ROUTE_TESTS=1 npm test
+      - name: Typecheck, build the frontend and validate the Worker
+        if: matrix.check == 'build'
+        run: |
           npm run build:worker
           if grep -rl 'localhost:3001' dist; then exit 1; fi
           sh -n deploy/publish-worker.sh
           WRANGLER_SEND_METRICS=false ./deploy/cloudflare/node_modules/.bin/wrangler deploy --dry-run --outdir .deploy/worker
-      - name: Exercise the release container and private origin
-        run: sh deploy/test-container.sh
 
   promote:
     if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'

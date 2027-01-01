@@ -4,20 +4,26 @@ import type { catalogReadSelect } from './catalog.ts';
 import { readFileSync } from 'node:fs';
 import { matchName, namesFor, searchKey } from '../../shared/cultivarNames.ts';
 
-type SourcePlant = NamedPlant & Partial<Pick<Plant, 'recNum' | 'regNum' | 'alias' | 'engTrans'>> & {
-  nameReviews?: Pick<GrowerNameReview, 'kind' | 'source' | 'value'>[];
-};
+type SourcePlant = NamedPlant &
+  Partial<Pick<Plant, 'recNum' | 'regNum' | 'alias' | 'engTrans'>> & {
+    nameReviews?: Pick<GrowerNameReview, 'kind' | 'source' | 'value'>[];
+  };
 
 // Source cross-check only. RecNum never identifies a cultivar on its own.
-const reference: Record<number, [string, string]> = JSON.parse(readFileSync(new URL('../data/first-class-names.json', import.meta.url), 'utf8'));
+const reference: Record<number, [string, string]> = JSON.parse(
+  readFileSync(new URL('../data/first-class-names.json', import.meta.url), 'utf8'),
+);
 
 // Attested grower spellings are separate from the registry and from automatic proposals.
 const growerSpellings = new Map([
-  ['10693', {
-    listing: 'RM-Korolevskie Kruzheva',
-    text: 'РМ-Королевские Кружева',
-    source: 'https://forum.domfialki.ru/viewtopic.php?t=1492',
-  }],
+  [
+    '10693',
+    {
+      listing: 'RM-Korolevskie Kruzheva',
+      text: 'РМ-Королевские Кружева',
+      source: 'https://forum.domfialki.ru/viewtopic.php?t=1492',
+    },
+  ],
 ]);
 
 function sourceNames<T extends SourcePlant>(plant: T): T & NamedPlant {
@@ -27,8 +33,12 @@ function sourceNames<T extends SourcePlant>(plant: T): T & NamedPlant {
 
   let listing = plant.name;
   const additional: NameForm[] = [];
-  const add = (kind: NameForm['kind'], text?: string | null, metadata: Omit<NameForm, 'kind' | 'text'> = {}) => {
-    if (!text || text === listing || additional.some(form => form.text === text)) return;
+  const add = (
+    kind: NameForm['kind'],
+    text?: string | null,
+    metadata: Omit<NameForm, 'kind' | 'text'> = {},
+  ) => {
+    if (!text || text === listing || additional.some((form) => form.text === text)) return;
     additional.push({ kind, text, ...metadata });
   };
 
@@ -70,13 +80,15 @@ export function withNames<T extends SourcePlant>(record: T): Omit<T, 'nameReview
   if (!projected.names || !nameReviews.length) return projected;
 
   const { listing, additional } = projected.names;
-  projected.names.additional = additional.map(form => {
-    const latest = nameReviews.find(review => review.kind === form.kind);
+  projected.names.additional = additional.map((form) => {
+    const latest = nameReviews.find((review) => review.kind === form.kind);
     if (!latest || latest.source !== proposalSource(listing, form)) return form;
     const reviewed: NameForm = { kind: form.kind, text: latest.value, reviewed: true };
     // Handwritten labels may still carry either spelling. Keep these only as search keys.
     if (form.kind === 'cyrillic') {
-      reviewed.searchAliases = [form.text, form.variant].filter((text): text is string => text !== undefined && text !== latest.value);
+      reviewed.searchAliases = [form.text, form.variant].filter(
+        (text): text is string => text !== undefined && text !== latest.value,
+      );
     }
     return reviewed;
   });
@@ -108,49 +120,75 @@ export function userPlantWithNames<T extends { catalogPlant: SourcePlant | null 
   return { ...row, catalogPlant: catalogResult(row.catalogPlant, full) };
 }
 
-export function listWithNames<T extends { listPlants: { userPlant: { catalogPlant: SourcePlant | null } }[] }>(list: T, full = true) {
+export function listWithNames<
+  T extends { listPlants: { userPlant: { catalogPlant: SourcePlant | null } }[] },
+>(list: T, full = true) {
   return {
     ...list,
-    listPlants: list.listPlants.map(entry => !entry.userPlant.catalogPlant ? entry : ({
-      ...entry, userPlant: userPlantWithNames(entry.userPlant, full),
-    })),
+    listPlants: list.listPlants.map((entry) =>
+      !entry.userPlant.catalogPlant
+        ? entry
+        : {
+            ...entry,
+            userPlant: userPlantWithNames(entry.userPlant, full),
+          },
+    ),
   };
 }
 
 // Search the compact name fields before pagination so a match in any script
 // contributes once to the result count. Load photos and full records only for the page.
-export async function findCatalogPage(db: Pick<PrismaClient, 'plant'>, {
-  where, searchTerms, sortBy, orderBy, skip, limit, select, full,
-}: {
-  where: Prisma.PlantWhereInput;
-  searchTerms: string[];
-  sortBy: string;
-  orderBy?: Prisma.PlantOrderByWithRelationInput[];
-  skip: number;
-  limit: number;
-  select: ReturnType<typeof catalogReadSelect>;
-  full: boolean;
-}) {
+export async function findCatalogPage(
+  db: Pick<PrismaClient, 'plant'>,
+  {
+    where,
+    searchTerms,
+    sortBy,
+    orderBy,
+    skip,
+    limit,
+    select,
+    full,
+  }: {
+    where: Prisma.PlantWhereInput;
+    searchTerms: string[];
+    sortBy: string;
+    orderBy?: Prisma.PlantOrderByWithRelationInput[];
+    skip: number;
+    limit: number;
+    select: ReturnType<typeof catalogReadSelect>;
+    full: boolean;
+  },
+) {
   if (!searchTerms.length && sortBy !== 'name') {
     const [plants, total] = await Promise.all([
       db.plant.findMany({ where, orderBy, skip, take: limit, select }),
       db.plant.count({ where }),
     ]);
-    return { plants: plants.map(row => catalogResult(row, full)), total };
+    return { plants: plants.map((row) => catalogResult(row, full)), total };
   }
 
   const keys = searchTerms.map(searchKey);
   const rows = await db.plant.findMany({
-    where, orderBy,
-    select: { id: true, recNum: true, regNum: true, name: true, alias: true, engTrans: true, nameReviews: nameReviewSelect },
+    where,
+    orderBy,
+    select: {
+      id: true,
+      recNum: true,
+      regNum: true,
+      name: true,
+      alias: true,
+      engTrans: true,
+      nameReviews: nameReviewSelect,
+    },
   });
-  const matches = rows.map(withNames).filter(row => keys.every(key => matchName(row, key)));
+  const matches = rows.map(withNames).filter((row) => keys.every((key) => matchName(row, key)));
   if (sortBy === 'name') {
     const collator = new Intl.Collator('en', { sensitivity: 'base' });
     matches.sort((a, b) => collator.compare(namesFor(a).listing, namesFor(b).listing));
   }
-  const ids = matches.slice(skip, skip + limit).map(row => row.id);
+  const ids = matches.slice(skip, skip + limit).map((row) => row.id);
   const page = await db.plant.findMany({ where: { ...where, id: { in: ids } }, select });
-  const byId = new Map(page.map(plant => [plant.id, catalogResult(plant, full)]));
-  return { plants: ids.map(id => byId.get(id)).filter(row => row !== undefined), total: matches.length };
+  const byId = new Map(page.map((plant) => [plant.id, catalogResult(plant, full)]));
+  return { plants: ids.map((id) => byId.get(id)).filter((row) => row !== undefined), total: matches.length };
 }

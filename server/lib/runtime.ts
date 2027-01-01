@@ -11,11 +11,16 @@ export function validateRuntime(env: NodeJS.ProcessEnv) {
   if (env.NODE_ENV !== 'production') return;
   // The Worker reads private media with its own binding. Only omit the
   // API's write credentials as a pair when uploads are explicitly paused.
-  const readOnly = env.DISABLE_UPLOADS === 'true' &&
-    !env.R2_ACCESS_KEY_ID && !env.R2_SECRET_ACCESS_KEY;
+  const readOnly = env.DISABLE_UPLOADS === 'true' && !env.R2_ACCESS_KEY_ID && !env.R2_SECRET_ACCESS_KEY;
   for (const key of [
-    'DATABASE_URL', 'FRONTEND_URL', 'BETTER_AUTH_SECRET', 'RESEND_API_KEY',
-    'CF_ACCESS_ISSUER', 'CF_ACCESS_AUD', 'R2_ACCOUNT_ID', 'R2_BUCKET',
+    'DATABASE_URL',
+    'FRONTEND_URL',
+    'BETTER_AUTH_SECRET',
+    'RESEND_API_KEY',
+    'CF_ACCESS_ISSUER',
+    'CF_ACCESS_AUD',
+    'R2_ACCOUNT_ID',
+    'R2_BUCKET',
     ...(readOnly ? [] : ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']),
   ]) {
     if (!env[key]?.trim() || env[key]?.startsWith('REPLACE_')) {
@@ -23,8 +28,11 @@ export function validateRuntime(env: NodeJS.ProcessEnv) {
     }
   }
   const origin = new URL(env.FRONTEND_URL!);
-  if (origin.protocol !== 'https:' || origin.origin !== env.FRONTEND_URL ||
-      (env.BETTER_AUTH_URL && env.BETTER_AUTH_URL !== origin.origin)) {
+  if (
+    origin.protocol !== 'https:' ||
+    origin.origin !== env.FRONTEND_URL ||
+    (env.BETTER_AUTH_URL && env.BETTER_AUTH_URL !== origin.origin)
+  ) {
     throw new Error('Use the same HTTPS origin for the frontend and Better Auth');
   }
   if (env.BETTER_AUTH_SECRET!.length < 32) throw new Error('BETTER_AUTH_SECRET is too short');
@@ -59,7 +67,10 @@ export function accessGate(
       const token = req.get('X-Violetteer-Access');
       if (!token) return res.sendStatus(403);
       const { payload } = await jwtVerify(token, getKey, {
-        algorithms: ['RS256'], issuer, audience, requiredClaims: ['exp', 'sub'],
+        algorithms: ['RS256'],
+        issuer,
+        audience,
+        requiredClaims: ['exp', 'sub'],
       });
       req.tester = payload.sub;
     } catch {

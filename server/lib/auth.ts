@@ -18,16 +18,16 @@
  *    are allowed to make authentication requests
  */
 
-import { customSession } from "better-auth/plugins";
-import { catalogAccess } from "./auth-helpers.ts";
-import { betterAuth } from "better-auth";
-import { prismaAdapter } from "better-auth/adapters/prisma";
-import { createAuthMiddleware } from "better-auth/api";
-import { prisma } from "./prisma.ts";
-import { sendPasswordReset, sendVerificationEmail } from "./email.ts";
+import { customSession } from 'better-auth/plugins';
+import { catalogAccess } from './auth-helpers.ts';
+import { betterAuth } from 'better-auth';
+import { prismaAdapter } from 'better-auth/adapters/prisma';
+import { createAuthMiddleware } from 'better-auth/api';
+import { prisma } from './prisma.ts';
+import { sendPasswordReset, sendVerificationEmail } from './email.ts';
 
 // Vite in development and Cloudflare in staging both proxy /api on the UI origin.
-const FRONTEND_URL = process.env.FRONTEND_URL || "http://localhost:5173";
+const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const BASE_URL = process.env.BETTER_AUTH_URL || FRONTEND_URL;
 
 const userOptions = {
@@ -37,7 +37,7 @@ const userOptions = {
   user: {
     additionalFields: {
       isAdmin: {
-        type: "boolean",
+        type: 'boolean',
         input: false,
         defaultValue: false,
       },
@@ -51,21 +51,25 @@ export const auth = betterAuth({
   // build absolute reset/verify links in emails. Required for prod
   // deployments — better-auth warns if absent.
   baseURL: BASE_URL,
-  ...(process.env.NODE_ENV !== "production" && process.env.DEV_COOKIE_PREFIX && {
-    advanced: { cookiePrefix: process.env.DEV_COOKIE_PREFIX },
-  }),
+  ...(process.env.NODE_ENV !== 'production' &&
+    process.env.DEV_COOKIE_PREFIX && {
+      advanced: { cookiePrefix: process.env.DEV_COOKIE_PREFIX },
+    }),
 
   // Database configuration - uses your existing Prisma setup
   database: prismaAdapter(prisma, {
-    provider: "postgresql",
+    provider: 'postgresql',
   }),
 
   plugins: [
-    customSession(async ({ user, session }) => ({
-      user,
-      session,
-      catalog: await catalogAccess(prisma, user.id),
-    }), userOptions),
+    customSession(
+      async ({ user, session }) => ({
+        user,
+        session,
+        catalog: await catalogAccess(prisma, user.id),
+      }),
+      userOptions,
+    ),
   ],
 
   // Enable email/password authentication
@@ -118,7 +122,7 @@ export const auth = betterAuth({
   hooks: {
     after: createAuthMiddleware(async (ctx) => {
       // Only run after signup - create default lists for new users
-      if (ctx.path.startsWith("/sign-up")) {
+      if (ctx.path.startsWith('/sign-up')) {
         const newSession = ctx.context.newSession;
         if (newSession?.user?.id) {
           await createDefaultListsForUser(newSession.user.id);
@@ -143,16 +147,16 @@ async function createDefaultListsForUser(userId: string) {
       data: [
         {
           userId,
-          name: "My Collection",
-          description: "African violets I currently own",
-          color: "#4CAF50", // Green
+          name: 'My Collection',
+          description: 'African violets I currently own',
+          color: '#4CAF50', // Green
           isPublic: false,
         },
         {
           userId,
-          name: "Wishlist",
+          name: 'Wishlist',
           description: "Varieties I'd love to add to my collection",
-          color: "#E91E63", // Pink
+          color: '#E91E63', // Pink
           isPublic: false,
         },
       ],
@@ -160,7 +164,7 @@ async function createDefaultListsForUser(userId: string) {
     console.log(`Created default lists for user ${userId}`);
   } catch (error) {
     // Log but don't throw - we don't want to fail the signup
-    console.error("Error creating default lists:", error);
+    console.error('Error creating default lists:', error);
   }
 }
 

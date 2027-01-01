@@ -45,9 +45,11 @@ export type GeneratorClient = Omit<PrismaClient, 'listPlant' | 'plant'> & {
   };
   plant: Omit<PrismaClient['plant'], 'create' | 'findMany' | 'count'> & {
     create(args: { data: Prisma.PlantCreateInput & { isInCatalog: boolean } }): Promise<Plant>;
-    findMany(args: Omit<Prisma.PlantFindManyArgs, 'where'> & {
-      where?: Prisma.PlantWhereInput & { isInCatalog?: boolean };
-    }): Promise<Plant[]>;
+    findMany(
+      args: Omit<Prisma.PlantFindManyArgs, 'where'> & {
+        where?: Prisma.PlantWhereInput & { isInCatalog?: boolean };
+      },
+    ): Promise<Plant[]>;
     count(args?: { where: { imageUrl: { not: null } } }): Promise<number>;
   };
 };

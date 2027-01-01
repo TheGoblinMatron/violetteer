@@ -1,7 +1,7 @@
 import type { CatalogPlant, Photo } from '../../shared/api.ts';
 import type { DialogProps } from './props.ts';
 // PlantFormDialog.tsx - Dialog for adding/editing African violets with expandable fields
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -17,9 +17,9 @@ import {
   AccordionDetails,
   Checkbox,
   FormControlLabel,
-  Link
+  Link,
 } from '@mui/material';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 import { ExpandMore } from '@mui/icons-material';
 
 const habitOptions = [
@@ -32,79 +32,51 @@ const habitOptions = [
   'Standard Trailer',
   'Semiminiature Trailer',
   'Miniature Trailer',
-  'Saintpaulia species'
+  'Saintpaulia species',
 ];
 
-export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImageUploaded, photoOnly = false }: DialogProps & {
+type Props = DialogProps & {
   photoOnly?: boolean;
   onImageUploaded?: (photo: Photo) => void;
 } & (
-  | { plant: CatalogPlant; onSubmit: (plant: CatalogPlant) => void }
-  | { plant: null; onSubmit: (data: Omit<CatalogPlant, 'id'>) => void }
-)) {
+    | { plant: CatalogPlant; onSubmit: (plant: CatalogPlant) => void }
+    | { plant: null; onSubmit: (data: Omit<CatalogPlant, 'id'>) => void }
+  );
+
+export default function PlantFormDialog(props: Props) {
+  if (!props.open) return null;
+  return <Form key={props.plant?.id ?? 'new'} {...props} />;
+}
+
+function Form({ open, plant, onClose, onSubmit, onImageUploaded, photoOnly = false }: Props) {
   const { catalogFetch, fullCatalog } = useAuth();
   const isEditing = !!plant;
   // Admin authority survives expiry. Never submit blanks for fields that the
   // server omitted from an existing record.
   const identityOnly = isEditing && !fullCatalog;
-  const protectedName = !!plant && (!!plant.regNum || !!plant.names?.additional.some(form => form.kind === 'cyrillic'));
+  const protectedName =
+    !!plant && (!!plant.regNum || !!plant.names?.additional.some((form) => form.kind === 'cyrillic'));
   const converted = !!plant?.alias && plant.alias === plant.name;
   const proposedTranslation = /^Possibly:/i.test(plant?.engTrans ?? '');
-  
-  const [formData, setFormData] = useState({
-    name: '',
-    regNum: '',
-    regDate: '',
-    hybridizer: '',
-    habit: '',
-    blossom: '',
-    foliage: '',
-    altReg: '',
-    vintage: '',
-    engTrans: '',
-    alias: ''
-  });
+
+  const [formData, setFormData] = useState(() => ({
+    name: plant?.name || '',
+    regNum: plant?.regNum || '',
+    regDate: plant?.regDate || '',
+    hybridizer: plant?.hybridizer || '',
+    habit: plant?.habit || '',
+    blossom: plant?.blossom || '',
+    foliage: plant?.foliage || '',
+    altReg: plant?.altReg || '',
+    vintage: plant?.vintage || '',
+    engTrans: plant?.engTrans || '',
+    alias: plant?.alias || '',
+  }));
 
   const [uploading, setUploading] = useState(false);
   const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState('');
   const [affirmedOwnWork, setAffirmedOwnWork] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  useEffect(() => {
-    if (plant) {
-      setFormData({
-        name: plant.name || '',
-        regNum: plant.regNum || '',
-        regDate: plant.regDate || '',
-        hybridizer: plant.hybridizer || '',
-        habit: plant.habit || '',
-        blossom: plant.blossom || '',
-        foliage: plant.foliage || '',
-        altReg: plant.altReg || '',
-        vintage: plant.vintage || '',
-        engTrans: plant.engTrans || '',
-        alias: plant.alias || ''
-      });
-      setAffirmedOwnWork(false);
-      setUploadedPhotoUrl('');
-    } else {
-      setFormData({
-        name: '',
-        regNum: '',
-        regDate: '',
-        hybridizer: '',
-        habit: '',
-        blossom: '',
-        foliage: '',
-        altReg: '',
-        vintage: '',
-        engTrans: '',
-        alias: ''
-      });
-      setAffirmedOwnWork(false);
-      setUploadedPhotoUrl('');
-    }
-  }, [plant, open]);
 
   const handleChange = (field: keyof typeof formData) => (event: { target: { value: string } }) => {
     setFormData({ ...formData, [field]: event.target.value });
@@ -165,7 +137,7 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
     } else {
       onSubmit(formData);
     }
-    
+
     setFormData({
       name: '',
       regNum: '',
@@ -177,7 +149,7 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
       altReg: '',
       vintage: '',
       engTrans: '',
-      alias: ''
+      alias: '',
     });
     setAffirmedOwnWork(false);
     setUploadedPhotoUrl('');
@@ -185,131 +157,151 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
 
   return (
     <Dialog open={open} onClose={onClose} maxWidth="md" fullWidth>
-      <DialogTitle>{photoOnly ? 'Add a community photo' : isEditing ? 'Edit Cultivar' : 'Add Cultivar to Catalog'}</DialogTitle>
+      <DialogTitle>
+        {photoOnly ? 'Add a community photo' : isEditing ? 'Edit Cultivar' : 'Add Cultivar to Catalog'}
+      </DialogTitle>
       <DialogContent>
         <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
-          {!photoOnly && <>
-          <TextField
-            label="Cultivar Name"
-            value={converted ? plant.names?.listing : formData.name}
-            disabled={protectedName}
-            onChange={handleChange('name')}
-            required
-            fullWidth
-            helperText={protectedName ? 'Catalog name corrections require registry review.' : "e.g., Aca's Lady Jane or Зимова Казка"}
-          />
+          {!photoOnly && (
+            <>
+              <TextField
+                label="Cultivar Name"
+                value={converted ? plant.names?.listing : formData.name}
+                disabled={protectedName}
+                onChange={handleChange('name')}
+                required
+                fullWidth
+                helperText={
+                  protectedName
+                    ? 'Catalog name corrections require registry review.'
+                    : "e.g., Aca's Lady Jane or Зимова Казка"
+                }
+              />
 
-          <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
-            <TextField
-              label="AVSA Registration Number"
-              value={formData.regNum}
-              onChange={handleChange('regNum')}
-              fullWidth
-              helperText="e.g., 5037"
-            />
-            
-            {!identityOnly && <TextField
-              label="Registration Date"
-              value={formData.regDate}
-              onChange={handleChange('regDate')}
-              fullWidth
-              helperText="e.g., 1982-08-12"
-            />}
-          </Box>
-
-          {!identityOnly && <>
-          <TextField
-            label="Hybridizer"
-            value={formData.hybridizer}
-            onChange={handleChange('hybridizer')}
-            fullWidth
-            helperText="e.g., J. Brownlie, F. Tinari"
-          />
-
-          <Box sx={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 2 }}>
-            <TextField
-              select
-              label="Habit"
-              value={formData.habit}
-              onChange={handleChange('habit')}
-              fullWidth
-            >
-              <MenuItem value="">
-                <em>Select habit</em>
-              </MenuItem>
-              {habitOptions.map((option) => (
-                <MenuItem key={option} value={option}>
-                  {option}
-                </MenuItem>
-              ))}
-            </TextField>
-
-            <TextField
-              label="Vintage"
-              value={formData.vintage}
-              onChange={handleChange('vintage')}
-              fullWidth
-              helperText="Year"
-            />
-          </Box>
-
-          <TextField
-            label="Blossom Description"
-            value={formData.blossom}
-            onChange={handleChange('blossom')}
-            multiline
-            rows={2}
-            fullWidth
-            helperText="e.g., Semidouble pink."
-          />
-
-          <TextField
-            label="Foliage Description"
-            value={formData.foliage}
-            onChange={handleChange('foliage')}
-            multiline
-            rows={2}
-            fullWidth
-            helperText="e.g., Plain, quilted."
-          />
-
-          {/* Expandable section for additional fields */}
-          <Accordion>
-            <AccordionSummary expandIcon={<ExpandMore />}>
-              <Typography>Additional Information (Optional)</Typography>
-            </AccordionSummary>
-            <AccordionDetails>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <Box sx={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 2 }}>
                 <TextField
-                  label="English Translation"
-                  value={formData.engTrans}
-                  disabled={proposedTranslation}
-                  onChange={handleChange('engTrans')}
+                  label="AVSA Registration Number"
+                  value={formData.regNum}
+                  onChange={handleChange('regNum')}
                   fullWidth
-                  helperText={proposedTranslation ? 'Use Review grower names to correct this proposal.' : "For non-English names, e.g., 'Winter Fairy Tale'"}
+                  helperText="e.g., 5037"
                 />
 
-                <TextField
-                  label="Alias / Alternative Name"
-                  disabled={converted}
-                  value={formData.alias}
-                  onChange={handleChange('alias')}
-                  fullWidth
-                  helperText={converted ? 'The original listing is preserved here from the legacy import.' : 'Other names this cultivar is known by'}
-                />
-
-                <TextField
-                  label="Alternative Registration"
-                  value={formData.altReg}
-                  onChange={handleChange('altReg')}
-                  fullWidth
-                  helperText="e.g., CA 288, 1983"
-                />
+                {!identityOnly && (
+                  <TextField
+                    label="Registration Date"
+                    value={formData.regDate}
+                    onChange={handleChange('regDate')}
+                    fullWidth
+                    helperText="e.g., 1982-08-12"
+                  />
+                )}
               </Box>
-            </AccordionDetails>
-          </Accordion>
-          </>}
-          </>}
+
+              {!identityOnly && (
+                <>
+                  <TextField
+                    label="Hybridizer"
+                    value={formData.hybridizer}
+                    onChange={handleChange('hybridizer')}
+                    fullWidth
+                    helperText="e.g., J. Brownlie, F. Tinari"
+                  />
+
+                  <Box sx={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: 2 }}>
+                    <TextField
+                      select
+                      label="Habit"
+                      value={formData.habit}
+                      onChange={handleChange('habit')}
+                      fullWidth
+                    >
+                      <MenuItem value="">
+                        <em>Select habit</em>
+                      </MenuItem>
+                      {habitOptions.map((option) => (
+                        <MenuItem key={option} value={option}>
+                          {option}
+                        </MenuItem>
+                      ))}
+                    </TextField>
+
+                    <TextField
+                      label="Vintage"
+                      value={formData.vintage}
+                      onChange={handleChange('vintage')}
+                      fullWidth
+                      helperText="Year"
+                    />
+                  </Box>
+
+                  <TextField
+                    label="Blossom Description"
+                    value={formData.blossom}
+                    onChange={handleChange('blossom')}
+                    multiline
+                    rows={2}
+                    fullWidth
+                    helperText="e.g., Semidouble pink."
+                  />
+
+                  <TextField
+                    label="Foliage Description"
+                    value={formData.foliage}
+                    onChange={handleChange('foliage')}
+                    multiline
+                    rows={2}
+                    fullWidth
+                    helperText="e.g., Plain, quilted."
+                  />
+
+                  {/* Expandable section for additional fields */}
+                  <Accordion>
+                    <AccordionSummary expandIcon={<ExpandMore />}>
+                      <Typography>Additional Information (Optional)</Typography>
+                    </AccordionSummary>
+                    <AccordionDetails>
+                      <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+                        <TextField
+                          label="English Translation"
+                          value={formData.engTrans}
+                          disabled={proposedTranslation}
+                          onChange={handleChange('engTrans')}
+                          fullWidth
+                          helperText={
+                            proposedTranslation
+                              ? 'Use Review grower names to correct this proposal.'
+                              : "For non-English names, e.g., 'Winter Fairy Tale'"
+                          }
+                        />
+
+                        <TextField
+                          label="Alias / Alternative Name"
+                          disabled={converted}
+                          value={formData.alias}
+                          onChange={handleChange('alias')}
+                          fullWidth
+                          helperText={
+                            converted
+                              ? 'The original listing is preserved here from the legacy import.'
+                              : 'Other names this cultivar is known by'
+                          }
+                        />
+
+                        <TextField
+                          label="Alternative Registration"
+                          value={formData.altReg}
+                          onChange={handleChange('altReg')}
+                          fullWidth
+                          helperText="e.g., CA 288, 1983"
+                        />
+                      </Box>
+                    </AccordionDetails>
+                  </Accordion>
+                </>
+              )}
+            </>
+          )}
 
           <Box>
             <Typography variant="subtitle2" gutterBottom>
@@ -351,26 +343,26 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
             </Box>
             <FormControlLabel
               control={
-                <Checkbox
-                  checked={affirmedOwnWork}
-                  onChange={(e) => setAffirmedOwnWork(e.target.checked)}
-                />
+                <Checkbox checked={affirmedOwnWork} onChange={(e) => setAffirmedOwnWork(e.target.checked)} />
               }
               label="I took this photo myself and I'm granting Violetteer permission to display it on this site."
               sx={{ alignItems: 'flex-start', mt: 1 }}
             />
             <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4 }}>
-              Didn't take this photo yourself? We accept historical and permissioned photos through
-              our curators. Email <Link href="mailto:hello@violetteer.com">hello@violetteer.com</Link> to contribute.
+              Didn't take this photo yourself? We accept historical and permissioned photos through our
+              curators. Email <Link href="mailto:hello@violetteer.com">hello@violetteer.com</Link> to
+              contribute.
             </Typography>
           </Box>
         </Box>
       </DialogContent>
       <DialogActions>
         <Button onClick={onClose}>{photoOnly ? 'Close' : 'Cancel'}</Button>
-        {!photoOnly && <Button onClick={handleSubmit} variant="contained" color={isEditing ? 'primary' : 'success'}>
-          {isEditing ? 'Save Changes' : 'Add to Catalog'}
-        </Button>}
+        {!photoOnly && (
+          <Button onClick={handleSubmit} variant="contained" color={isEditing ? 'primary' : 'success'}>
+            {isEditing ? 'Save Changes' : 'Add to Catalog'}
+          </Button>
+        )}
       </DialogActions>
     </Dialog>
   );

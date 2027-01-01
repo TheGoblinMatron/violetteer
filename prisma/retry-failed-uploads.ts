@@ -30,7 +30,11 @@ const s3Client = new S3Client({
 /**
  * Upload a processed image to DO Spaces
  */
-async function uploadProcessed(buffer: Buffer, key: string, options: ResizeOptions & { quality?: number } = {}) {
+async function uploadProcessed(
+  buffer: Buffer,
+  key: string,
+  options: ResizeOptions & { quality?: number } = {},
+) {
   const { width, height, fit = 'cover', quality = 80 } = options;
 
   let processed = sharp(buffer);
@@ -41,14 +45,16 @@ async function uploadProcessed(buffer: Buffer, key: string, options: ResizeOptio
 
   const optimizedBuffer = await processed.toBuffer();
 
-  await s3Client.send(new PutObjectCommand({
-    Bucket: process.env.DO_SPACES_BUCKET,
-    Key: key,
-    Body: optimizedBuffer,
-    ContentType: 'image/webp',
-    ACL: 'public-read',
-    CacheControl: 'max-age=31536000',
-  }));
+  await s3Client.send(
+    new PutObjectCommand({
+      Bucket: process.env.DO_SPACES_BUCKET,
+      Key: key,
+      Body: optimizedBuffer,
+      ContentType: 'image/webp',
+      ACL: 'public-read',
+      CacheControl: 'max-age=31536000',
+    }),
+  );
 
   return `${process.env.DO_SPACES_CDN_URL}/${key}`;
 }
@@ -57,7 +63,7 @@ async function main() {
   console.log('🔄 Retrying Failed Catalog Photo Uploads\n');
 
   // Read all photo files
-  const files = fs.readdirSync(PHOTOS_DIR).filter(f => f.endsWith('.jpg'));
+  const files = fs.readdirSync(PHOTOS_DIR).filter((f) => f.endsWith('.jpg'));
 
   // Group photos by recNum
   const photosByRecNum: PhotoFiles = {};
@@ -70,7 +76,7 @@ async function main() {
     photosByRecNum[recNum].push({
       letter,
       filename: file,
-      path: path.join(PHOTOS_DIR, file)
+      path: path.join(PHOTOS_DIR, file),
     });
   }
 
@@ -80,7 +86,7 @@ async function main() {
 
   // Find missing recNums
   const allRecNums = Object.keys(photosByRecNum).map(Number);
-  const missing = allRecNums.filter(r => !mappedRecNums.has(r)).sort((a, b) => a - b);
+  const missing = allRecNums.filter((r) => !mappedRecNums.has(r)).sort((a, b) => a - b);
 
   console.log(`Total plants with photos: ${allRecNums.length}`);
   console.log(`Already uploaded: ${mappedRecNums.size}`);
@@ -100,9 +106,7 @@ async function main() {
 
   for (let i = 0; i < missing.length; i++) {
     const recNum = missing[i];
-    const photos = photosByRecNum[recNum]
-      .sort((a, b) => a.letter.localeCompare(b.letter))
-      .slice(0, 5); // Max 5 photos per plant
+    const photos = photosByRecNum[recNum].sort((a, b) => a.letter.localeCompare(b.letter)).slice(0, 5); // Max 5 photos per plant
 
     const urls: PhotoUrls = { main: [], thumb: [] };
     let plantFailed = false;
@@ -129,7 +133,9 @@ async function main() {
         urls.thumb.push(thumbUrl);
         uploaded++;
       } catch (error) {
-        console.error(`  ✗ Failed ${recNum}-${photo.letter}: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(
+          `  ✗ Failed ${recNum}-${photo.letter}: ${error instanceof Error ? error.message : String(error)}`,
+        );
         failed++;
         plantFailed = true;
       }
@@ -145,7 +151,9 @@ async function main() {
 
     // Progress
     const progress = Math.round(((i + 1) / missing.length) * 100);
-    process.stdout.write(`\r  Progress: ${i + 1}/${missing.length} (${progress}%) - Uploaded: ${uploaded}, Failed: ${failed}`);
+    process.stdout.write(
+      `\r  Progress: ${i + 1}/${missing.length} (${progress}%) - Uploaded: ${uploaded}, Failed: ${failed}`,
+    );
 
     // Save periodically
     if ((i + 1) % 10 === 0) {
@@ -177,7 +185,7 @@ async function main() {
         },
       });
       dbUpdated++;
-    } catch (error) {
+    } catch {
       // Plant might not exist in database
     }
   }

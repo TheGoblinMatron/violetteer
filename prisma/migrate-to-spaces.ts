@@ -31,7 +31,7 @@ const SPACES_MAPPING = '/Users/sara/Documents/FirstClass/photo-mapping-spaces.js
 // Parse command line args
 const args = process.argv.slice(2);
 const DRY_RUN = args.includes('--dry-run');
-const limitArg = args.find(a => a.startsWith('--limit='));
+const limitArg = args.find((a) => a.startsWith('--limit='));
 const LIMIT = limitArg ? parseInt(limitArg.split('=')[1]) : null;
 
 // Initialize S3 client for DO Spaces
@@ -48,7 +48,11 @@ const s3Client = new S3Client({
 /**
  * Upload a processed image to Spaces
  */
-async function uploadProcessed(buffer: Buffer, key: string, options: ResizeOptions & { quality?: number } = {}) {
+async function uploadProcessed(
+  buffer: Buffer,
+  key: string,
+  options: ResizeOptions & { quality?: number } = {},
+) {
   const { width, height, fit = 'cover', quality = 80 } = options;
 
   let processed = sharp(buffer);
@@ -64,14 +68,16 @@ async function uploadProcessed(buffer: Buffer, key: string, options: ResizeOptio
     return `${process.env.DO_SPACES_CDN_URL}/${key}`;
   }
 
-  await s3Client.send(new PutObjectCommand({
-    Bucket: process.env.DO_SPACES_BUCKET,
-    Key: key,
-    Body: optimizedBuffer,
-    ContentType: 'image/webp',
-    ACL: 'public-read',
-    CacheControl: 'max-age=31536000',
-  }));
+  await s3Client.send(
+    new PutObjectCommand({
+      Bucket: process.env.DO_SPACES_BUCKET,
+      Key: key,
+      Body: optimizedBuffer,
+      ContentType: 'image/webp',
+      ACL: 'public-read',
+      CacheControl: 'max-age=31536000',
+    }),
+  );
 
   return `${process.env.DO_SPACES_CDN_URL}/${key}`;
 }
@@ -94,7 +100,7 @@ function loadSpacesMapping(): PhotoMapping {
   if (fs.existsSync(SPACES_MAPPING)) {
     try {
       return JSON.parse(fs.readFileSync(SPACES_MAPPING, 'utf-8'));
-    } catch (error) {
+    } catch {
       console.warn('Warning: Could not parse existing Spaces mapping');
     }
   }
@@ -115,7 +121,9 @@ async function migratePhotos() {
     process.exit(1);
   }
 
-  const cloudinaryMapping: Record<string, string[]> = JSON.parse(fs.readFileSync(CLOUDINARY_MAPPING, 'utf-8'));
+  const cloudinaryMapping: Record<string, string[]> = JSON.parse(
+    fs.readFileSync(CLOUDINARY_MAPPING, 'utf-8'),
+  );
   const spacesMapping = loadSpacesMapping();
 
   const recNums = Object.keys(cloudinaryMapping);
@@ -184,7 +192,9 @@ async function migratePhotos() {
           newUrls.thumb.push(`${process.env.DO_SPACES_CDN_URL}/${baseKey}-thumb.jpg`);
         }
       } catch (error) {
-        console.error(`  Error processing ${cloudinaryUrl}: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(
+          `  Error processing ${cloudinaryUrl}: ${error instanceof Error ? error.message : String(error)}`,
+        );
         failed++;
       }
     }
@@ -197,7 +207,9 @@ async function migratePhotos() {
 
     // Progress update
     const pct = Math.round((processed / totalPlants) * 100);
-    process.stdout.write(`\r  Progress: ${processed}/${totalPlants} (${pct}%) - Skipped: ${skipped}, Failed: ${failed}`);
+    process.stdout.write(
+      `\r  Progress: ${processed}/${totalPlants} (${pct}%) - Skipped: ${skipped}, Failed: ${failed}`,
+    );
 
     // Save progress every 50 plants
     if (processed % 50 === 0 && !DRY_RUN) {
@@ -226,7 +238,7 @@ async function migratePhotos() {
             imageUrl: urls.main[0] || null,
             thumbnailUrl: urls.thumb[0] || null,
             featuredPhotos: urls.main,
-          }
+          },
         });
         dbUpdated++;
 
@@ -234,7 +246,9 @@ async function migratePhotos() {
           process.stdout.write(`\r  Updated ${dbUpdated} plants...`);
         }
       } catch (error) {
-        console.error(`  Error updating plant ${recNum}: ${error instanceof Error ? error.message : String(error)}`);
+        console.error(
+          `  Error updating plant ${recNum}: ${error instanceof Error ? error.message : String(error)}`,
+        );
       }
     }
 

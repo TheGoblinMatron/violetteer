@@ -38,12 +38,19 @@ test('free catalog selects are identical for summary and detail', () => {
 
 test('grant lookup uses only the account and an active, unrevoked time window', async () => {
   const now = new Date();
-  const prisma: Parameters<typeof catalogAccess>[0] = { catalogGrant: { findFirst({ where }) {
-    assert.deepEqual(where, {
-      userId: 'grower', startsAt: { lte: now }, expiresAt: { gt: now }, revokedAt: null,
-    });
-    return null;
-  } } };
+  const prisma: Parameters<typeof catalogAccess>[0] = {
+    catalogGrant: {
+      findFirst({ where }) {
+        assert.deepEqual(where, {
+          userId: 'grower',
+          startsAt: { lte: now },
+          expiresAt: { gt: now },
+          revokedAt: null,
+        });
+        return null;
+      },
+    },
+  };
   assert.deepEqual(await catalogAccess(prisma, undefined, now), { full: false, expiresAt: null });
   assert.deepEqual(await catalogAccess(prisma, 'grower', now), { full: false, expiresAt: null });
 });
@@ -57,21 +64,36 @@ function isolatedDatabase(t: test.TestContext) {
     execFileSync('pg_ctl', ['-D', db, '-m', 'fast', '-w', 'stop']);
     rmSync(dir, { recursive: true });
   });
-  execFileSync('initdb', ['-D', db, '-U', 'violet', '--auth-local=trust', '--auth-host=reject',
-    '--no-locale', '--encoding=UTF8']);
+  execFileSync('initdb', [
+    '-D',
+    db,
+    '-U',
+    'violet',
+    '--auth-local=trust',
+    '--auth-host=reject',
+    '--no-locale',
+    '--encoding=UTF8',
+  ]);
   execFileSync('pg_ctl', ['-D', db, '-l', join(dir, 'pg.log'), '-o', `-F -h '' -k '${dir}'`, '-w', 'start']);
   process.env.DATABASE_URL = `postgresql://violet@localhost/postgres?host=${encodeURIComponent(dir)}`;
   execFileSync('./node_modules/.bin/prisma', ['migrate', 'deploy']);
 }
 
-test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' }, async t => {
+test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' }, async (t) => {
   isolatedDatabase(t);
   Object.assign(process.env, {
-    BETTER_AUTH_SECRET: randomUUID(), BETTER_AUTH_URL: 'http://localhost:3001',
-    FRONTEND_URL: 'http://localhost:5173', RESEND_API_KEY: '', DO_SPACES_BUCKET: '',
-    R2_BUCKET: 'test-preview', R2_ACCOUNT_ID: 'b'.repeat(32), R2_ACCESS_KEY_ID: 'fake', R2_SECRET_ACCESS_KEY: 'fake',
+    BETTER_AUTH_SECRET: randomUUID(),
+    BETTER_AUTH_URL: 'http://localhost:3001',
+    FRONTEND_URL: 'http://localhost:5173',
+    RESEND_API_KEY: '',
+    DO_SPACES_BUCKET: '',
+    R2_BUCKET: 'test-preview',
+    R2_ACCOUNT_ID: 'b'.repeat(32),
+    R2_ACCESS_KEY_ID: 'fake',
+    R2_SECRET_ACCESS_KEY: 'fake',
     DISABLE_UPLOADS: 'false',
-    DO_SPACES_REGION: 'test', DO_SPACES_ENDPOINT: 'example.invalid',
+    DO_SPACES_REGION: 'test',
+    DO_SPACES_ENDPOINT: 'example.invalid',
   });
   const { prisma: db } = await import('../server/lib/prisma.ts');
   const { app } = await import('../server/index.ts');
@@ -89,21 +111,39 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
   const cookies: Record<string, string> = {};
   for (const id of ['free', 'paid', 'expired', 'admin']) {
     const email = `${id}@example.invalid`;
-    await db.user.create({ data: {
-      id, email, name: id, emailVerified: true, isAdmin: id === 'admin', isAvsaMember: id === 'admin',
-      accounts: { create: { id, accountId: id, providerId: 'credential', password: hash } },
-    } });
+    await db.user.create({
+      data: {
+        id,
+        email,
+        name: id,
+        emailVerified: true,
+        isAdmin: id === 'admin',
+        isAvsaMember: id === 'admin',
+        accounts: { create: { id, accountId: id, providerId: 'credential', password: hash } },
+      },
+    });
     const response = await fetch(base + '/auth/sign-in/email', {
-      method: 'POST', headers: { 'Content-Type': 'application/json', origin: process.env.FRONTEND_URL! },
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json', origin: process.env.FRONTEND_URL! },
       body: JSON.stringify({ email, password }),
     });
     assert.equal(response.status, 200);
-    cookies[id] = response.headers.getSetCookie().map(c => c.split(';')[0]).join('; ');
+    cookies[id] = response.headers
+      .getSetCookie()
+      .map((c) => c.split(';')[0])
+      .join('; ');
   }
-  async function request<T = unknown>(actor: string | null, path: string, status = 200, method = 'GET',
-    body?: unknown, headers?: Record<string, string>): Promise<T> {
+  async function request<T = unknown>(
+    actor: string | null,
+    path: string,
+    status = 200,
+    method = 'GET',
+    body?: unknown,
+    headers?: Record<string, string>,
+  ): Promise<T> {
     const response = await fetch(base + path, {
-      method, headers: { cookie: cookies[actor ?? ''] || '', 'Content-Type': 'application/json', ...headers },
+      method,
+      headers: { cookie: cookies[actor ?? ''] || '', 'Content-Type': 'application/json', ...headers },
       body: JSON.stringify(body),
     });
     assert.equal(response.status, status, `${actor} ${method} ${path} returned ${response.status}`);
@@ -113,97 +153,140 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
   const past = new Date(Date.now() - 60000);
   const future = new Date(Date.now() + 60000);
   const grant = { startsAt: past, expiresAt: future, grantedBy: 'test', source: 'test', reason: 'fixture' };
-  await db.catalogGrant.createMany({ data: [
-    { ...grant, userId: 'paid' }, { ...grant, userId: 'expired', expiresAt: new Date() },
-    { ...grant, userId: 'free', startsAt: future, expiresAt: new Date(+future + 1000) },
-    { ...grant, userId: 'admin', revokedAt: past },
-  ] });
-  await db.plant.create({ data: {
-    name: identity.name, regNum: identity.regNum, alias: 'Label', engTrans: 'Translation',
-    hybridizer: 'Restricted', description: 'Restricted description', recNum: 567,
-  } });
-  await db.plant.createMany({ data: [
-    { name: 'Hidden', contributionStatus: 'pending' },
-    { name: 'Rejected', contributionStatus: 'rejected' },
-    { name: 'Unregistered', contributionStatus: 'approved' },
-  ] });
+  await db.catalogGrant.createMany({
+    data: [
+      { ...grant, userId: 'paid' },
+      { ...grant, userId: 'expired', expiresAt: new Date() },
+      { ...grant, userId: 'free', startsAt: future, expiresAt: new Date(+future + 1000) },
+      { ...grant, userId: 'admin', revokedAt: past },
+    ],
+  });
+  await db.plant.create({
+    data: {
+      name: identity.name,
+      regNum: identity.regNum,
+      alias: 'Label',
+      engTrans: 'Translation',
+      hybridizer: 'Restricted',
+      description: 'Restricted description',
+      recNum: 567,
+    },
+  });
+  await db.plant.createMany({
+    data: [
+      { name: 'Hidden', contributionStatus: 'pending' },
+      { name: 'Rejected', contributionStatus: 'rejected' },
+      { name: 'Unregistered', contributionStatus: 'approved' },
+    ],
+  });
   for (const source of ['AVSA_SEEDED', 'ARCHIVE', 'USER', 'UNKNOWN']) {
-    await db.plantPhoto.create({ data: {
-      plantId: 1, source, userId: source === 'USER' ? 'expired' : null,
-      imageUrl: source + '-main', thumbnailUrl: source + '-thumb', attributionNote: 'Internal',
-    } });
+    await db.plantPhoto.create({
+      data: {
+        plantId: 1,
+        source,
+        userId: source === 'USER' ? 'expired' : null,
+        imageUrl: source + '-main',
+        thumbnailUrl: source + '-thumb',
+        attributionNote: 'Internal',
+      },
+    });
   }
   await db.plant.update({ where: { id: 1 }, data: { primaryPhotoId: 1 } });
 
-  await t.test('a private avatar survives the Worker round trip only for its owner until deletion', async t => {
-    const config: { r2_buckets: { bucket_name: string; binding: string }[] } = JSON.parse(readFileSync(new URL('../wrangler.json', import.meta.url), 'utf8'));
-    const bucket = config.r2_buckets.find(b => b.bucket_name === 'violetteer-preview');
-    assert.ok(bucket);
-    const objects = new Map<string, { body: Uint8Array<ArrayBuffer> }>();
-    t.mock.method(S3Client.prototype, 'send', async (command: PutObjectCommand | DeleteObjectCommand) => {
-      const { Bucket, Key } = command.input;
-      assert.ok(Key);
-      assert.equal(Bucket, 'test-preview');
-      if (command instanceof PutObjectCommand) {
-        assert.ok(command.input.Body instanceof Uint8Array);
-        objects.set(Key, { body: new Uint8Array(command.input.Body) });
+  await t.test(
+    'a private avatar survives the Worker round trip only for its owner until deletion',
+    async (t) => {
+      const config: { r2_buckets: { bucket_name: string; binding: string }[] } = JSON.parse(
+        readFileSync(new URL('../wrangler.json', import.meta.url), 'utf8'),
+      );
+      const bucket = config.r2_buckets.find((b) => b.bucket_name === 'violetteer-preview');
+      assert.ok(bucket);
+      const objects = new Map<string, { body: Uint8Array<ArrayBuffer> }>();
+      t.mock.method(S3Client.prototype, 'send', async (command: PutObjectCommand | DeleteObjectCommand) => {
+        const { Bucket, Key } = command.input;
+        assert.ok(Key);
+        assert.equal(Bucket, 'test-preview');
+        if (command instanceof PutObjectCommand) {
+          assert.ok(command.input.Body instanceof Uint8Array);
+          objects.set(Key, { body: new Uint8Array(command.input.Body) });
+        } else if (command instanceof DeleteObjectCommand) objects.delete(Key);
+        else assert.fail('Unexpected storage operation');
+      });
+      const get = t.mock.fn(async (key: string) => objects.get(key));
+      const env = { API_ORIGIN: 'https://test.ondigitalocean.app', [bucket.binding]: { get } };
+      const localFetch = globalThis.fetch;
+      t.mock.method(globalThis, 'fetch', (target: URL, init: RequestInit) =>
+        localFetch(new URL(target.pathname, base), { ...init, duplex: 'half' } as RequestInit),
+      );
+      function viaWorker(actor: string, path: string, method = 'GET', body?: BodyInit) {
+        return worker.fetch(
+          new Request(new URL(path, process.env.FRONTEND_URL), {
+            method,
+            body,
+            headers: { 'Cf-Access-Jwt-Assertion': 'test', cookie: cookies[actor] || '' },
+          }),
+          env,
+        );
       }
-      else if (command instanceof DeleteObjectCommand) objects.delete(Key);
-      else assert.fail('Unexpected storage operation');
-    });
-    const get = t.mock.fn(async (key: string) => objects.get(key));
-    const env = { API_ORIGIN: 'https://test.ondigitalocean.app', [bucket.binding]: { get } };
-    const localFetch = globalThis.fetch;
-    t.mock.method(globalThis, 'fetch', (target: URL, init: RequestInit) =>
-      localFetch(new URL(target.pathname, base), { ...init, duplex: 'half' } as RequestInit));
-    function viaWorker(actor: string, path: string, method = 'GET', body?: BodyInit) {
-      return worker.fetch(new Request(new URL(path, process.env.FRONTEND_URL), {
-        method, body, headers: { 'Cf-Access-Jwt-Assertion': 'test', cookie: cookies[actor] || '' },
-      }), env);
-    }
 
-    await db.user.update({ where: { id: 'free' }, data: { profileIsPublic: false } });
-    const image = await sharp({ create: { width: 40, height: 30, channels: 3, background: 'purple' } }).png().toBuffer();
-    const form = new FormData();
-    form.append('avatar', new Blob([new Uint8Array(image)], { type: 'image/png' }), 'test.png');
-    const endpoint = '/api/users/me/avatar';
-    const upload = await viaWorker('free', endpoint, 'POST', form);
-    assert.equal(upload.status, 200);
-    const path = (await upload.json()).image;
-    assert.equal(path, '/api/media/avatars/free.webp');
-    assert.equal((await viaWorker('visitor', path)).status, 401);
-    assert.equal((await viaWorker('paid', path)).status, 404);
-    assert.equal(get.mock.callCount(), 0);
-    const photo = await viaWorker('free', path);
-    assert.equal(photo.status, 200);
-    assert.equal(photo.headers.get('cache-control'), 'private, no-store');
-    const { format, width, height } = await sharp(await photo.arrayBuffer()).metadata();
-    assert.deepEqual([format, width, height], ['webp', 200, 200]);
-    assert.equal((await viaWorker('free', endpoint, 'DELETE')).status, 200);
-    assert.equal(objects.size, 0);
-    assert.equal((await viaWorker('free', path)).status, 404);
-    assert.equal(get.mock.callCount(), 1);
-  });
+      await db.user.update({ where: { id: 'free' }, data: { profileIsPublic: false } });
+      const image = await sharp({ create: { width: 40, height: 30, channels: 3, background: 'purple' } })
+        .png()
+        .toBuffer();
+      const form = new FormData();
+      form.append('avatar', new Blob([new Uint8Array(image)], { type: 'image/png' }), 'test.png');
+      const endpoint = '/api/users/me/avatar';
+      const upload = await viaWorker('free', endpoint, 'POST', form);
+      assert.equal(upload.status, 200);
+      const path = (await upload.json()).image;
+      assert.equal(path, '/api/media/avatars/free.webp');
+      assert.equal((await viaWorker('visitor', path)).status, 401);
+      assert.equal((await viaWorker('paid', path)).status, 404);
+      assert.equal(get.mock.callCount(), 0);
+      const photo = await viaWorker('free', path);
+      assert.equal(photo.status, 200);
+      assert.equal(photo.headers.get('cache-control'), 'private, no-store');
+      const { format, width, height } = await sharp(await photo.arrayBuffer()).metadata();
+      assert.deepEqual([format, width, height], ['webp', 200, 200]);
+      assert.equal((await viaWorker('free', endpoint, 'DELETE')).status, 200);
+      assert.equal(objects.size, 0);
+      assert.equal((await viaWorker('free', path)).status, 404);
+      assert.equal(get.mock.callCount(), 1);
+    },
+  );
 
   await t.test('private image reads enforce the current account grant for both sizes', async () => {
     const baseKey = 'archive-photos/1/abc';
     const imageUrl = '/api/media/' + baseKey + '-main.webp';
     const thumbnailUrl = '/api/media/' + baseKey + '-thumb.webp';
-    const photo = await db.plantPhoto.create({ data: { source: 'ARCHIVE', plantId: 1, imageUrl, thumbnailUrl } });
+    const photo = await db.plantPhoto.create({
+      data: { source: 'ARCHIVE', plantId: 1, imageUrl, thumbnailUrl },
+    });
     for (const path of [imageUrl, thumbnailUrl]) {
       const url = new URL(path, base);
       for (const actor of ['free', 'expired', 'admin', 'paid']) {
         const response = await fetch(url, { headers: { cookie: cookies[actor] } });
         assert.equal(response.status, actor === 'paid' ? 204 : 404);
-        assert.equal(response.headers.get('x-violetteer-media'), actor === 'paid' ? path.slice('/api/media/'.length) : null);
+        assert.equal(
+          response.headers.get('x-violetteer-media'),
+          actor === 'paid' ? path.slice('/api/media/'.length) : null,
+        );
       }
     }
     await db.plantPhoto.delete({ where: { id: photo.id } });
   });
 
   await t.test('visitor cannot browse, enumerate, or use mutations as a read', async () => {
-    for (const path of ['/plants', '/plants/all', '/plants/1', '/plants/1/photos',
-      '/plants/1/reviews', '/tags', '/lists', '/user-plants']) {
+    for (const path of [
+      '/plants',
+      '/plants/all',
+      '/plants/1',
+      '/plants/1/photos',
+      '/plants/1/reviews',
+      '/tags',
+      '/lists',
+      '/user-plants',
+    ]) {
       await request(null, path, 401);
     }
     await request(null, '/plants/1', 401, 'PUT', {});
@@ -214,51 +297,69 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     await t.test(`${actor} sees only identity and community contributions`, async () => {
       const result = await request<Page>(actor, '/plants?search=label,translation');
       assert.deepEqual(result.plants, [identity]);
-      assert.deepEqual(await request<PlantDetail[]>(actor, '/plants/all'), [identity, { id: 4, name: 'Unregistered', regNum: null }]);
+      assert.deepEqual(await request<PlantDetail[]>(actor, '/plants/all'), [
+        identity,
+        { id: 4, name: 'Unregistered', regNum: null },
+      ]);
       assert.deepEqual(await request(actor, '/plants/1'), identity);
       await request(actor, '/plants?tags=pink', 403);
       await request(actor, '/plants?hasPhotos=true', 403);
       await request(actor, '/tags', 403);
       const photos = await request<Photo[]>(actor, '/plants/1/photos');
-      assert.deepEqual(photos.map(p => p.imageUrl), ['USER-main']);
+      assert.deepEqual(
+        photos.map((p) => p.imageUrl),
+        ['USER-main'],
+      );
       assert.ok(!('userId' in photos[0]) && !('attributionNote' in photos[0]));
     });
   }
 
   await t.test('profile writes, membership and client claims cannot grant access', async () => {
     await request('free', '/users/me', 200, 'PUT', {
-      isAvsaMember: true, isAdmin: true, catalogGrants: { create: grant },
+      isAvsaMember: true,
+      isAdmin: true,
+      catalogGrants: { create: grant },
     });
     assert.deepEqual(await request('free', '/plants/1?fullCatalog=true'), identity);
     await request('free', '/plants/1', 403, 'PUT', {});
     await request('free', '/plants/1/photos', 410, 'POST', { imageUrl: 'AVSA_SEEDED-main' });
-    const review = await request<{ id: number }>('free', '/plants/1/reviews', 200, 'POST', { content: 'Grower review' });
+    const review = await request<{ id: number }>('free', '/plants/1/reviews', 200, 'POST', {
+      content: 'Grower review',
+    });
     await request('paid', '/reviews/' + review.id, 404, 'PUT', { content: 'Other account' });
     assert.deepEqual(await request('paid', '/plants/1/reviews'), [review]);
   });
 
-  await t.test('paid reads include descriptions and credited photos, never moderation or legacy data', async () => {
-    const detail = await request<PlantDetail>('paid', '/plants/1');
-    assert.equal(detail.description, 'Restricted description');
-    assert.equal(detail.hybridizer, 'Restricted');
-    assert.equal(detail.primaryPhoto?.thumbnailUrl, 'AVSA_SEEDED-thumb');
-    assert.ok(!('recNum' in detail));
-    assert.deepEqual(detail.photos?.map(p => p.source).sort(), ['ARCHIVE', 'AVSA_SEEDED', 'USER']);
-    assert.deepEqual(await request('paid', '/plants/1/photos'), detail.photos);
-    assert.equal((await request<PlantDetail[]>('paid', '/plants/all'))[0].description, detail.description);
-    assert.equal((await request<Page>('paid', '/plants?hasPhotos=true')).total, 1);
-    await request('paid', '/plants/2', 404);
-    await request('paid', '/plants/3', 404);
-    await request('paid', '/user-plants', 404, 'POST', { catalogPlantId: 2 });
-    await request('paid', '/plants/1', 403, 'PUT', {});
-    assert.deepEqual(await request('admin', '/plants/1', 200, 'PUT', {}), identity);
-  });
+  await t.test(
+    'paid reads include descriptions and credited photos, never moderation or legacy data',
+    async () => {
+      const detail = await request<PlantDetail>('paid', '/plants/1');
+      assert.equal(detail.description, 'Restricted description');
+      assert.equal(detail.hybridizer, 'Restricted');
+      assert.equal(detail.primaryPhoto?.thumbnailUrl, 'AVSA_SEEDED-thumb');
+      assert.ok(!('recNum' in detail));
+      assert.deepEqual(detail.photos?.map((p) => p.source).sort(), ['ARCHIVE', 'AVSA_SEEDED', 'USER']);
+      assert.deepEqual(await request('paid', '/plants/1/photos'), detail.photos);
+      assert.equal((await request<PlantDetail[]>('paid', '/plants/all'))[0].description, detail.description);
+      assert.equal((await request<Page>('paid', '/plants?hasPhotos=true')).total, 1);
+      await request('paid', '/plants/2', 404);
+      await request('paid', '/plants/3', 404);
+      await request('paid', '/user-plants', 404, 'POST', { catalogPlantId: 2 });
+      await request('paid', '/plants/1', 403, 'PUT', {});
+      assert.deepEqual(await request('admin', '/plants/1', 200, 'PUT', {}), identity);
+    },
+  );
 
   await t.test('admin reviews preserve the listing and respect account access', async () => {
-    const source = await db.plant.create({ data: {
-      name: 'ЕК-Белыи Танец', alias: 'EK-Belyi Tanets', recNum: 16809,
-      regNum: '10170', engTrans: 'Possibly: White Dance',
-    } });
+    const source = await db.plant.create({
+      data: {
+        name: 'ЕК-Белыи Танец',
+        alias: 'EK-Belyi Tanets',
+        recNum: 16809,
+        regNum: '10170',
+        engTrans: 'Possibly: White Dance',
+      },
+    });
     const { id, regNum } = source;
     const identityOnly = { id, name: source.alias, regNum };
     const queue = '/admin/name-reviews';
@@ -293,16 +394,25 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
   await t.test('expiry preserves personal history, isolates owners and clears nested data', async () => {
     const session = await request<Session>('paid', '/auth/get-session');
     assert.equal(session.catalog.full, true);
-    await request('free', '/lists', 409, 'GET', undefined, { 'X-Catalog-Scope': session.session.id + '/false' });
+    await request('free', '/lists', 409, 'GET', undefined, {
+      'X-Catalog-Scope': session.session.id + '/false',
+    });
     const list = await request<PlantList>('paid', '/lists', 200, 'POST', { name: 'My Collection' });
     const linked = await request<UserPlant>('paid', '/user-plants', 200, 'POST', {
-      catalogPlantId: 1, customNotes: 'my history', sourceNotes: 'gift',
+      catalogPlantId: 1,
+      customNotes: 'my history',
+      sourceNotes: 'gift',
     });
-    const noid = await request<UserPlant>('paid', '/user-plants', 200, 'POST', { customName: 'Private NOID' });
+    const noid = await request<UserPlant>('paid', '/user-plants', 200, 'POST', {
+      customName: 'Private NOID',
+    });
     const addPath = `/lists/${list.id}/user-plants/${linked.id}`;
     await request('paid', addPath, 200, 'POST');
     assert.equal(linked.catalogPlant?.primaryPhoto?.imageUrl, 'AVSA_SEEDED-main');
-    assert.equal((await request<PlantList[]>('paid', '/lists'))[0].listPlants[0].userPlant.catalogPlant?.description, linked.catalogPlant?.description);
+    assert.equal(
+      (await request<PlantList[]>('paid', '/lists'))[0].listPlants[0].userPlant.catalogPlant?.description,
+      linked.catalogPlant?.description,
+    );
     await request('free', '/lists/' + list.id, 404);
     await request('free', addPath, 404, 'POST');
     await request('free', '/user-plants/' + linked.id, 404, 'PUT', { customNotes: 'other' });
@@ -310,17 +420,38 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     assert.equal((await request<Page>('paid', '/plants?search=NOID')).total, 0);
 
     await db.catalogGrant.updateMany({ where: { userId: 'paid' }, data: { expiresAt: new Date() } });
-    await request('paid', '/plants', 409, 'GET', undefined, { 'X-Catalog-Scope': session.session.id + '/true' });
+    await request('paid', '/plants', 409, 'GET', undefined, {
+      'X-Catalog-Scope': session.session.id + '/true',
+    });
     assert.equal((await request<Session>('paid', '/auth/get-session')).catalog.full, false);
     const rows = await request<UserPlant[]>('paid', '/user-plants');
-    assert.deepEqual(rows.find(row => row.id === noid.id), noid);
+    assert.deepEqual(
+      rows.find((row) => row.id === noid.id),
+      noid,
+    );
     const expected = { ...linked, catalogPlant: identity };
-    assert.deepEqual(rows.find(row => row.id === linked.id), expected);
+    assert.deepEqual(
+      rows.find((row) => row.id === linked.id),
+      expected,
+    );
     assert.deepEqual((await request<PlantList[]>('paid', '/lists'))[0].listPlants[0].userPlant, expected);
-    assert.deepEqual((await request<PlantList>('paid', '/lists/' + list.id)).listPlants[0].userPlant, expected);
-    assert.deepEqual(await request<UserPlant>('paid', '/user-plants', 200, 'POST', { catalogPlantId: 1 }), expected);
-    assert.deepEqual((await request<UserPlant>('paid', '/user-plants/' + linked.id, 200, 'PUT', { customNotes: 'new' })).catalogPlant, identity);
-    assert.deepEqual((await request<UserPlant>('free', '/user-plants', 200, 'POST', { catalogPlantId: 1 })).catalogPlant, identity);
+    assert.deepEqual(
+      (await request<PlantList>('paid', '/lists/' + list.id)).listPlants[0].userPlant,
+      expected,
+    );
+    assert.deepEqual(
+      await request<UserPlant>('paid', '/user-plants', 200, 'POST', { catalogPlantId: 1 }),
+      expected,
+    );
+    assert.deepEqual(
+      (await request<UserPlant>('paid', '/user-plants/' + linked.id, 200, 'PUT', { customNotes: 'new' }))
+        .catalogPlant,
+      identity,
+    );
+    assert.deepEqual(
+      (await request<UserPlant>('free', '/user-plants', 200, 'POST', { catalogPlantId: 1 })).catalogPlant,
+      identity,
+    );
     await db.plant.update({ where: { id: 1 }, data: { contributionStatus: 'pending' } });
     const hidden = (await request<PlantList[]>('paid', '/lists'))[0].listPlants[0].userPlant;
     assert.equal(hidden.catalogPlant, null);

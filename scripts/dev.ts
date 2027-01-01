@@ -51,8 +51,8 @@ if (!localUrl) throw new Error('Vite did not report a local URL');
 const origin = new URL(localUrl).origin;
 process.env.FRONTEND_URL = origin;
 process.env.BETTER_AUTH_URL = origin;
-process.env.DEV_COOKIE_PREFIX = 'violetteer-' + createHash('sha256')
-  .update(process.cwd()).digest('hex').slice(0, 16);
+process.env.DEV_COOKIE_PREFIX =
+  'violetteer-' + createHash('sha256').update(process.cwd()).digest('hex').slice(0, 16);
 app = (await import('../server/index.ts')).app;
 
 console.log(`API: ${target}`);

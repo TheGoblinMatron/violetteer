@@ -3,14 +3,25 @@ import type { ListActions, Lists, UserPlants, CreateCustomPlant } from './props.
 // ListView.tsx - Display plants in a specific list
 import { Container, Typography, Box, IconButton, TextField, Button, Chip } from '@mui/material';
 import { Close, Edit, Save, Cancel, Public, Lock, Settings, Add, Print } from '@mui/icons-material';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 import { useState } from 'react';
 import PlantCard from './PlantCard.tsx';
 import CreateListDialog from './CreateListDialog.tsx';
 import AddPlantToListDialog from './AddPlantToListDialog.tsx';
 import PrintLabelsDialog from './PrintLabelsDialog.tsx';
 
-export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUserPlant, onAddToList, onUpdateList, onDeleteList, onCreateCustomPlant, lists, allPlantsLoading }: ListActions & {
+export default function ListView({
+  list,
+  allPlants,
+  onRemoveFromList,
+  onUpdateUserPlant,
+  onAddToList,
+  onUpdateList,
+  onDeleteList,
+  onCreateCustomPlant,
+  lists,
+  allPlantsLoading,
+}: ListActions & {
   list: PlantList;
   allPlants: CatalogPlant[];
   allPlantsLoading: boolean;
@@ -91,11 +102,7 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
                 variant="outlined"
                 color={list.isPublic ? 'primary' : 'default'}
               />
-              <IconButton
-                size="small"
-                onClick={() => setShowEditDialog(true)}
-                title="Edit list settings"
-              >
+              <IconButton size="small" onClick={() => setShowEditDialog(true)} title="Edit list settings">
                 <Settings fontSize="small" />
               </IconButton>
             </Box>
@@ -106,12 +113,7 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
             )}
           </Box>
 
-          <Button
-            variant="contained"
-            color="success"
-            startIcon={<Add />}
-            onClick={handleAddPlantClick}
-          >
+          <Button variant="contained" color="success" startIcon={<Add />} onClick={handleAddPlantClick}>
             Add Plants
           </Button>
         </Box>
@@ -158,11 +160,7 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
               variant="outlined"
               color={list.isPublic ? 'primary' : 'default'}
             />
-            <IconButton 
-              size="small"
-              onClick={() => setShowEditDialog(true)}
-              title="Edit list settings"
-            >
+            <IconButton size="small" onClick={() => setShowEditDialog(true)} title="Edit list settings">
               <Settings fontSize="small" />
             </IconButton>
           </Box>
@@ -172,21 +170,14 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
             </Typography>
           )}
         </Box>
-        
+
         <Box sx={{ display: 'flex', gap: 1 }}>
-          {fullCatalog && <Button
-            variant="outlined"
-            startIcon={<Print />}
-            onClick={() => setShowPrintDialog(true)}
-          >
-            Print Labels
-          </Button>}
-          <Button
-            variant="contained"
-            color="success"
-            startIcon={<Add />}
-            onClick={handleAddPlantClick}
-          >
+          {fullCatalog && (
+            <Button variant="outlined" startIcon={<Print />} onClick={() => setShowPrintDialog(true)}>
+              Print Labels
+            </Button>
+          )}
+          <Button variant="contained" color="success" startIcon={<Add />} onClick={handleAddPlantClick}>
             Add Plants
           </Button>
         </Box>
@@ -194,7 +185,13 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
 
       <div className="plant-grid personal-grid">
         {list.listPlants.map((listPlant) => {
-          const getPlantDisplay = (lp: ListEntry) => lp.userPlant.catalogPlant ?? { name: lp.userPlant.customName || 'Unavailable cultivar', hybridizer: lp.userPlant.customHybridizer, habit: lp.userPlant.customHabit, primaryPhoto: null };
+          const getPlantDisplay = (lp: ListEntry) =>
+            lp.userPlant.catalogPlant ?? {
+              name: lp.userPlant.customName || 'Unavailable cultivar',
+              hybridizer: lp.userPlant.customHybridizer,
+              habit: lp.userPlant.customHabit,
+              primaryPhoto: null,
+            };
           const plantDisplay = getPlantDisplay(listPlant);
           const customNotes = listPlant.userPlant?.customNotes;
           return (
@@ -280,11 +277,21 @@ export default function ListView({ list, allPlants, onRemoveFromList, onUpdateUs
       />
 
       {/* Print Labels Dialog */}
-      {fullCatalog && <PrintLabelsDialog
-        open={showPrintDialog}
-        onClose={() => setShowPrintDialog(false)}
-        plants={list.listPlants.map(lp => lp.userPlant.catalogPlant ?? { name: lp.userPlant.customName || 'Unavailable cultivar', hybridizer: lp.userPlant.customHybridizer, habit: lp.userPlant.customHabit, primaryPhoto: null })}
-      />}
+      {fullCatalog && (
+        <PrintLabelsDialog
+          open={showPrintDialog}
+          onClose={() => setShowPrintDialog(false)}
+          plants={list.listPlants.map(
+            (lp) =>
+              lp.userPlant.catalogPlant ?? {
+                name: lp.userPlant.customName || 'Unavailable cultivar',
+                hybridizer: lp.userPlant.customHybridizer,
+                habit: lp.userPlant.customHabit,
+                primaryPhoto: null,
+              },
+          )}
+        />
+      )}
     </Container>
   );
 }
