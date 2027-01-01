@@ -60,6 +60,7 @@
     serif;
   letter-spacing: -1px;
   color: var(--heading);
+  text-decoration: none;
 }
 
 .site-tabs {
