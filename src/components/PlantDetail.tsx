@@ -20,6 +20,7 @@ import {
   Box,
   Paper,
   IconButton,
+  Link,
   Chip,
   TextField,
   Tooltip,
@@ -66,8 +67,8 @@ export default function PlantDetail({
   const navigate = useNavigate();
   const [showEditDialog, setShowEditDialog] = useState(false);
   const [showCreateListDialog, setShowCreateListDialog] = useState(false);
-  const [editingNotes, setEditingNotes] = useState<Record<number, boolean>>({});
-  const [notesValues, setNotesValues] = useState<Record<number, string>>({});
+  // A plant can appear in several lists. Keep one draft and open it only in the chosen row.
+  const [drafts, setDrafts] = useState<Record<number, { entryId: number; text: string } | undefined>>({});
   const [plantDetails, setPlantDetails] = useState<Detail | null>(null);
   const { isAdmin, fullCatalog, catalogFetch, readOnly, usingSnapshot } = useAuth();
   const [revision, setRevision] = useState(0);
@@ -136,23 +137,16 @@ export default function PlantDetail({
 
   if (!plant) return <div role="status">Loading cultivar…</div>;
 
-  // Notes editing handlers
-  const handleStartEditNotes = (listPlantId: number, currentNotes: string | null) => {
-    setEditingNotes({ ...editingNotes, [listPlantId]: true });
-    setNotesValues({ ...notesValues, [listPlantId]: currentNotes || '' });
+  const closeNotes = (userPlantId: number) => {
+    const draft = drafts[userPlantId];
+    setDrafts((current) =>
+      current[userPlantId] === draft ? { ...current, [userPlantId]: undefined } : current,
+    );
   };
 
-  const handleSaveNotes = async (listId: number, plantId: number, listPlantId: number) => {
-    const list = lists.find((l) => l.id === listId);
-    const listPlant = list?.listPlants?.find((lp) => lp.userPlant?.catalogPlantId === plantId);
-    if (listPlant?.userPlant) {
-      await onUpdateUserPlant(listPlant.userPlant.id, { customNotes: notesValues[listPlantId] });
-    }
-    setEditingNotes({ ...editingNotes, [listPlantId]: false });
-  };
-
-  const handleCancelEdit = (listPlantId: number) => {
-    setEditingNotes({ ...editingNotes, [listPlantId]: false });
+  const handleSaveNotes = async (userPlantId: number, text: string) => {
+    const saved = await onUpdateUserPlant(userPlantId, { customNotes: text });
+    if (saved) closeNotes(userPlantId);
   };
 
   // Plant CRUD handlers
@@ -478,6 +472,7 @@ export default function PlantDetail({
                 const isInList = plantListIds.includes(list.id);
                 const listPlant = list.listPlants?.find((lp) => lp.userPlant?.catalogPlantId === plant.id);
 
+                const draft = listPlant && drafts[listPlant.userPlantId];
                 return (
                   <Box key={list.id} sx={{ mt: 1.5 }}>
                     <Box
@@ -516,19 +511,20 @@ export default function PlantDetail({
                     {/* Inline notes for lists the plant is in */}
                     {isInList && listPlant && listPlant.userPlant && (
                       <Box sx={{ ml: 3.5, mt: 0.5 }}>
-                        {editingNotes[listPlant.userPlant.id] ? (
+                        {draft?.entryId === listPlant.id ? (
                           <Box>
                             <TextField
                               autoFocus
+                              slotProps={{ htmlInput: { 'aria-label': `Notes in ${list.name}` } }}
                               fullWidth
                               size="small"
                               multiline
                               rows={2}
-                              value={notesValues[listPlant.userPlant.id] || ''}
+                              value={draft.text}
                               onChange={(e) =>
-                                setNotesValues({
-                                  ...notesValues,
-                                  [listPlant.userPlant.id]: e.target.value,
+                                setDrafts({
+                                  ...drafts,
+                                  [listPlant.userPlantId]: { ...draft, text: e.target.value },
                                 })
                               }
                               placeholder="Add notes..."
@@ -539,7 +535,7 @@ export default function PlantDetail({
                                 size="small"
                                 variant="contained"
                                 disabled={readOnly}
-                                onClick={() => handleSaveNotes(list.id, plant.id, listPlant.userPlant.id)}
+                                onClick={() => handleSaveNotes(listPlant.userPlantId, draft.text)}
                                 sx={{ minWidth: 0, px: 1.5 }}
                               >
                                 Save
@@ -547,7 +543,7 @@ export default function PlantDetail({
                               <Button
                                 size="small"
                                 disabled={readOnly}
-                                onClick={() => handleCancelEdit(listPlant.userPlant.id)}
+                                onClick={() => closeNotes(listPlant.userPlantId)}
                                 sx={{ minWidth: 0, px: 1 }}
                               >
                                 Cancel
@@ -555,26 +551,29 @@ export default function PlantDetail({
                             </Box>
                           </Box>
                         ) : (
-                          <Typography
+                          <Link
+                            component="button"
+                            type="button"
+                            disabled={readOnly}
                             variant="caption"
                             color="text.secondary"
+                            underline="hover"
                             sx={{
-                              cursor: 'pointer',
-                              fontStyle: listPlant.userPlant?.customNotes ? 'normal' : 'italic',
-                              '&:hover': { textDecoration: 'underline' },
+                              textAlign: 'left',
+                              fontStyle: listPlant.userPlant.customNotes ? 'normal' : 'italic',
                             }}
-                            onClick={
-                              readOnly
-                                ? undefined
-                                : () =>
-                                    handleStartEditNotes(
-                                      listPlant.userPlant.id,
-                                      listPlant.userPlant?.customNotes,
-                                    )
+                            onClick={() =>
+                              setDrafts({
+                                ...drafts,
+                                [listPlant.userPlantId]: {
+                                  entryId: listPlant.id,
+                                  text: draft?.text ?? listPlant.userPlant.customNotes ?? '',
+                                },
+                              })
                             }
                           >
-                            {listPlant.userPlant?.customNotes || 'Add notes...'}
-                          </Typography>
+                            {listPlant.userPlant.customNotes || 'Add notes...'}
+                          </Link>
                         )}
                       </Box>
                     )}
