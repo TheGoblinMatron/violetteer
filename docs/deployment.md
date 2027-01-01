@@ -7,7 +7,7 @@ This setup is for invited testers using synthetic data. Keep the preview separat
 [GitHub Actions](../.github/workflows/preview.yml) tests pull requests into `main` and every push to `main`. Four checks run in parallel without hosting credentials.
 
 - **quality** runs repository-wide ESLint and Prettier checks.
-- **tests** exercises the catalog and migrations on disposable PostgreSQL.
+- **tests** starts `npm run dev` immediately after the locked install and checks that the proxied API rejects an anonymous request. It then exercises the catalog and migrations on disposable PostgreSQL.
 - **build** runs strict TypeScript checks, builds the frontend and validates the Worker with a dry run.
 - **container** tests the actual release image with TLS.
 

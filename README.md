@@ -24,10 +24,10 @@ For a shared local demo database, keep synthetic catalog images in `demo-photos.
 
 Use npm with Node.js 26.x (`nvm use` from the repository root). The API uses PostgreSQL. The frontend build and automated tests work without a database or credentials.
 
-1. Review dependencies with the installation skill before running `npm run install:safe` from the repository root. The project blocks lifecycle scripts by default in `.npmrc`. The setup command runs `npm install`, rebuilds only the allowlisted packages and generates the Prisma client. If you use `npm ci` instead, run `./node_modules/.bin/prisma generate` afterward. Review any lockfile changes.
+1. Review dependencies with the installation skill before running `npm run install:safe` from the repository root. The project blocks lifecycle scripts by default in `.npmrc`. The setup command runs `npm install`, rebuilds only the allowlisted packages and generates the Prisma client. For a locked install, use `npm ci`. Review any lockfile changes.
 2. For the API, copy `.env.example` to `.env` if absent. Point `DATABASE_URL` at a dedicated local PostgreSQL database. Check for a shell override before applying migrations. Keep credentials local.
 3. Run `./node_modules/.bin/prisma migrate deploy` against the dedicated development database before starting the API. This applies pending migrations, including the nullable `Account.idToken` column required by Better Auth. Skip seeding for normal setup. The seed script deletes existing data.
-4. Run `npm run dev` and open the **Local** URL it prints. Ctrl+C stops both Vite and the API.
+4. Run `npm run dev` and open the **Local** URL it prints. The command generates Prisma Client before starting Vite and the API, even after a plain `npm install` with lifecycle scripts disabled. Ctrl+C stops both servers.
 
 Run the same command in each configured worktree. Vite starts at port 5173 and tries the next available port. The API tries 3001 and falls back to an OS-assigned loopback port. Each Vite server proxies `/api` to its own API. The launcher sets the frontend and auth URLs for that process and gives each worktree its own sign-in cookies. No port edits are needed in `.env`.
 
