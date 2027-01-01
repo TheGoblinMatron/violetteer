@@ -16,6 +16,7 @@ type Status = {
   signedOut: boolean;
   full: boolean;
   preference?: Settings | null;
+  pendingMode?: Mode;
   meta?: Records['meta'] | null;
   read?: ReturnType<typeof createReader> | null;
 };
@@ -55,6 +56,7 @@ let records: Records | null;
 let pending: Promise<void>;
 let identity: Identity | null;
 let generation = 0;
+let modeTimer: ReturnType<typeof setTimeout> | undefined;
 const lock = async <T>(work: () => Promise<T>) =>
   navigator.locks ? navigator.locks.request('violetteer-sync', work) : work();
 const publish = (patch: Partial<Status>) => {
@@ -98,7 +100,9 @@ async function restore() {
         );
         if (version !== generation) return;
         const inventory = data.photos?.items || [];
-        const items = downloadable(inventory);
+        // Only restore uses the last run's 404s. A new sync always tries uncached URLs.
+        const missing = new Set(data.meta.missingPhotoKeys);
+        const items = downloadable(inventory).filter((item) => !missing.has(keyFor(item)));
         const count = items.filter((item) => keys.has(keyFor(item))).length;
         publish({
           count,
@@ -120,7 +124,27 @@ async function restore() {
 if (current.signedOut) configure(null, null, 'logout');
 else restore();
 
+// Both settings surfaces share the selection, even if the popover closes mid-click.
+export function selectDownloadMode(account: string, mode: Mode) {
+  const saved = current.preference;
+  if (!saved || saved.account !== account || current.signedOut) return;
+  clearTimeout(modeTimer);
+  if (saved.photos === (mode === 'photos')) {
+    publish({ pendingMode: undefined });
+    return;
+  }
+  publish({ pendingMode: mode });
+  modeTimer = setTimeout(() => {
+    if (preferenceFor()?.account !== account) {
+      publish({ pendingMode: undefined });
+      return;
+    }
+    void configure(account, mode);
+  }, 300);
+}
+
 function cancel() {
+  clearTimeout(modeTimer);
   generation++;
   active?.abort();
 }
@@ -138,17 +162,28 @@ export async function configure(
     else localStorage.removeItem(preferenceKey);
     if (signOut) localStorage.setItem(logout, 'pending');
   } catch (error) {
-    if (settings) return failure(error);
+    if (settings) {
+      clearTimeout(modeTimer);
+      publish({ pendingMode: undefined });
+      return failure(error);
+    }
     // Continue clearing memory and IndexedDB even if preferences are blocked.
   }
   cancel();
   const version = generation;
   const keep = settings && records?.meta.account === account;
+  // Data only still uses the inventory for online images. Drop the cached files
+  // without tearing down the catalog reader or refetching already saved records.
+  const dataReady =
+    keep &&
+    !settings.photos &&
+    (!navigator.onLine || ['ready', 'photos', 'incomplete'].includes(current.phase));
   if (!keep) records = null;
   publish({
+    pendingMode: undefined,
     preference: settings,
     loading: false,
-    phase: 'idle',
+    phase: !settings ? 'idle' : dataReady ? 'ready' : 'records',
     count: 0,
     total: 0,
     missing: 0,
@@ -156,7 +191,7 @@ export async function configure(
     ...(!keep && { read: null, meta: null, full: false }),
   });
   if (signOut) identity = null;
-  if (settings && !navigator.onLine && !identity) publish({ phase: 'paused' });
+  if (settings && !dataReady && !navigator.onLine) publish({ phase: 'paused' });
   try {
     await lock(async () => {
       if (!settings) {
@@ -166,15 +201,11 @@ export async function configure(
           wishlist: null,
           ...(!retainCatalog && { catalog: null, photos: null }),
         });
-      } else if (!settings.photos) {
-        await transact({ photos: null });
       }
       if (!retainCatalog && !settings?.photos) await caches.delete(photoCache);
     });
     if (version !== generation) return;
-    if (keep && records && !settings.photos) install({ ...records, photos: undefined });
-
-    if (settings) {
+    if (settings && !dataReady) {
       navigator.storage?.persist?.().catch(() => {});
       sync();
     }
@@ -208,6 +239,7 @@ export function connect(
 
 export function restrict() {
   cancel();
+  if (current.pendingMode) publish({ pendingMode: undefined });
   if (!records) return;
   const meta = { ...records.meta, full: false };
   install({ ...records, meta });
@@ -244,11 +276,19 @@ async function refresh(settings: Settings, signal: AbortSignal, user: Identity, 
   channel?.postMessage('records');
   if (settings.photos && full && data.photos) {
     const inventory = data.photos.items;
-    const complete = await syncPhotos(inventory, signal, (count, total) => {
+    const { complete, missingKeys } = await syncPhotos(inventory, signal, (count, total) => {
       if (!signal.aborted) publish({ count, total, missing: inventory.length - total });
     });
     signal.throwIfAborted();
+    if (missingKeys.length) {
+      const meta = { ...data.meta, missingPhotoKeys: missingKeys };
+      await transact({ meta });
+      signal.throwIfAborted();
+      data.meta = meta;
+      publish({ meta });
+    }
     publish({ phase: complete ? 'ready' : 'incomplete' });
+    channel?.postMessage('records');
   }
 }
 

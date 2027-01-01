@@ -27,7 +27,7 @@ export function thumbnailDownloader(signal: AbortSignal) {
   let nextStart = 0;
   let stopped = false;
   let throttles = 0;
-  async function download(url: string) {
+  async function download(url: string): Promise<Response | 'missing' | undefined> {
     for (let attempt = 0; attempt < 3; attempt++) {
       while (!stopped && nextStart > Date.now()) await wait(nextStart - Date.now(), signal);
       signal.throwIfAborted();
@@ -54,6 +54,7 @@ export function thumbnailDownloader(signal: AbortSignal) {
       }
       // Release unused response bodies before retrying or continuing the queue.
       void response.body?.cancel().catch(() => {});
+      if (response.status === 404) return 'missing';
       if (response.status === 429 || (response.status === 503 && response.headers.has('Retry-After'))) {
         const delay = retryDelay(response, 60_000);
         // Concurrent requests from the same round share a single retry.

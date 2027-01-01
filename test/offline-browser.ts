@@ -10,7 +10,9 @@ export async function checkBrowser(app: express.Express, url: string, password: 
   assert.ok(['chromium', 'firefox', 'webkit'].includes(engine));
   const playwright = createRequire(import.meta.url)('playwright-core');
   let missingOnce = false;
-  app.get('/AVSA_SEEDED-thumb', (_req, res) => {
+  let holdPhoto: Promise<void> | undefined;
+  app.get('/AVSA_SEEDED-thumb', async (_req, res) => {
+    await holdPhoto;
     if (missingOnce) {
       missingOnce = false;
       return res.sendStatus(404);
@@ -38,7 +40,8 @@ export async function checkBrowser(app: express.Express, url: string, password: 
         },
       });
     });
-    await blocked.goto(url + '/settings');
+    await blocked.goto(url + '/');
+    await blocked.getByRole('button', { name: 'Offline access off' }).click();
     await blocked.getByLabel('Offline access', { exact: true }).click();
     await blocked.getByText(/check browser storage permissions/i).waitFor({ timeout: 5000 });
     await blocked.close();
@@ -92,14 +95,13 @@ export async function checkBrowser(app: express.Express, url: string, password: 
         throw new DOMException('full', 'QuotaExceededError');
       };
     });
-    await page.getByLabel('Data and listing photos').check();
+    await page.getByRole('radio', { name: 'Data and listing photos' }).check();
     await page.getByRole('button', { name: 'Offline storage full' }).click();
     await page.getByRole('button', { name: 'Retry' }).click();
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Available offline' }).waitFor();
     await page.getByRole('button', { name: 'Available offline' }).click();
-    await page.getByText(/Listing photos · 1 of 1/).waitFor();
-    await page.getByText(/Catalog photos without offline thumbnails · 1/).waitFor();
+    await page.getByText(/Listing photos · 1 of 1 · 1 missing/).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(requests, 4, 'initial records, retry, photos, retry');
     await page.getByRole('button', { name: 'Available offline' }).click();
@@ -107,23 +109,103 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Available offline' }).waitFor();
     assert.equal(requests, 5);
-    await page.getByLabel('Data only').check();
-    await page.getByRole('button', { name: 'Available offline' }).waitFor();
-    await page.waitForFunction(async () => !(await caches.keys()).includes('violetteer-thumbnails-v1'));
-    missingOnce = true;
-    await page.getByLabel('Data and listing photos').check();
-    await page.getByRole('button', { name: 'Photo download incomplete' }).click();
-    await page.getByText(/1 photo failed to download/).waitFor();
-    await page.getByRole('button', { name: 'Retry' }).click();
+    const panel = page.locator('[role="dialog"][aria-label="Offline settings"]');
+    const cloud = page.getByRole('button', { name: 'Available offline' });
+    await cloud.click();
+    const photos = panel.getByLabel('Data and listing photos');
+    const dataOnly = panel.getByLabel('Data only');
+    assert.ok(await photos.isChecked());
+    // Rapid changes update selection without restarting sync or clearing saved images.
+    await dataOnly.check();
+    assert.ok(await panel.getByRole('button', { name: 'Sync now' }).isDisabled());
+    await photos.check();
+    await page.waitForTimeout(400);
+    assert.equal(requests, 5);
+    assert.ok(await page.evaluate(async () => (await caches.keys()).includes('violetteer-thumbnails-v1')));
+    await dataOnly.check();
+    await panel.getByRole('status').filter({ hasText: 'Available offline' }).waitFor();
     await page.keyboard.press('Escape');
-    await page.getByRole('button', { name: 'Available offline' }).waitFor();
-    await toggle.uncheck();
+    await panel.waitFor({ state: 'detached' });
+    assert.ok(await page.getByLabel('Data only').isChecked());
+    await page.waitForFunction(async () => !(await caches.keys()).includes('violetteer-thumbnails-v1'));
+    assert.equal(requests, 5, 'removing photos should not reload saved records');
+    missingOnce = true;
+    await page.getByRole('radio', { name: 'Data and listing photos' }).check();
+    await page.getByRole('button', { name: 'Available offline' }).click();
+    await page.getByText(/Listing photos · None saved · 2 missing/).waitFor();
+    assert.equal(requests, 6, 'only the final change starts a download');
+    if (engine === 'chromium') {
+      await ctx.setOffline(true);
+      await page.reload();
+      await page.getByRole('button', { name: 'Offline · Available offline' }).waitFor();
+    }
+    const recovered = page.waitForResponse(url + '/AVSA_SEEDED-thumb');
+    if (engine === 'chromium') await ctx.setOffline(false);
+    else {
+      await page.getByRole('button', { name: 'Sync now' }).click();
+      await page.keyboard.press('Escape');
+    }
+    assert.equal((await recovered).status(), 200);
+    await page.getByRole('button', { name: 'Available offline' }).click();
+    await page.getByText(/Listing photos · 1 of 1/).waitFor();
+    await panel.getByLabel('Offline access', { exact: true }).uncheck();
+    await page.keyboard.press('Escape');
+    await panel.waitFor({ state: 'detached' });
+    assert.equal(await toggle.isChecked(), false);
     await page.waitForFunction(async () => !(await caches.keys()).includes('violetteer-thumbnails-v1'));
     assert.deepEqual(await savedKeys(), []);
-    await toggle.check();
-    await page.getByRole('button', { name: 'Available offline' }).waitFor();
-    await page.getByLabel('Data and listing photos').check();
-    await page.getByRole('button', { name: 'Available offline' }).waitFor();
+    const browse = url + '/?q=Label';
+    await page.goto(browse);
+    await page.getByRole('button', { name: 'Offline access off' }).press('Enter');
+    await panel.getByLabel('Offline access', { exact: true }).check();
+    await panel.getByRole('status').filter({ hasText: 'Available offline' }).waitFor();
+    const syncButton = panel.getByRole('button', { name: 'Sync now' });
+    const position = async () => (await syncButton.boundingBox()).y;
+    const before = await position();
+    const measureSurface = (element: HTMLElement) => {
+      const header = document.querySelector('header')!;
+      const style = getComputedStyle(element);
+      return {
+        distinct: style.backgroundColor !== getComputedStyle(header).backgroundColor,
+        background: style.backgroundColor,
+        border: style.borderTopStyle,
+        shadow: style.boxShadow,
+        gap: element.getBoundingClientRect().top - header.getBoundingClientRect().bottom,
+      };
+    };
+    const surface = await panel.evaluate(measureSurface);
+    assert.ok(surface.distinct);
+    assert.equal(surface.border, 'solid');
+    assert.ok(surface.gap > 0, 'the panel clears the wrapped mobile header');
+    // Keep a download in flight long enough to exercise visible progress.
+    let release!: () => void;
+    holdPhoto = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    try {
+      await photos.check();
+      await panel.getByRole('progressbar').waitFor();
+      await panel.getByText(/Listing photos · 0 of 1/).waitFor();
+      assert.equal(await position(), before);
+    } finally {
+      release();
+    }
+    await panel.getByText(/Listing photos · 1 of 1 · 1 missing/).waitFor();
+    assert.equal(await position(), before);
+    await panel.getByRole('status').filter({ hasText: 'Available offline' }).waitFor();
+    const bounds = await panel.boundingBox();
+    assert.ok(bounds && bounds.x >= 0 && bounds.x + bounds.width <= 390);
+    await page.keyboard.press('Escape');
+    await cloud.waitFor();
+    assert.equal(page.url(), browse);
+    const account = page.getByRole('button', { name: 'Account menu' });
+    await account.press('Enter');
+    const menu = page.getByRole('menu');
+    await menu.getByRole('menuitem', { name: 'Settings' }).hover();
+    assert.deepEqual(await menu.locator('..').evaluate(measureSurface), surface);
+    await page.keyboard.press('Escape');
+    await menu.waitFor({ state: 'hidden' });
+    assert.ok(await account.evaluate((element: HTMLElement) => element === document.activeElement));
     const refreshed = page.waitForResponse(url + '/api/v1/sync/wishlist');
     await page.goto(url + '/?q=NoMatchingVioletForThisCheck');
     assert.equal((await refreshed).status(), 304);
@@ -131,19 +213,34 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     await page.getByText('No cultivars found').waitFor();
     // WebKit's emulated offline mode also blocks the service worker. Stop the origin instead.
     if (engine === 'webkit') {
+      // Let startup requests settle before closing all connections to simulate going offline.
+      await page.waitForLoadState('networkidle');
       await new Promise((resolve) => {
         server.close(resolve);
         server.closeAllConnections();
       });
     } else await ctx.setOffline(true);
-    await page.goto(url + '/?q=Label');
+    // The cached view can paint before WebKit finishes its failed session
+    // request. Let that request settle before navigating away from each view.
+    const visitOffline = async (path: string) => {
+      await page.goto(url + path);
+      if (engine === 'webkit') await page.waitForLoadState('networkidle');
+    };
+    await visitOffline('/?q=Label');
     await page.getByText('Test Violet', { exact: false }).first().waitFor();
     await page.locator('.plant-photo img[src^="blob:"]').first().waitFor();
     await page.getByRole('button', { name: /Available offline/ }).waitFor();
-    await page.goto(url + '/plant/1');
+    await visitOffline('/plant/1');
     await page.getByText('Test Violet', { exact: false }).first().waitFor();
-    await page.goto(url + '/list/1');
+    await visitOffline('/list/1');
     await page.getByText('my history', { exact: false }).first().waitFor();
+    if (engine === 'chromium') {
+      await page.getByRole('button', { name: 'Offline · Available offline' }).click();
+      await dataOnly.check();
+      await panel.getByText('Listing photos · Off').waitFor();
+      await panel.getByRole('status').filter({ hasText: 'Offline · Available offline' }).waitFor();
+      await page.keyboard.press('Escape');
+    }
     // Force reload to interrupt logout before the cleanup transaction starts.
     if (engine === 'chromium') {
       await page.evaluate(
@@ -176,6 +273,18 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     assert.deepEqual(await savedKeys(), ['catalog', 'photos']);
     assert.equal(await page.evaluate(() => fetch('/api/auth/get-session').then((r) => r.json())), null);
     assert.deepEqual(errors, []);
+
+    const free = await ctx.request.post(url + '/api/auth/sign-in/email', {
+      headers: { origin: url },
+      data: { email: 'free@example.invalid', password },
+    });
+    assert.equal(free.status(), 200);
+    await page.goto(url + '/');
+    await page.getByRole('button', { name: 'Offline access off' }).click();
+    await panel.getByLabel('Offline access', { exact: true }).check();
+    await panel.getByRole('status').filter({ hasText: 'Available offline' }).waitFor();
+    assert.equal(await photos.count(), 0);
+    assert.equal(await panel.getByText(/Listing photos/).count(), 0);
   } finally {
     if (!server.listening) {
       server.listen(Number(new URL(url).port), '127.0.0.1');
