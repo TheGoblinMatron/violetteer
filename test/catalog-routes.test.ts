@@ -1,12 +1,10 @@
 import type { Photo, PlantDetail, PlantList, UserPlant, ReviewItem, Pagination } from '../shared/api.ts';
 import type { CultivarNames } from '../shared/cultivarNames.ts';
 import assert from 'node:assert/strict';
-import { execFileSync } from 'node:child_process';
+import { readFileSync } from 'node:fs';
+import { isolatedDatabase } from './isolated-database.ts';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { mkdtempSync, readFileSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import { join } from 'node:path';
 import process from 'node:process';
 import test from 'node:test';
 import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -54,30 +52,6 @@ test('grant lookup uses only the account and an active, unrevoked time window', 
   assert.deepEqual(await catalogAccess(prisma, undefined, now), { full: false, expiresAt: null });
   assert.deepEqual(await catalogAccess(prisma, 'grower', now), { full: false, expiresAt: null });
 });
-
-// Opt in with CATALOG_ROUTE_TESTS=1 npm test. Never use the caller's database,
-// credentials, email, or storage. Only the new private directory is removed.
-function isolatedDatabase(t: test.TestContext) {
-  const dir = mkdtempSync(join(tmpdir(), 'violet-'));
-  const db = join(dir, 'db');
-  t.after(() => {
-    execFileSync('pg_ctl', ['-D', db, '-m', 'fast', '-w', 'stop']);
-    rmSync(dir, { recursive: true });
-  });
-  execFileSync('initdb', [
-    '-D',
-    db,
-    '-U',
-    'violet',
-    '--auth-local=trust',
-    '--auth-host=reject',
-    '--no-locale',
-    '--encoding=UTF8',
-  ]);
-  execFileSync('pg_ctl', ['-D', db, '-l', join(dir, 'pg.log'), '-o', `-F -h '' -k '${dir}'`, '-w', 'start']);
-  process.env.DATABASE_URL = `postgresql://violet@localhost/postgres?host=${encodeURIComponent(dir)}`;
-  execFileSync('./node_modules/.bin/prisma', ['migrate', 'deploy']);
-}
 
 test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' }, async (t) => {
   isolatedDatabase(t);
