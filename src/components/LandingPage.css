@@ -42,23 +42,25 @@
   gap: 12px;
 }
 
-.landing-actions button {
+.landing-actions a {
   padding: 13px 22px;
   background: transparent;
-  border-color: var(--stroke);
+  border: 1px solid var(--stroke);
+  border-radius: 8px;
+  line-height: 1.2;
   color: var(--plum);
   font-weight: 600;
 }
 
-.landing-actions button:hover {
+.landing-actions a:hover {
   background: var(--wash);
 }
-.landing-actions button:first-child {
+.landing-actions a:first-child {
   background: var(--solid);
   border-color: var(--solid);
   color: white;
 }
-.landing-actions button:first-child:hover {
+.landing-actions a:first-child:hover {
   background: #512f73;
 }
 
@@ -111,7 +113,7 @@
   .landing-actions {
     justify-content: center;
   }
-  .landing-actions button {
+  .landing-actions a {
     padding-inline: 14px;
   }
   .landing-hero img {

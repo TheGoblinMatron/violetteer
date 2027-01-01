@@ -1,116 +1,77 @@
-/**
- * ForgotPasswordPage — request a password reset email.
- *
- * UX: After submitting, ALWAYS show the same "check your email" message
- * regardless of whether the email exists in the system. This is the
- * standard pattern to avoid leaking account existence to attackers.
- */
-
 import { useState } from 'react';
-import { Link as RouterLink } from 'react-router-dom';
-import {
-  Box,
-  Card,
-  CardContent,
-  TextField,
-  Button,
-  Typography,
-  Alert,
-  CircularProgress,
-  Link,
-} from '@mui/material';
+import { useLocation, Link } from 'react-router-dom';
+import { authLink, emailCallback } from '../lib/auth-navigation.ts';
 import { requestPasswordReset } from '../lib/auth-client.ts';
+import { AuthLayout } from './AuthLayout.tsx';
 
 export default function ForgotPasswordPage() {
+  const login = authLink('login', useLocation());
   const [email, setEmail] = useState('');
   const [loading, setLoading] = useState(false);
   const [submitted, setSubmitted] = useState(false);
 
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
     setLoading(true);
-
-    // We don't surface errors back to the user — better-auth returns
-    // success even for non-existent emails (good!), but if there's a
-    // genuine network error, the UX still claims "check your email"
-    // so we don't help attackers distinguish real vs fake addresses.
+    // Show the same confirmation regardless of whether the address has an account.
     await requestPasswordReset({
       email,
-      redirectTo: `${window.location.origin}/reset-password`,
-    }).catch((err) => {
-      // Log for debugging but don't show to user
-      console.error('[forgot-password] error:', err);
-    });
-
+      redirectTo: emailCallback('reset-password', window.location),
+    }).catch(() => {});
     setLoading(false);
     setSubmitted(true);
-  };
-
-  if (submitted) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8, px: 2 }}>
-        <Card sx={{ maxWidth: 440, width: '100%' }}>
-          <CardContent>
-            <Typography variant="h5" gutterBottom>
-              Check your email
-            </Typography>
-            <Alert severity="success" sx={{ mt: 2 }}>
-              If an account exists for <strong>{email}</strong>, you&apos;ll receive a password reset link
-              shortly. The link is valid for 1 hour.
-            </Alert>
-            <Typography variant="body2" sx={{ mt: 2, color: 'text.secondary' }}>
-              Didn&apos;t get the email? Check your spam folder, or{' '}
-              <Link component="button" onClick={() => setSubmitted(false)}>
-                try again
-              </Link>
-              .
-            </Typography>
-            <Box sx={{ mt: 3 }}>
-              <Link component={RouterLink} to="/">
-                Back to Violetteer
-              </Link>
-            </Box>
-          </CardContent>
-        </Card>
-      </Box>
-    );
   }
 
+  const back = (
+    <div className="auth-switch">
+      <Link to={login}>Back to sign in</Link>
+    </div>
+  );
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8, px: 2 }}>
-      <Card sx={{ maxWidth: 440, width: '100%' }}>
-        <CardContent>
-          <Typography variant="h5" gutterBottom>
-            Forgot your password?
-          </Typography>
-          <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
-            Enter the email address for your account and we&apos;ll send you a link to reset your password.
-          </Typography>
-
-          <form onSubmit={handleSubmit}>
-            <TextField
-              label="Email"
+    <AuthLayout artwork="forgot">
+      {submitted ? (
+        <section role="status">
+          <h1>
+            Check your <em>email.</em>
+          </h1>
+          <p>
+            If there’s an account for <strong>{email}</strong>, you’ll receive a reset link shortly. It
+            expires in one hour.
+          </p>
+          <p>
+            Can’t find it? Check your spam folder or{' '}
+            <button className="auth-retry" onClick={() => setSubmitted(false)}>
+              try again
+            </button>
+            .
+          </p>
+          {back}
+        </section>
+      ) : (
+        <form onSubmit={handleSubmit} aria-busy={loading}>
+          <h1>
+            Forgot your <em>password?</em>
+          </h1>
+          <p>Enter your account email and we’ll send you a link to reset your password.</p>
+          <div>
+            <label htmlFor="email">Email</label>
+            <input
+              id="email"
+              name="email"
               type="email"
-              fullWidth
+              autoComplete="username"
               required
-              autoFocus
               value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              sx={{ mb: 2 }}
+              onChange={(event) => setEmail(event.target.value)}
               disabled={loading}
             />
-            <Button type="submit" variant="contained" fullWidth disabled={loading || !email} sx={{ mt: 1 }}>
-              {loading ? <CircularProgress size={24} color="inherit" /> : 'Send reset link'}
-            </Button>
-          </form>
-
-          <Box sx={{ mt: 3, textAlign: 'center' }}>
-            <Link component={RouterLink} to="/">
-              Back to sign in
-            </Link>
-          </Box>
-        </CardContent>
-      </Card>
-    </Box>
+          </div>
+          <button type="submit" disabled={loading}>
+            {loading ? 'Sending…' : 'Send reset link'}
+          </button>
+          {back}
+        </form>
+      )}
+    </AuthLayout>
   );
 }
