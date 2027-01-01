@@ -1,138 +1,75 @@
-/**
- * ResetPasswordPage — landing page from the password-reset email link.
- *
- * The token comes in via ?token=xxx query param. User enters a new
- * password (+ confirm); on submit we call auth.resetPassword and on
- * success redirect to home with a success state. Invalid/expired
- * tokens surface a clear error.
- */
-
+import { Button, Alert } from '../design-system/index.ts';
 import { useState } from 'react';
-import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import {
-  Box,
-  Card,
-  CardContent,
-  TextField,
-  Button,
-  Typography,
-  Alert,
-  CircularProgress,
-  Link,
-} from '../design-system/index.ts';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { emailDestination } from '../lib/auth-navigation.ts';
 import { resetPassword } from '../lib/auth-client.ts';
+import { AuthLayout, PasswordField } from './AuthLayout.tsx';
 
 export default function ResetPasswordPage() {
-  const [searchParams] = useSearchParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
-  const token = searchParams.get('token');
-
-  const [password, setPassword] = useState('');
-  const [confirm, setConfirm] = useState('');
+  const token = params.get('token');
+  const retry = (
+    <Link replace to={emailDestination(params, 'forgot-password')}>
+      Request a new link
+    </Link>
+  );
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
-  // No token in URL — link was malformed or the user navigated here directly
-  if (!token) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8, px: 2 }}>
-        <Card sx={{ maxWidth: 440, width: '100%' }}>
-          <CardContent>
-            <Typography variant="h5" gutterBottom>
-              Reset link missing
-            </Typography>
-            <Alert severity="error" sx={{ mt: 2 }}>
-              This page needs a reset token to work. Please use the link from your password-reset email, or{' '}
-              <Link color="inherit" component={RouterLink} to="/forgot-password">
-                request a new link
-              </Link>
-              .
-            </Alert>
-          </CardContent>
-        </Card>
-      </Box>
-    );
-  }
-
-  const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
-    setError('');
-
-    if (password.length < 8) {
-      setError('Password must be at least 8 characters.');
-      return;
-    }
-    if (password !== confirm) {
+  async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!token) return;
+    const fields = new FormData(event.currentTarget);
+    const password = String(fields.get('password'));
+    if (password !== fields.get('confirm')) {
       setError('Passwords do not match.');
       return;
     }
 
+    setError('');
     setLoading(true);
-    const result = await resetPassword({ newPassword: password, token });
-    setLoading(false);
-
-    if (result?.error) {
-      setError(result.error.message || 'Could not reset password. The link may have expired.');
-      return;
+    try {
+      const result = await resetPassword({ newPassword: password, token });
+      if (result.error) {
+        setError(result.error.message || 'This link may have expired.');
+        return;
+      }
+      navigate(emailDestination(params), { replace: true, state: { passwordReset: true } });
+    } catch {
+      setError('Could not reset your password. Please try again.');
+    } finally {
+      setLoading(false);
     }
-
-    // Success — send them home with a flag so the AuthDialog can prompt sign-in
-    navigate('/?passwordReset=success');
-  };
+  }
 
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8, px: 2 }}>
-      <Card sx={{ maxWidth: 440, width: '100%' }}>
-        <CardContent>
-          <Typography variant="h5" gutterBottom>
-            Choose a new password
-          </Typography>
-          <Typography variant="body2" sx={{ color: 'text.secondary', mb: 3 }}>
-            Pick a strong password you don&apos;t use elsewhere.
-          </Typography>
-
-          <form onSubmit={handleSubmit}>
-            {error && (
-              <Alert severity="error" sx={{ mb: 2 }}>
-                {error}
-              </Alert>
-            )}
-
-            <TextField
-              label="New password"
-              type="password"
-              fullWidth
-              required
-              autoFocus
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              helperText="At least 8 characters"
-              sx={{ mb: 2 }}
-              disabled={loading}
-            />
-            <TextField
-              label="Confirm new password"
-              type="password"
-              fullWidth
-              required
-              value={confirm}
-              onChange={(e) => setConfirm(e.target.value)}
-              sx={{ mb: 2 }}
-              disabled={loading}
-            />
-
-            <Button
-              type="submit"
-              variant="contained"
-              fullWidth
-              disabled={loading || !password || !confirm}
-              sx={{ mt: 1 }}
-            >
-              {loading ? <CircularProgress size={24} color="inherit" /> : 'Reset password'}
-            </Button>
-          </form>
-        </CardContent>
-      </Card>
-    </Box>
+    <AuthLayout artwork="reset">
+      {!token ? (
+        <section role="alert">
+          <h1>
+            Reset link <em>unavailable.</em>
+          </h1>
+          <p>
+            This link is incomplete or has expired. Use the latest link in your email or request another one.
+          </p>
+          {retry}
+        </section>
+      ) : (
+        <form onSubmit={handleSubmit} aria-busy={loading}>
+          <h1>
+            Choose a new <em>password.</em>
+          </h1>
+          <p>Use a password you don’t use anywhere else.</p>
+          {error && <Alert severity="error">{error}</Alert>}
+          <PasswordField label="New password" newPassword disabled={loading} />
+          <PasswordField name="confirm" label="Confirm new password" newPassword disabled={loading} />
+          <Button size="large" variant="contained" type="submit" disabled={loading}>
+            {loading ? 'Resetting…' : 'Reset password'}
+          </Button>
+          <div className="auth-switch">{retry}</div>
+        </form>
+      )}
+    </AuthLayout>
   );
 }

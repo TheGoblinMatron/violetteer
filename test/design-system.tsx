@@ -1,3 +1,4 @@
+import { MemoryRouter, useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import { DesignProvider } from '../src/design-system/DesignProvider.tsx';
 import { Alert, Box, Button, Chip, TextField } from '../src/design-system/index.ts';
@@ -5,8 +6,16 @@ import LandingPage from '../src/components/LandingPage.tsx';
 import '../src/index.css';
 
 export default function Preview() {
+  return (
+    <MemoryRouter>
+      <Gallery />
+    </MemoryRouter>
+  );
+}
+
+function Gallery() {
   const [mode, setMode] = useState<'light' | 'dark'>('light');
-  const [action, setAction] = useState<'login' | 'register'>();
+  const { pathname } = useLocation();
   const next = mode === 'light' ? 'dark' : 'light';
   return (
     <DesignProvider mode={mode}>
@@ -21,10 +30,10 @@ export default function Preview() {
           </Button>
           <Chip label="Bloom color" />
           <TextField size="small" label="Cultivar" />
-          <output aria-live="polite">{action && `Selected ${action}`}</output>
+          <output aria-live="polite">{pathname}</output>
         </Box>
       </Box>
-      <LandingPage onOpenAuth={setAction} />
+      <LandingPage />
     </DesignProvider>
   );
 }

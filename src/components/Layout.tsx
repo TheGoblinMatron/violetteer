@@ -8,7 +8,7 @@ import type { Lists } from './props.ts';
  * - Login button when not authenticated
  * - User avatar menu when authenticated
  */
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   Box,
   Typography,
@@ -32,7 +32,7 @@ import {
 } from '../design-system/icons.ts';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import CreateListDialog from './CreateListDialog.tsx';
-import AuthDialog from './AuthDialog.tsx';
+import { authLink } from '../lib/auth-navigation.ts';
 import { useAuth } from '../context/useAuth.ts';
 import { useProfile } from '../hooks/useProfile.ts';
 import './Catalog.css';
@@ -41,12 +41,8 @@ export default function Layout({
   children,
   lists = [],
   onCreateList,
-  authMode,
-  setAuthMode,
 }: {
   children: React.ReactNode;
-  authMode: 'login' | 'register' | null;
-  setAuthMode: (mode: 'login' | 'register' | null) => void;
   lists?: PlantList[];
   onCreateList: Lists['createList'];
 }) {
@@ -57,31 +53,10 @@ export default function Layout({
   // Auth state
   const { user, isAuthenticated, isAdmin, loading, signOut, readOnly } = useAuth();
   const { profile } = useProfile();
-  const [authDialogBanner, setAuthDialogBanner] = useState('');
-  const dialogMode = authDialogBanner ? 'login' : authMode;
+  const authPage = /^\/(login|register|forgot-password|reset-password|email-verified)\/?$/i.test(
+    location.pathname,
+  );
   const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null);
-
-  // Detect post-reset arrival: ?passwordReset=success means the user just
-  // finished a reset flow. Auto-open the sign-in dialog with a banner so
-  // they don't have to hunt for the sign-in button.
-  const resetComplete =
-    !isAuthenticated && new URLSearchParams(location.search).get('passwordReset') === 'success';
-  const [previousReset, setPreviousReset] = useState(false);
-  if (resetComplete !== previousReset) {
-    setPreviousReset(resetComplete);
-    if (resetComplete) {
-      setAuthDialogBanner('Password reset! Sign in with your new password.');
-    }
-  }
-  useEffect(() => {
-    const params = new URLSearchParams(location.search);
-    if (resetComplete) {
-      // Clear the param so a refresh doesn't re-open the dialog
-      params.delete('passwordReset');
-      const newSearch = params.toString();
-      navigate({ pathname: location.pathname, search: newSearch ? `?${newSearch}` : '' }, { replace: true });
-    }
-  }, [location.search, location.pathname, navigate, resetComplete]);
 
   const handleTabChange = (event: React.SyntheticEvent, newValue: string) => {
     navigate(newValue);
@@ -251,9 +226,13 @@ export default function Layout({
                   </MenuItem>
                 </Menu>
               </>
-            ) : (
-              /* Login Button */
-              <Button variant="outlined" startIcon={<PersonOutlined />} onClick={() => setAuthMode('login')}>
+            ) : authPage ? null : (
+              <Button
+                variant="outlined"
+                startIcon={<PersonOutlined />}
+                component={Link}
+                to={authLink('login', location)}
+              >
                 Sign in
               </Button>
             )}
@@ -262,25 +241,13 @@ export default function Layout({
       </header>
 
       {/* Page Content - flex: 1 ensures it fills remaining space */}
-      <Box sx={{ flex: 1, py: 3 }}>{children}</Box>
+      <Box sx={{ flex: 1, py: authPage ? 0 : 3, display: authPage ? 'flex' : 'block' }}>{children}</Box>
 
       {/* Create List Dialog */}
       <CreateListDialog
         open={showCreateDialog}
         onClose={() => setShowCreateDialog(false)}
         onSubmit={handleCreateList}
-      />
-
-      {/* Auth Dialog (Login/Register) */}
-      <AuthDialog
-        key={dialogMode ?? 'closed'}
-        open={dialogMode !== null}
-        initialMode={dialogMode ?? 'login'}
-        onClose={() => {
-          setAuthMode(null);
-          setAuthDialogBanner('');
-        }}
-        initialBanner={authDialogBanner}
       />
     </>
   );

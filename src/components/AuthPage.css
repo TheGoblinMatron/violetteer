@@ -1,0 +1,105 @@
+.auth-page {
+  width: min(1120px, 90%);
+  margin: auto;
+  padding: 48px 0 8vh;
+  display: grid;
+  grid-template-columns: 54% minmax(0, 410px);
+  align-items: center;
+  justify-content: space-between;
+  gap: 6%;
+}
+.auth-page img {
+  width: 100%;
+  height: auto;
+}
+.auth-page form,
+.auth-page section {
+  display: grid;
+  gap: 20px;
+  overflow-wrap: anywhere;
+}
+.auth-page h1 {
+  margin: 0;
+  font:
+    bold clamp(2.5rem, 4.2vw, 3.6rem)/1.08 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  color: var(--heading);
+}
+.auth-page em {
+  color: var(--plum);
+}
+.auth-page p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 1.1rem;
+}
+.auth-page h1 + p {
+  margin: -10px 0 8px;
+}
+.auth-page :where(a),
+.auth-page label {
+  font-size: 0.95rem;
+  font-weight: 600;
+}
+.auth-page label {
+  display: block;
+  margin-bottom: 6px;
+}
+.auth-page input {
+  width: 100%;
+  min-height: 50px;
+  padding: 10px 14px;
+}
+.auth-password {
+  position: relative;
+}
+.auth-password input {
+  padding-right: 52px;
+}
+.auth-password button {
+  position: absolute;
+  inset: 3px 3px 3px auto;
+  width: 44px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  color: var(--muted);
+  background: transparent;
+  border: none;
+}
+.auth-password button:hover {
+  background: var(--wash);
+}
+.auth-forgot {
+  display: block;
+  width: fit-content;
+  margin: 10px 0 0 auto;
+}
+.auth-switch {
+  border-top: 1px solid var(--rule);
+  padding-top: 20px;
+  text-align: center;
+}
+.auth-switch,
+.auth-page small,
+.auth-page label span {
+  color: var(--muted);
+  font-weight: 400;
+}
+@media (max-width: 800px) {
+  .auth-page {
+    grid-template-columns: 1fr;
+    max-width: 410px;
+    gap: 16px;
+    padding: 16px 0 32px;
+  }
+  .auth-page img {
+    width: min(52%, 28vh);
+    margin: auto;
+  }
+  .auth-page h1,
+  .auth-page h1 + p {
+    text-align: center;
+  }
+}

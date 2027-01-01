@@ -18,8 +18,9 @@ import type { UserPlantFields } from '../shared/api.ts';
  */
 import { Alert, Button } from './design-system/index.ts';
 import { DesignProvider } from './design-system/DesignProvider.tsx';
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useParams, useNavigate } from 'react-router-dom';
+import AuthPage from './components/AuthPage.tsx';
 import LandingPage from './components/LandingPage.tsx';
 import Layout from './components/Layout.tsx';
 import PlantCatalog from './components/PlantCatalog.tsx';
@@ -63,7 +64,6 @@ export default function App() {
  * can only be called inside their respective providers.
  */
 function AppContent() {
-  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
   const { isAuthenticated, fullCatalog } = useAuth();
   const navigate = useNavigate();
 
@@ -133,14 +133,14 @@ function AppContent() {
   const signInPrompt = <Alert severity="info">Sign in to search the catalog and manage your plants.</Alert>;
 
   return (
-    <Layout authMode={authMode} setAuthMode={setAuthMode} lists={lists} onCreateList={createList}>
+    <Layout lists={lists} onCreateList={createList}>
       <Routes>
         {/* Catalog - browse all plants */}
         <Route
           path="/"
           element={
             !isAuthenticated ? (
-              <LandingPage onOpenAuth={setAuthMode} />
+              <LandingPage />
             ) : (
               <PlantCatalog
                 plants={catalogPlants}
@@ -221,6 +221,9 @@ function AppContent() {
             />
           }
         />
+
+        <Route path="/login" element={<AuthPage key="login" />} />
+        <Route path="/register" element={<AuthPage key="register" register />} />
 
         {/* Auth pages — landings from email links */}
         <Route path="/forgot-password" element={<ForgotPasswordPage />} />

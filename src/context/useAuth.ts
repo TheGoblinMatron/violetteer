@@ -8,6 +8,7 @@ import {
   useRef,
   useState,
 } from 'react';
+import { emailCallback } from '../lib/auth-navigation.ts';
 import { sessionDeadline } from '../lib/catalog-session.ts';
 import { useSession, signIn, signUp, signOut } from '../lib/auth-client.ts';
 
@@ -173,6 +174,7 @@ export function useAuthValue() {
 
   const handleSignUp = async (email: string, password: string, name: string) => {
     const result = await signUp.email({
+      callbackURL: emailCallback('email-verified', window.location),
       email,
       password,
       name,

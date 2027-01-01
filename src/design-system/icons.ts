@@ -56,5 +56,7 @@ export { default as Translate } from '@mui/icons-material/Translate';
 export { default as TuneRounded } from '@mui/icons-material/TuneRounded';
 export { default as Twitter } from '@mui/icons-material/Twitter';
 export { default as ViewListRounded } from '@mui/icons-material/ViewListRounded';
+export { default as VisibilityOffOutlined } from '@mui/icons-material/VisibilityOffOutlined';
+export { default as VisibilityOutlined } from '@mui/icons-material/VisibilityOutlined';
 export { default as WarningAmber } from '@mui/icons-material/WarningAmber';
 export { default as YardOutlined } from '@mui/icons-material/YardOutlined';

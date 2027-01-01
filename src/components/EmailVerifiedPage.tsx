@@ -1,77 +1,56 @@
-/**
- * EmailVerifiedPage — landing page after the user clicks the verification
- * link in their welcome email.
- *
- * Better-auth handles the token verification server-side via the
- * /api/auth/verify-email endpoint. The email link goes to that endpoint
- * with a `callbackURL` query param pointing here. The server verifies
- * the token, signs the user in (we set autoSignInAfterVerification:true
- * in auth config), and redirects here on success.
- *
- * Failure case: if the token is invalid or expired, better-auth still
- * redirects here but with an `error` query param.
- */
-
+import { Button } from '../design-system/index.ts';
 import { useEffect } from 'react';
-import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Card, CardContent, Typography, Alert, Button, Link } from '../design-system/index.ts';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { useAuth } from '../context/useAuth.ts';
+import { afterAuth, emailDestination } from '../lib/auth-navigation.ts';
+import { AuthLayout } from './AuthLayout.tsx';
 
 export default function EmailVerifiedPage() {
-  const [searchParams] = useSearchParams();
+  const [params] = useSearchParams();
   const navigate = useNavigate();
-  const errorCode = searchParams.get('error');
+  // Better Auth verifies the token before redirecting here with any error.
+  const { isAuthenticated } = useAuth();
+  const failed = params.has('error');
+  const login = emailDestination(params);
+  const destination = afterAuth(new URL(login, window.location.origin));
 
-  // Auto-redirect to home after a few seconds on success
   useEffect(() => {
-    if (!errorCode) {
-      const t = setTimeout(() => navigate('/'), 3000);
-      return () => clearTimeout(t);
-    }
-  }, [errorCode, navigate]);
-
-  if (errorCode) {
-    return (
-      <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8, px: 2 }}>
-        <Card sx={{ maxWidth: 440, width: '100%' }}>
-          <CardContent>
-            <Typography variant="h5" gutterBottom>
-              Verification failed
-            </Typography>
-            <Alert severity="error" sx={{ mt: 2 }}>
-              We couldn&apos;t verify your email. The link may have expired or already been used.
-            </Alert>
-            <Typography variant="body2" sx={{ mt: 2, color: 'text.secondary' }}>
-              Try signing in — if your email isn&apos;t verified yet, you&apos;ll be prompted to request a new
-              verification link.
-            </Typography>
-            <Box sx={{ mt: 3 }}>
-              <Button component={RouterLink} to="/" variant="contained">
-                Back to Violetteer
-              </Button>
-            </Box>
-          </CardContent>
-        </Card>
-      </Box>
-    );
-  }
+    if (failed || !isAuthenticated) return;
+    const timer = setTimeout(() => navigate(destination, { replace: true }), 3000);
+    return () => clearTimeout(timer);
+  }, [failed, isAuthenticated, destination, navigate]);
 
   return (
-    <Box sx={{ display: 'flex', justifyContent: 'center', mt: 8, px: 2 }}>
-      <Card sx={{ maxWidth: 440, width: '100%' }}>
-        <CardContent>
-          <Typography variant="h5" gutterBottom>
-            Email verified 🎉
-          </Typography>
-          <Alert severity="success" sx={{ mt: 2 }}>
-            Your email is confirmed. You&apos;re signed in and will be redirected shortly.
-          </Alert>
-          <Box sx={{ mt: 3 }}>
-            <Link component={RouterLink} to="/">
-              Go to Violetteer now →
+    <AuthLayout artwork="verified">
+      {failed || !isAuthenticated ? (
+        <section role="alert">
+          <h1>{failed ? 'Verification failed.' : 'Sign in to continue.'}</h1>
+          {failed && (
+            <p>
+              This link may have expired or already been used. Try the latest verification email from
+              Violetteer.
+            </p>
+          )}
+          <Button component={Link} variant="contained" size="large" replace to={login}>
+            Sign in
+          </Button>
+          <div className="auth-switch">
+            <Link replace to="/">
+              Back to Violetteer
             </Link>
-          </Box>
-        </CardContent>
-      </Card>
-    </Box>
+          </div>
+        </section>
+      ) : (
+        <section role="status">
+          <h1>
+            Email <em>verified.</em>
+          </h1>
+          <p>You’re signed in. We’ll take you to Violetteer in a few seconds.</p>
+          <Button component={Link} variant="contained" size="large" replace to={destination}>
+            Go to Violetteer now
+          </Button>
+        </section>
+      )}
+    </AuthLayout>
   );
 }

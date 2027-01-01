@@ -1,8 +1,11 @@
 import { Button } from '../design-system/index.ts';
 import { FavoriteBorder, Search, YardOutlined } from '../design-system/icons.ts';
+import { Link, useLocation } from 'react-router-dom';
+import { authLink } from '../lib/auth-navigation.ts';
 import './LandingPage.css';
 
-export default function LandingPage({ onOpenAuth }: { onOpenAuth: (mode: 'login' | 'register') => void }) {
+export default function LandingPage() {
+  const location = useLocation();
   return (
     <main className="landing">
       <section className="landing-hero">
@@ -17,10 +20,10 @@ export default function LandingPage({ onOpenAuth }: { onOpenAuth: (mode: 'login'
             growing.
           </p>
           <div className="landing-actions">
-            <Button variant="contained" size="large" onClick={() => onOpenAuth('register')}>
+            <Button component={Link} size="large" variant="contained" to={authLink('register', location)}>
               Create a free account
             </Button>
-            <Button variant="outlined" size="large" onClick={() => onOpenAuth('login')}>
+            <Button component={Link} size="large" variant="outlined" to={authLink('login', location)}>
               Sign in
             </Button>
           </div>

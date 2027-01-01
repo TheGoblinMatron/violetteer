@@ -8,7 +8,7 @@ import express from 'express';
 // Like the offline lifecycle suite, use an existing browser installation.
 const engine = process.env.DESIGN_BROWSER;
 test(
-  'home actions retain contrast and open the correct dialog across theme changes',
+  'home actions retain contrast and navigate to the correct account page across theme changes',
   { skip: !engine },
   async (t) => {
     assert.ok(engine && ['chromium', 'firefox', 'webkit'].includes(engine));
@@ -28,9 +28,9 @@ test(
     assert.ok(address && typeof address !== 'string');
     const page = await browser.newPage({ reducedMotion: 'reduce', serviceWorkers: 'block' });
     page.setDefaultTimeout(6000);
-    await page.goto(`http://127.0.0.1:${address.port}`);
-    const signIn = page.getByRole('button', { name: 'Sign in', exact: true });
-    const register = page.getByRole('button', { name: 'Create a free account' });
+    await page.goto(`http://127.0.0.1:${address.port}/?q=violet`);
+    const signIn = page.getByRole('link', { name: 'Sign in', exact: true });
+    const register = page.getByRole('link', { name: 'Create a free account' });
     await register.waitFor();
     assert.equal(await signIn.count(), 2);
     for (const width of [320, 1280]) {
@@ -43,7 +43,7 @@ test(
         );
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
         for (const action of [signIn.first(), signIn.last(), register]) {
-          const expected = action === register ? 'Create Account' : 'Sign In';
+          const expected = action === register ? '/register' : '/login';
           await page.mouse.move(0, 0);
           for (const hover of [false, true]) {
             if (hover) await action.hover();
@@ -78,14 +78,16 @@ test(
             ),
           );
           await page.keyboard.press('Enter');
-          const dialog = page.getByRole('dialog');
-          assert.equal(await dialog.getByRole('tab', { selected: true }).textContent(), expected);
-          const tabsFit = await dialog
-            .getByRole('tablist')
-            .evaluate((list: HTMLElement) => list.scrollWidth <= list.clientWidth + 1);
-          assert.ok(tabsFit, `Clipped auth tabs at ${width}px`);
-          await page.keyboard.press('Escape');
-          await dialog.waitFor({ state: 'hidden' });
+          await page.waitForURL('**' + expected + '?q=violet');
+          await page.getByLabel('Email', { exact: true }).waitFor();
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+          const password = page.locator('input[name=password]');
+          await page.getByRole('button', { name: 'Show password' }).click();
+          assert.equal(await password.getAttribute('type'), 'text');
+          await page.getByRole('button', { name: 'Hide password' }).click();
+          assert.equal(await password.getAttribute('type'), 'password');
+          await page.goBack();
+          await register.waitFor();
         }
       }
     }

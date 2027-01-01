@@ -135,9 +135,9 @@ export async function checkBrowser(app: express.Express, url: string, password: 
       .getByText(/sign out|logout|log out/i)
       .first()
       .click();
-    await page.getByRole('button', { name: 'Create a free account' }).waitFor();
+    await page.getByRole('link', { name: 'Create a free account' }).waitFor();
     await page.reload();
-    await page.getByRole('button', { name: 'Create a free account' }).waitFor();
+    await page.getByRole('link', { name: 'Create a free account' }).waitFor();
     await page.waitForFunction(() => document.querySelector<HTMLImageElement>('.landing img')?.naturalWidth);
     assert.deepEqual(await savedKeys(), ['catalog', 'photos']);
     if (engine === 'webkit') {
@@ -146,7 +146,7 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     } else await ctx.setOffline(false);
     await page.waitForFunction(() => !localStorage.getItem('violetteer:logout'));
     await page.reload();
-    await page.getByRole('button', { name: 'Create a free account' }).waitFor();
+    await page.getByRole('link', { name: 'Create a free account' }).waitFor();
     assert.deepEqual(await savedKeys(), ['catalog', 'photos']);
     assert.equal(await page.evaluate(() => fetch('/api/auth/get-session').then((r) => r.json())), null);
     assert.deepEqual(errors, []);
