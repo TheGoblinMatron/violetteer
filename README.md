@@ -22,7 +22,7 @@ For a shared local demo database, keep synthetic catalog images in `demo-photos.
 
 ## Local setup
 
-Use npm with Node.js 22.18+ on the 22.x line or Node.js 24. The API uses PostgreSQL. The frontend build and automated tests work without a database or credentials.
+Use npm with Node.js 26.x (`nvm use` from the repository root). The API uses PostgreSQL. The frontend build and automated tests work without a database or credentials.
 
 1. Review dependencies with the installation skill before running `npm run install:safe` from the repository root. The project blocks lifecycle scripts by default in `.npmrc`. The setup command runs `npm install`, rebuilds only the allowlisted packages and generates the Prisma client. If you use `npm ci` instead, run `./node_modules/.bin/prisma generate` afterward. Review any lockfile changes.
 2. For the API, copy `.env.example` to `.env` if absent. Point `DATABASE_URL` at a dedicated local PostgreSQL database. Check for a shell override before applying migrations. Keep credentials local.
