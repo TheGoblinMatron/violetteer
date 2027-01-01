@@ -25,6 +25,7 @@ import LandingPage from './components/LandingPage.tsx';
 import Layout from './components/Layout.tsx';
 import PlantCatalog from './components/PlantCatalog.tsx';
 import ListView from './components/ListView.tsx';
+import PlantEditorPage from './components/PlantEditorPage.tsx';
 import PlantDetail from './components/PlantDetail.tsx';
 import SettingsPage from './components/SettingsPage.tsx';
 import PublicProfilePage from './components/PublicProfilePage.tsx';
@@ -77,7 +78,7 @@ function AppContent() {
     pagination, // Pagination metadata { page, limit, total, totalPages }
     fetchCatalogPage, // Function to fetch a specific page
     fetchAllPlants, // Lazy-load all plants when needed
-    updatePlant,
+    savePlant,
     deletePlant,
     applyReviewedNames,
   } = usePlants();
@@ -180,6 +181,15 @@ function AppContent() {
           }
         />
 
+        <Route
+          path="/plant/new"
+          element={isAuthenticated ? <PlantEditorPage onSave={savePlant} /> : signInPrompt}
+        />
+        <Route
+          path="/plant/:id/edit"
+          element={isAuthenticated ? <PlantEditorPage onSave={savePlant} /> : signInPrompt}
+        />
+
         {/* Plant detail page */}
         <Route
           path="/plant/:id"
@@ -192,7 +202,6 @@ function AppContent() {
                 onAddToList={handleAddCatalogPlantToList}
                 onRemoveFromList={removeUserPlantFromList}
                 onUpdateUserPlant={updateUserPlant}
-                onUpdatePlant={updatePlant}
                 onDeletePlant={handleDeletePlant}
                 onCreateList={createList}
                 getListsForPlant={getListsForPlant}
