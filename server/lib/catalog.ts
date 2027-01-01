@@ -1,4 +1,5 @@
-import type { Plant } from '@prisma/client';
+import { canDeletePhoto } from './auth-helpers.ts';
+import type { Plant, Prisma } from '@prisma/client';
 import { nameReviewSelect } from './catalogNames.ts';
 import { PHOTO_SOURCES } from './photo-constants.ts';
 
@@ -44,9 +45,18 @@ const thumbnail = {
 export function catalogPhotos(full: boolean) {
   return {
     where: full ? { OR: [community, official] } : community,
-    select: { ...thumbnail, caption: true, uploadedAt: true },
+    select: { ...thumbnail, caption: true, uploadedAt: true, userId: true } as const,
     orderBy: { uploadedAt: 'desc' as const },
   };
+}
+
+// Only the permission, never the uploader's account ID, belongs in the gallery.
+type GalleryRow = Prisma.PlantPhotoGetPayload<{ select: ReturnType<typeof catalogPhotos>['select'] }>;
+export function galleryFor(user: Parameters<typeof canDeletePhoto>[0], rows: GalleryRow[]) {
+  return rows.map(({ userId, ...photo }) => ({
+    ...photo,
+    canDelete: canDeletePhoto(user, { userId, source: photo.source }),
+  }));
 }
 
 export const reviewSelect = {
@@ -69,7 +79,6 @@ export function catalogSelect(full: boolean, detail = false) {
     description: true,
     primaryPhoto: { where: photos.where, select: thumbnail },
     ...(detail && {
-      photos,
       collectionCount: true,
       extinctionStatus: true,
       reviews: { select: reviewSelect, orderBy: { createdAt: 'desc' as const } },

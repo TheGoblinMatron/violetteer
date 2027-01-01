@@ -2,6 +2,7 @@ import type { NamedPlant, NameForm, CultivarNames } from './cultivarNames.ts';
 
 // JSON returned by the API. Only identity fields are guaranteed for free catalog reads.
 export interface Photo {
+  canDelete?: boolean;
   id: number;
   imageUrl: string;
   thumbnailUrl: string | null;

@@ -44,7 +44,7 @@ test(
     const { app } = await import('../server/index.ts');
     const { auth } = await import('../server/lib/auth.ts');
     const { prisma } = await import('../server/lib/prisma.ts');
-    const { localAvatarPath } = await import('../server/lib/spaces.ts');
+    const { localAvatarPath, localPhotoPath } = await import('../server/lib/spaces.ts');
     assert.ok(localAvatarPath('owner').startsWith(home + '/'));
     let actor = 'owner';
     await prisma.user.create({
@@ -62,6 +62,59 @@ test(
     const address = server.address();
     assert.ok(address && typeof address !== 'string');
     const base = `http://127.0.0.1:${address.port}`;
+    await t.test('local catalog photos enforce consent, publication and access on both sizes', async () => {
+      const plant = await prisma.plant.create({ data: { name: 'Test violet' } });
+      const endpoint = base + `/api/plants/${plant.id}/photos/upload`;
+      const bytes = await sharp({ create: { width: 800, height: 600, channels: 3, background: 'purple' } })
+        .png()
+        .toBuffer();
+      const body = new FormData();
+      body.append('photo', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'test.png');
+      const post = () => fetch(endpoint, { method: 'POST', body });
+      assert.equal((await post()).status, 400);
+      body.append('affirmedOwnWork', 'true');
+      const response = await post();
+      assert.equal(response.status, 200);
+      const photo = await response.json();
+      const urls: string[] = [photo.imageUrl, photo.thumbnailUrl];
+      const files = urls.map((url) => localPhotoPath(url.slice('/api/media/'.length)));
+      const remove = (id: number) => fetch(base + '/api/photos/' + id, { method: 'DELETE' });
+      actor = '';
+      for (const url of urls) assert.equal((await fetch(base + url)).status, 401);
+      actor = 'other';
+      assert.equal((await remove(photo.id)).status, 403);
+      for (const [index, url] of urls.entries()) {
+        const image = await fetch(base + url);
+        assert.equal(image.status, 200);
+        assert.match(image.headers.get('cache-control') ?? '', /no-store/);
+        const info = await sharp(await image.arrayBuffer()).metadata();
+        assert.equal(info.format, 'webp');
+        assert.equal(info.width, index ? 300 : 1024);
+      }
+      await prisma.plantPhoto.update({ where: { id: photo.id }, data: { source: 'ARCHIVE' } });
+      for (const url of urls) assert.equal((await fetch(base + url)).status, 404);
+      await prisma.plantPhoto.update({ where: { id: photo.id }, data: { source: 'USER' } });
+      await prisma.plant.update({ where: { id: plant.id }, data: { contributionStatus: 'pending' } });
+      actor = 'owner';
+      for (const url of urls) assert.equal((await fetch(base + url)).status, 404);
+      assert.equal((await post()).status, 404);
+      for (const file of files) assert.ok((await stat(file)).isFile());
+      assert.equal((await remove(photo.id)).status, 200);
+      for (const file of files) await assert.rejects(stat(file), { code: 'ENOENT' });
+      assert.equal((await remove(photo.id)).status, 404);
+
+      await prisma.plant.update({ where: { id: plant.id }, data: { contributionStatus: 'approved' } });
+      const next = await (await post()).json();
+      const shared = await prisma.plantPhoto.create({
+        data: { plantId: plant.id, source: 'USER', userId: actor, imageUrl: next.thumbnailUrl },
+      });
+      assert.equal((await remove(next.id)).status, 200);
+      assert.equal((await fetch(base + next.thumbnailUrl)).status, 200);
+      assert.equal((await remove(shared.id)).status, 200);
+      await assert.rejects(stat(localPhotoPath(next.thumbnailUrl.slice('/api/media/'.length))), {
+        code: 'ENOENT',
+      });
+    });
     const endpoint = base + '/api/users/me/avatar';
     async function upload(background: string) {
       const bytes = await sharp({ create: { width: 80, height: 60, channels: 3, background } })

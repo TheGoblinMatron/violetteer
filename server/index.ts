@@ -25,6 +25,7 @@ import {
   catalogPhotos,
   catalogReadSelect,
   editableFields,
+  galleryFor,
   listInclude,
   publishedPlant,
   reviewSelect,
@@ -34,8 +35,11 @@ import { generateDescription } from './lib/plantDescription.ts';
 import { accessGate } from './lib/runtime.ts';
 import {
   deleteAvatar,
+  deletePhotoFiles,
   localAvatarPath,
-  useLocalAvatars,
+  localPhotoPath,
+  InvalidImageError,
+  useLocalMedia,
   uploadAvatar,
   uploadImageVersions,
   storageConfigured,
@@ -118,7 +122,7 @@ app.use(express.json());
 registerNameReviewRoutes(app, prisma, requireAdmin);
 registerSync(app, prisma, requireAuth);
 
-if (useLocalAvatars) {
+if (useLocalMedia) {
   app.get('/api/local-avatars/:userId/:version.webp', requireAuth, async (req, res) => {
     if (typeof req.params.userId !== 'string') return res.sendStatus(404);
     const owner = await prisma.user.findFirst({
@@ -149,7 +153,7 @@ app.post('/api/v1/me/first-class', requireAuth, claimLimit, async (req, res) => 
   res.status(result.status).json(result.body);
 });
 
-if (usesR2) {
+if (usesR2 || useLocalMedia) {
   // The Worker reads the private object only after the same grant and
   // publication checks used by the catalog. Never hand out a bucket URL.
   app.get('/api/media/*path', requireAuth, async (req, res) => {
@@ -173,6 +177,9 @@ if (usesR2) {
           select: { id: true },
         });
     if (!allowed) return res.sendStatus(404);
+    if (useLocalMedia) {
+      return res.sendFile(localPhotoPath(key), { dotfiles: 'allow', cacheControl: false });
+    }
     res.set('X-Violetteer-Media', key).status(204).end();
   });
 }
@@ -352,7 +359,7 @@ app.post('/api/users/me/avatar', requireAuth, allowUpload, upload.single('avatar
       return res.status(400).json({ error: 'No image file provided' });
     }
 
-    if (!storageConfigured && !useLocalAvatars) {
+    if (!storageConfigured && !useLocalMedia) {
       return res.status(500).json({ error: 'Image upload not configured' });
     }
 
@@ -679,7 +686,7 @@ app.get('/api/plants/:id', requireAuth, async (req, res) => {
 
   const plant = await prisma.plant.findUnique({
     where: { id: plantId, ...publishedPlant },
-    select: catalogReadSelect(fullCatalog, true),
+    select: { ...catalogReadSelect(fullCatalog, true), photos: fullCatalog && catalogPhotos(true) },
   });
   if (!plant) return res.status(404).json({ error: 'Plant not found' });
 
@@ -687,7 +694,8 @@ app.get('/api/plants/:id', requireAuth, async (req, res) => {
     const wishlistCount = await prisma.listPlant.count({
       where: { userPlant: { catalogPlantId: plantId }, list: { name: 'Wishlist' } },
     });
-    return res.json(catalogResult({ ...plant, wishlistCount }, true));
+    const photos = galleryFor(authenticatedUser(req), plant.photos ?? []);
+    return res.json(catalogResult({ ...plant, photos, wishlistCount }, true));
   }
   res.json(catalogResult(plant, fullCatalog));
 });
@@ -1188,7 +1196,7 @@ app.get('/api/plants/:plantId/photos', requireAuth, async (req, res) => {
       ...photos,
       where: { ...photos.where, plantId: parseInt(String(req.params.plantId)), plant: publishedPlant },
     });
-    res.json(rows);
+    res.json(galleryFor(authenticatedUser(req), rows));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -1227,7 +1235,7 @@ app.post(
       }
 
       // Check if object storage is configured
-      if (!storageConfigured) {
+      if (!storageConfigured && !useLocalMedia) {
         return res.status(500).json({ error: 'Image upload not configured' });
       }
 
@@ -1273,6 +1281,9 @@ app.post(
 
       res.json(photo);
     } catch (error) {
+      if (error instanceof InvalidImageError) {
+        return res.status(422).json({ error: 'Try a JPEG, PNG or WebP photo under 50 megapixels.' });
+      }
       console.error('Photo upload error:', error);
       res.status(500).json({ error: 'Failed to upload photo' });
     }
@@ -1314,7 +1325,7 @@ app.post(
         return res.status(400).json({ error: 'attributionNote is required for archive uploads' });
       }
 
-      if (!storageConfigured) {
+      if (!storageConfigured && !useLocalMedia) {
         return res.status(500).json({ error: 'Image upload not configured' });
       }
 
@@ -1350,6 +1361,9 @@ app.post(
 
       res.json({ id: photo.id });
     } catch (error) {
+      if (error instanceof InvalidImageError) {
+        return res.status(422).json({ error: 'Try a JPEG, PNG or WebP photo under 50 megapixels.' });
+      }
       console.error('Archive photo upload error:', error);
       res.status(500).json({ error: 'Failed to upload archive photo' });
     }
@@ -1396,16 +1410,28 @@ app.patch('/api/plants/:id/primary-photo', requireAuth, async (req, res) => {
 // DELETE photo
 app.delete('/api/photos/:id', requireAuth, async (req, res) => {
   try {
-    const photoId = parseInt(String(req.params.id));
+    const photoId = Number(req.params.id);
+    if (!Number.isSafeInteger(photoId) || photoId <= 0)
+      return res.status(400).json({ error: 'Invalid photo ID' });
     const photo = await prisma.plantPhoto.findUnique({
       where: { id: photoId },
-      select: { id: true, userId: true, source: true },
+      select: { id: true, plantId: true, userId: true, source: true, imageUrl: true, thumbnailUrl: true },
     });
     if (!photo) return res.status(404).json({ error: 'Photo not found' });
     if (!canDeletePhoto(authenticatedUser(req), photo)) {
       return res.status(403).json({ error: 'Forbidden' });
     }
-    await prisma.plantPhoto.delete({ where: { id: photoId } });
+    const urls = photo.thumbnailUrl ? [photo.imageUrl, photo.thumbnailUrl] : [photo.imageUrl];
+    const shared = await prisma.plantPhoto.findMany({
+      where: { id: { not: photoId }, OR: [{ imageUrl: { in: urls } }, { thumbnailUrl: { in: urls } }] },
+      select: { imageUrl: true, thumbnailUrl: true },
+    });
+    const retained = new Set(
+      shared.flatMap(({ imageUrl, thumbnailUrl }) => (thumbnailUrl ? [imageUrl, thumbnailUrl] : [imageUrl])),
+    );
+    // Keep the references for a retry until both storage operations succeed.
+    await deletePhotoFiles(photo, retained);
+    await prisma.plantPhoto.delete({ where: photo });
     res.json({ message: 'Photo deleted' });
   } catch {
     res.status(500).json({ error: 'Request failed' });

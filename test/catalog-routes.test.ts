@@ -335,6 +335,7 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
         photos.map((p) => p.imageUrl),
         ['USER-main'],
       );
+      assert.equal(photos[0].canDelete, actor === 'expired' || actor === 'admin');
       assert.ok(!('userId' in photos[0]) && !('attributionNote' in photos[0]));
     });
   }
@@ -365,6 +366,7 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
       assert.ok(!('recNum' in detail));
       assert.deepEqual(detail.photos?.map((p) => p.source).sort(), ['ARCHIVE', 'AVSA_SEEDED', 'USER']);
       assert.deepEqual(await request('paid', '/plants/1/photos'), detail.photos);
+      assert.ok(detail.photos?.every((photo) => !('userId' in photo) && photo.canDelete === false));
       assert.equal((await request<PlantDetail[]>('paid', '/plants/all'))[0].description, detail.description);
       assert.equal((await request<Page>('paid', '/plants?hasPhotos=true')).total, 1);
       await request('paid', '/plants/2', 404);
@@ -372,6 +374,62 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
       await request('paid', '/user-plants', 404, 'POST', { catalogPlantId: 2 });
       await request('paid', '/plants/1', 403, 'PUT', {});
       assert.deepEqual(await request('admin', '/plants/1', 200, 'PUT', {}), identity);
+    },
+  );
+
+  await t.test(
+    'only the uploader or an admin can remove a community photo, and only admins can remove archive photos',
+    async (t) => {
+      const plant = await db.plant.create({ data: { name: 'Photo deletion fixture' } });
+      const deleted: string[] = [];
+      let failMain = true;
+      t.mock.method(S3Client.prototype, 'send', async (command: DeleteObjectCommand) => {
+        assert.ok(command instanceof DeleteObjectCommand);
+        assert.equal(command.input.Bucket, 'test-preview');
+        const key = command.input.Key;
+        assert.ok(key);
+        if (key.endsWith('-main.webp') && failMain) {
+          failMain = false;
+          throw new Error('Simulated storage outage');
+        }
+        if (deleted.includes(key)) throw Object.assign(new Error('Already deleted'), { name: 'NoSuchKey' });
+        deleted.push(key);
+      });
+      for (const source of ['USER', 'ARCHIVE']) {
+        const prefix = source.toLowerCase() + '-photos/' + plant.id;
+        const main = prefix + '/a1-main.webp';
+        const thumb = prefix + '/b2-thumb.webp';
+        deleted.length = 0;
+        const photo = await db.plantPhoto.create({
+          data: {
+            plantId: plant.id,
+            source,
+            userId: 'paid',
+            imageUrl: '/api/media/' + main,
+            thumbnailUrl: '/api/media/' + thumb,
+          },
+        });
+        await db.plant.update({ where: { id: plant.id }, data: { primaryPhotoId: photo.id } });
+        const detail = await request<PlantDetail>('paid', '/plants/' + plant.id);
+        assert.equal(detail.photos?.[0].canDelete, source === 'USER');
+        assert.ok(!('userId' in detail.photos![0]));
+        const path = '/photos/' + photo.id;
+        await request(null, path, 401, 'DELETE');
+        await request('free', path, 403, 'DELETE');
+        if (source === 'ARCHIVE') await request('paid', path, 403, 'DELETE');
+        assert.equal(deleted.length, 0);
+        if (source === 'USER') {
+          await request('paid', path, 500, 'DELETE');
+          assert.deepEqual([...deleted], [thumb]);
+          assert.ok(await db.plantPhoto.findUnique({ where: { id: photo.id } }));
+        }
+        await request(source === 'USER' ? 'paid' : 'admin', path, 200, 'DELETE');
+        assert.deepEqual([...deleted], [thumb, main]);
+        const updated = await request<PlantDetail>('paid', '/plants/' + plant.id);
+        assert.equal(updated.primaryPhoto, null);
+        assert.deepEqual(updated.photos, []);
+      }
+      await db.plant.delete({ where: { id: plant.id } });
     },
   );
 

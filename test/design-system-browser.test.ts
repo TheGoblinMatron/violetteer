@@ -4,6 +4,8 @@ import { createRequire } from 'node:module';
 import test from 'node:test';
 import { getContrastRatio } from '@mui/material/styles';
 import express from 'express';
+import sharp from 'sharp';
+import type { Photo } from '../shared/api.ts';
 
 // Like the offline lifecycle suite, use an existing browser installation.
 const engine = process.env.DESIGN_BROWSER;
@@ -136,7 +138,7 @@ test(
     await focused('confirm');
 
     await t.test('catalog editor navigation, saves, access and plant note focus', async (t) => {
-      const plant = { id: 1, name: 'Violet', regDate: '1982-08-12', photos: [], plantTags: [] };
+      const plant = { id: 1, name: 'Violet', regDate: '1982-08-12', photos: [] as Photo[], plantTags: [] };
       const userPlant = { id: 2, catalogPlantId: plant.id, catalogPlant: plant };
       const lists = ['Collection', 'Favorites'].map((name, index) => ({
         id: index + 1,
@@ -297,11 +299,181 @@ test(
       assert.equal(await create.count(), 0);
       await page.goto(origin + '/plant/1/edit');
       await page.waitForURL(origin + '/plant/1');
-      await page.getByRole('button', { name: 'Add photo' }).click();
-      assert.ok(await page.getByRole('button', { name: 'Upload Photo' }).isDisabled());
+      const gallery = page.locator('.cultivar-photo');
+      const upload = gallery.getByRole('button', { name: 'Share photo' });
+      const choose = gallery.getByRole('button', { name: 'Add community photo' });
+      await gallery.getByText(/1024 × 768 px/).waitFor();
+      const picker = page.waitForEvent('filechooser');
+      await choose.press('Enter');
+      const buffer = await sharp({ create: { width: 1200, height: 900, channels: 3, background: 'purple' } })
+        .png()
+        .toBuffer();
+      await (await picker).setFiles({ name: 'violet.png', mimeType: 'image/png', buffer });
+      const preview = gallery.getByAltText('Selected photo');
+      await preview.evaluate((img: HTMLImageElement) => img.decode());
+      assert.ok(await upload.isDisabled());
+      for (const colorScheme of ['dark', 'light']) {
+        await page.emulateMedia({ colorScheme });
+        await page.setViewportSize({ width: 320, height: 740 });
+        assert.ok(await gallery.evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth));
+        assert.ok(
+          await gallery
+            .getByRole('img')
+            .evaluate((el: HTMLElement) => el.getBoundingClientRect().right <= 320),
+        );
+      }
+      await page.keyboard.press('Tab');
+      assert.ok(
+        await gallery.getByRole('checkbox').evaluate((el: HTMLElement) => el === document.activeElement),
+      );
+      await page.keyboard.press('Space');
+      const community = {
+        id: 1,
+        source: 'USER',
+        photographerName: null,
+        thumbnailUrl: null,
+        imageUrl: '/community.png',
+      };
+      app.get('/community.png', (_req, res) => res.type('png').send(buffer));
+      let finishUpload!: () => void;
+      let finishImage!: () => void;
+      const uploadGate = new Promise<void>((resolve) => {
+        finishUpload = resolve;
+      });
+      const imageGate = new Promise<void>((resolve) => {
+        finishImage = resolve;
+      });
+      app.get('/archive.png', async (_req, res) => {
+        await imageGate;
+        res.type('png').send(buffer);
+      });
+      let uploads = 0;
+      app.post('/api/plants/1/photos/upload', (_req, res) => {
+        if (++uploads === 1) return res.status(503).json({ error: 'Uploads temporarily disabled' });
+        plant.photos.push(community);
+        res.json(community);
+      });
+      await upload.click();
+      await gallery.getByText('Uploads temporarily disabled').waitFor();
+      await upload.click();
+      await gallery.getByText('Community photo saved.').waitFor();
+      assert.equal(uploads, 2);
       assert.equal(await name.count(), 0);
-      await page.getByRole('button', { name: 'Close', exact: true }).click();
+      await gallery.locator('img[src="/community.png"]').evaluate((img: HTMLImageElement) => img.decode());
       session = admin;
+      await page.goto(origin + '/plant/1');
+      const addArchive = gallery.getByRole('button', { name: 'Add archive photo' });
+      await addArchive.click();
+      const modal = page.getByRole('dialog', { name: 'Add archive photo' });
+      const frame = modal.getByRole('button', { name: 'Choose photo' });
+      await frame.waitFor();
+      assert.ok(await frame.evaluate((el: HTMLElement) => el === document.activeElement));
+      assert.equal(await gallery.locator('input[type=file]').count(), 0);
+      const photographer = modal.getByLabel(/Photographer's name/);
+      const savePhoto = modal.getByRole('button', { name: 'Save photo' });
+      assert.ok(await savePhoto.isDisabled());
+      await photographer.fill('Discard this');
+      await modal.getByRole('button', { name: 'Cancel' }).click();
+      await modal.waitFor({ state: 'hidden' });
+      await addArchive.click();
+      assert.equal(await photographer.inputValue(), '');
+      for (const [width, colorScheme] of [
+        [320, 'dark'],
+        [1280, 'light'],
+      ] as const) {
+        await page.setViewportSize({ width, height: 820 });
+        await page.emulateMedia({ colorScheme });
+        assert.ok(await modal.evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth));
+      }
+      await photographer.fill('Test photographer');
+      const archivePicker = page.waitForEvent('filechooser');
+      await frame.click();
+      await (await archivePicker).setFiles({ name: 'archive.png', mimeType: 'image/png', buffer });
+      await modal.getByAltText('Selected photo').evaluate((img: HTMLImageElement) => img.decode());
+      assert.equal(await photographer.inputValue(), 'Test photographer');
+      assert.ok(await savePhoto.isDisabled());
+      await modal.getByLabel(/Attribution note/).fill('Test permission');
+      let archiveAttempts = 0;
+      app.post('/api/admin/photos/archive', async (_req, res) => {
+        if (++archiveAttempts === 1) return res.status(503).json({ error: 'Storage unavailable' });
+        await uploadGate;
+        plant.photos.push({
+          ...community,
+          id: archiveAttempts,
+          canDelete: true,
+          imageUrl: archiveAttempts === 2 ? '/archive.png' : '/missing.png',
+          source: 'ARCHIVE',
+          photographerName: 'Test photographer',
+        });
+        res.json({ id: archiveAttempts });
+      });
+      await savePhoto.click();
+      await modal.getByText('Storage unavailable').waitFor();
+      assert.equal(await photographer.inputValue(), 'Test photographer');
+      const uploadRequest = page.waitForRequest('**/api/admin/photos/archive');
+      await savePhoto.click();
+      await uploadRequest;
+      await modal.getByText('Saving photo…').waitFor();
+      const cancelSave = modal.getByRole('button', { name: 'Cancel' });
+      assert.ok(await cancelSave.isDisabled());
+      await page.keyboard.press('Escape');
+      assert.ok(await modal.isVisible());
+      const imageRequest = page.waitForRequest('**/archive.png');
+      finishUpload();
+      await imageRequest;
+      await modal.getByText('Loading photo…').waitFor();
+      assert.ok(await modal.isVisible(), 'Keep the modal open until the new gallery image loads');
+      assert.ok(await cancelSave.isDisabled());
+      finishImage();
+      await modal.waitFor({ state: 'hidden' });
+      assert.equal(archiveAttempts, 2);
+      await gallery.getByText('Archive photo by Test photographer').waitFor();
+      const displayed = gallery.getByAltText('Violet', { exact: true });
+      await displayed.evaluate((img: HTMLImageElement) => img.decode());
+      assert.equal(await displayed.getAttribute('src'), '/archive.png');
+      await gallery.getByRole('button', { name: 'View photo 1' }).click();
+      assert.equal(await displayed.getAttribute('src'), '/community.png');
+
+      await addArchive.click();
+      await modal
+        .locator('input[type=file]')
+        .setInputFiles({ name: 'another.png', mimeType: 'image/png', buffer });
+      await photographer.fill('Another photographer');
+      await modal.getByLabel(/Attribution note/).fill('Test permission');
+      await savePhoto.click();
+      await modal.waitFor({ state: 'hidden' });
+      await gallery.getByText(/The gallery could not load/).waitFor();
+      await gallery.getByAltText('Selected photo').evaluate((img: HTMLImageElement) => img.decode());
+      assert.equal(archiveAttempts, 3);
+
+      const removed: string[] = [];
+      app.delete('/api/photos/:id', (req, res) => {
+        removed.push(req.params.id);
+        if (removed.length === 1) return res.sendStatus(500);
+        plant.photos = plant.photos.filter((photo) => photo.id !== Number(req.params.id));
+        res.json({ message: 'Photo deleted' });
+      });
+      const remove = gallery.getByRole('button', { name: 'Delete photo' });
+      const confirm = page.getByRole('dialog', { name: 'Delete this photo?' });
+      const accept = confirm.getByRole('button', { name: 'Delete photo' });
+      await remove.click();
+      await confirm.getByRole('button', { name: 'Cancel' }).click();
+      await confirm.waitFor({ state: 'hidden' });
+      assert.deepEqual(removed, []);
+      await remove.click();
+      await accept.click();
+      await confirm.getByText(/Could not delete/).waitFor();
+      await accept.click();
+      await confirm.waitFor({ state: 'hidden' });
+      assert.equal(await remove.count(), 0);
+      await gallery.getByRole('button', { name: 'View photo 2' }).click();
+      await remove.click();
+      assert.equal(await confirm.getByAltText('Photo to delete').getAttribute('src'), '/archive.png');
+      await accept.click();
+      await confirm.waitFor({ state: 'hidden' });
+      assert.deepEqual(removed, ['3', '3', '2']);
+      assert.equal(await displayed.getAttribute('src'), '/community.png');
+      assert.equal(await remove.count(), 0);
 
       await page.goto(origin + '/list/1');
       await page.getByRole('button', { name: 'Edit plant notes' }).press('Enter');

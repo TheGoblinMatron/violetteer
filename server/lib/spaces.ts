@@ -3,7 +3,7 @@
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
-import { join } from 'node:path';
+import { dirname, join } from 'node:path';
 import {
   S3Client,
   S3ServiceException,
@@ -14,6 +14,7 @@ import {
 } from '@aws-sdk/client-s3';
 import process from 'node:process';
 import sharp, { type ResizeOptions } from 'sharp';
+import type { PlantPhoto } from '@prisma/client';
 import { databaseUrl } from '../../prisma/database-url.ts';
 
 export const usesR2 = Boolean(process.env.R2_BUCKET);
@@ -22,12 +23,12 @@ export const storageConfigured = Boolean(
   bucket && (!usesR2 || (process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY)),
 );
 
-export const useLocalAvatars = process.env.NODE_ENV !== 'production' && !bucket;
+export const useLocalMedia = process.env.NODE_ENV !== 'production' && !bucket;
 
 // Share files outside Vite's root across worktrees using the same database.
 // Credentials and connection tuning can differ without changing the target.
-function avatarDirectory() {
-  if (!databaseUrl) throw new Error('DATABASE_URL is required for local avatars');
+function mediaDirectory(kind: 'avatars' | 'photos') {
+  if (!databaseUrl) throw new Error('DATABASE_URL is required for local media');
   const url = new URL(databaseUrl);
   const target = [
     url.searchParams.get('host') || url.hostname,
@@ -36,15 +37,15 @@ function avatarDirectory() {
     url.searchParams.get('schema') || 'public',
   ];
   const directory = createHash('sha256').update(JSON.stringify(target)).digest('hex');
-  return join(homedir(), '.violetteer', 'avatars', directory);
+  return join(homedir(), '.violetteer', kind, directory);
 }
 
 export function localAvatarPath(userId: string) {
-  return join(avatarDirectory(), createHash('sha256').update(userId).digest('hex') + '.webp');
+  return join(mediaDirectory('avatars'), createHash('sha256').update(userId).digest('hex') + '.webp');
 }
 
 export async function deleteAvatar(userId: string) {
-  if (useLocalAvatars) await rm(localAvatarPath(userId), { force: true });
+  if (useLocalMedia) await rm(localAvatarPath(userId), { force: true });
   else if (storageConfigured) await deleteImage(`avatars/${userId}.webp`);
 }
 
@@ -69,20 +70,29 @@ const s3Client = new S3Client(
       },
 );
 
+const photoKey = /^(?:archive|user)-photos\/\d+\/[a-f0-9-]+-(?:main|thumb)\.webp$/;
+
+export function localPhotoPath(key: string) {
+  if (!useLocalMedia || !photoKey.test(key)) throw new Error('Invalid local photo key');
+  return join(mediaDirectory('photos'), key);
+}
+
 export function validMediaKey(key: string | null) {
   // No generic bucket access or original/archive source documents.
   return (
-    usesR2 &&
     key !== null &&
-    /^(?:avatars\/[a-zA-Z0-9_-]+|(?:archive|user)-photos\/\d+\/[a-f0-9-]+-(?:main|thumb))\.webp$/.test(key)
+    (((usesR2 || useLocalMedia) && photoKey.test(key)) ||
+      (usesR2 && /^avatars\/[a-zA-Z0-9_-]+\.webp$/.test(key)))
   );
 }
+
+export class InvalidImageError extends Error {}
 
 async function optimizeImage(buffer: Buffer, options: ResizeOptions & { quality?: number }) {
   const { width, height, fit = 'cover', quality = 80 } = options;
 
   // Process with Sharp
-  let processed = sharp(buffer, { limitInputPixels: 50_000_000 });
+  let processed = sharp(buffer, { limitInputPixels: 50_000_000 }).autoOrient();
 
   if (width || height) {
     processed = processed.resize({
@@ -97,11 +107,19 @@ async function optimizeImage(buffer: Buffer, options: ResizeOptions & { quality?
   // Convert to WebP for ~25-35% smaller files than JPEG at same quality
   processed = processed.webp({ quality });
 
-  return processed.toBuffer();
+  return processed.toBuffer().catch((cause) => {
+    throw new InvalidImageError('Cannot process image', { cause });
+  });
 }
 
 async function uploadSingleImage(buffer: Buffer, key: string, options: ResizeOptions & { quality?: number }) {
   const optimizedBuffer = await optimizeImage(buffer, options);
+  if (useLocalMedia) {
+    const path = localPhotoPath(key);
+    await mkdir(dirname(path), { recursive: true, mode: 0o700 });
+    await writeFile(path, optimizedBuffer, { mode: 0o600, flag: 'wx' });
+    return `/api/media/${key}`;
+  }
   await s3Client.send(
     new PutObjectCommand({
       Bucket: bucket,
@@ -157,13 +175,13 @@ export async function uploadImageVersions(buffer: Buffer, baseKey: string) {
  */
 export async function uploadAvatar(buffer: Buffer, userId: string) {
   const options = { width: 200, height: 200, fit: 'cover', quality: 80 } as const;
-  if (!useLocalAvatars) return uploadSingleImage(buffer, `avatars/${userId}.webp`, options);
+  if (!useLocalMedia) return uploadSingleImage(buffer, `avatars/${userId}.webp`, options);
 
   const image = await optimizeImage(buffer, options);
-  await mkdir(avatarDirectory(), { recursive: true, mode: 0o700 });
+  await mkdir(mediaDirectory('avatars'), { recursive: true, mode: 0o700 });
   // Replace atomically and refresh the browser's image src even on repeat uploads.
   const version = randomUUID();
-  const temporary = join(avatarDirectory(), version);
+  const temporary = join(mediaDirectory('avatars'), version);
   await writeFile(temporary, image, { mode: 0o600 });
   await rename(temporary, localAvatarPath(userId));
   return `/api/local-avatars/${encodeURIComponent(userId)}/${version}.webp`;
@@ -190,13 +208,37 @@ export async function deleteImage(key: string) {
   }
 }
 
-/**
- * Delete both main and thumbnail versions of an image
- *
- * @param {string} baseKey - Base path without suffix (e.g., 'catalog/123-b')
- */
-export async function deleteImageVersions(baseKey: string) {
-  await Promise.all([deleteImage(`${baseKey}-main.webp`), deleteImage(`${baseKey}-thumb.webp`)]);
+// A backfilled thumbnail can have its own UUID. Only use stored references
+// to generated derivatives in this plant's namespace, never arbitrary paths.
+export async function deletePhotoFiles(
+  photo: Pick<PlantPhoto, 'plantId' | 'source' | 'imageUrl' | 'thumbnailUrl'>,
+  retained: ReadonlySet<string>,
+) {
+  const prefix = photo.source === 'USER' ? 'user-photos' : 'archive-photos';
+  const keys = new Set<string>();
+  for (const url of [photo.thumbnailUrl, photo.imageUrl]) {
+    if (!url || retained.has(url)) continue;
+    const key = getKeyFromUrl(url);
+    if (!key) {
+      if (url.startsWith('/api/media/')) throw new Error('Photo storage is unavailable');
+      continue;
+    }
+    const upload = photoKey.test(key) && key.startsWith(`${prefix}/${photo.plantId}/`);
+    const catalog =
+      !usesR2 &&
+      !useLocalMedia &&
+      photo.source === 'AVSA_SEEDED' &&
+      /^catalog\/\d+-[a-z]-(main|thumb)\.(webp|jpg)$/.test(key);
+    if (upload || catalog) keys.add(key);
+  }
+
+  // Delete the thumbnail first so the full image survives a failed first
+  // step. Both operations tolerate missing objects on retry.
+  for (const key of keys) {
+    if (useLocalMedia) await rm(localPhotoPath(key), { force: true });
+    else if (storageConfigured) await deleteImage(key);
+    else throw new Error('Photo storage is unavailable');
+  }
 }
 
 /**
@@ -212,7 +254,7 @@ export async function deleteImageVersions(baseKey: string) {
  */
 export function getKeyFromUrl(url: string) {
   if (!url) return null;
-  const cdnUrl = usesR2 ? '/api/media' : process.env.DO_SPACES_CDN_URL;
+  const cdnUrl = usesR2 || useLocalMedia ? '/api/media' : process.env.DO_SPACES_CDN_URL;
   if (cdnUrl && url.startsWith(cdnUrl + '/')) {
     return url.slice(cdnUrl.length + 1); // +1 for the trailing slash
   }
