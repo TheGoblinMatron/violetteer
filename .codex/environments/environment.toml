@@ -2,7 +2,7 @@ version = 1
 name = "Violetteer"
 
 [setup]
-script = "node scripts/setup-worktree.ts"
+script = "git pull --ff-only origin main && node scripts/setup-worktree.ts"
 
 [[actions]]
 name = "Run"
