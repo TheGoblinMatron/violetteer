@@ -20,7 +20,7 @@ import { namesFor } from '../shared/cultivarNames.ts';
 import { Alert, Button, ConfirmDialog } from './design-system/index.ts';
 import { DesignProvider } from './design-system/DesignProvider.tsx';
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, useParams, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useParams, useLocation } from 'react-router-dom';
 import AuthPage from './components/AuthPage.tsx';
 import LandingPage from './components/LandingPage.tsx';
 import Layout from './components/Layout.tsx';
@@ -68,7 +68,7 @@ export default function App() {
  */
 function AppContent() {
   const { isAuthenticated, fullCatalog, readOnly } = useAuth();
-  const navigate = useNavigate();
+  const location = useLocation();
 
   // Use our custom hooks - all the API logic is encapsulated here
   const {
@@ -103,14 +103,20 @@ function AppContent() {
   const [removal, setRemoval] = useState<{
     listId: number;
     userPlantId: number;
+    locationKey: string;
   } | null>(null);
   const removalList = lists.find((list) => list.id === removal?.listId);
   const removalPlant = removalList?.listPlants.find(
     (entry) => entry.userPlantId === removal?.userPlantId,
   )?.userPlant;
 
+  // Browser history and access changes must dismiss a stale confirmation.
+  if (removal && (removal.locationKey !== location.key || readOnly || !removalPlant)) {
+    setRemoval(null);
+  }
+
   const requestRemoval = (listId: number, userPlantId: number) => {
-    setRemoval({ listId, userPlantId });
+    setRemoval({ listId, userPlantId, locationKey: location.key });
   };
 
   const handleAddCatalogPlantToList = async (listId: number, catalogPlantId: number) => {
@@ -133,8 +139,7 @@ function AppContent() {
    */
   const handleDeletePlant = async (plantId: number) => {
     if (!(await deletePlant(plantId))) return false;
-    navigate('/');
-    await refetchLists();
+    void refetchLists();
     return true;
   };
 
@@ -159,13 +164,13 @@ function AppContent() {
 
   return (
     <Layout lists={lists}>
-      {!readOnly && removal && removalList && removalPlant && (
+      {removal && removalList && removalPlant && (
         <ConfirmDialog
           title="Remove plant?"
           confirmLabel="Remove"
           destructive
           errorMessage="Could not remove the plant. Please try again."
-          onClose={() => setRemoval(null)}
+          onClose={() => setRemoval((current) => (current === removal ? null : current))}
           onConfirm={() => removeUserPlantFromList(removal.listId, removal.userPlantId)}
         >
           Remove{' '}

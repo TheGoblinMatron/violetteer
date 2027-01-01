@@ -13,7 +13,7 @@ import CultivarNames from './CultivarNames.tsx';
  *
  * Responsive: stacks to single column on mobile
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
   ConfirmDialog,
   Dialog,
@@ -67,6 +67,7 @@ export default function PlantDetail({
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const deleteButton = useRef<HTMLButtonElement>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
   const [showPhotoDialog, setShowPhotoDialog] = useState(false);
   // A plant can appear in several lists. Keep one draft and open it only in the chosen row.
@@ -170,7 +171,11 @@ export default function PlantDetail({
           destructive
           errorMessage="Could not delete the catalog plant. Please try again."
           onClose={() => setDeleteId(null)}
-          onConfirm={() => onDeletePlant(plant.id)}
+          onConfirm={async () => {
+            const deleted = await onDeletePlant(plant.id);
+            if (deleted && deleteButton.current) navigate('/');
+            return deleted;
+          }}
         >
           Delete <strong>{namesFor(plant).listing}</strong> from the catalog for everyone? This cannot be
           undone.
@@ -207,6 +212,7 @@ export default function PlantDetail({
                 size="small"
                 color="error"
                 disabled={readOnly}
+                ref={deleteButton}
                 onClick={() => setDeleteId(plant.id)}
                 title="Delete"
               >

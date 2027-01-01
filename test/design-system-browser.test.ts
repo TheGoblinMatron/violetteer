@@ -527,9 +527,36 @@ test(
         assert.equal(attempts, 2);
       });
 
+      await t.test('add plant keeps a stable height within the viewport', async () => {
+        await page.goto(origin + '/list/2');
+        for (const height of [850, 420]) {
+          await page.setViewportSize({ width: height === 420 ? 360 : 1100, height });
+          await page.getByRole('button', { name: 'Add Plants' }).click();
+          const dialog = page.getByRole('dialog', { name: 'Add Plant to List' });
+          const field = dialog.getByRole('textbox', { name: 'Plant Name' });
+          await field.waitFor();
+          const bounds = await dialog.boundingBox();
+          assert.equal(bounds.height, Math.min(600, height - 64));
+          assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= height);
+          await field.fill('Viol');
+          await dialog.getByText('1 match').waitFor();
+          assert.deepEqual(await dialog.boundingBox(), bounds);
+          await field.fill('Unlisted');
+          await dialog.getByText('No matches found').waitFor();
+          assert.deepEqual(await dialog.boundingBox(), bounds);
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'hidden' });
+        }
+      });
+
       await t.test('list removal requires confirmation and allows retry', async () => {
         let removals = 0;
-        app.delete('/api/lists/2/user-plants/2', (_req, res) => {
+        let release!: () => void;
+        const pending = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        app.delete('/api/lists/2/user-plants/2', async (_req, res) => {
+          await pending;
           if (++removals === 1) return res.sendStatus(500);
           lists[1].listPlants = [];
           res.sendStatus(204);
@@ -549,9 +576,22 @@ test(
           await dialog.waitFor({ state: 'hidden' });
           assert.equal(removals, 0);
         }
+        await page
+          .getByRole('link', { name: /Violet\b/ })
+          .first()
+          .click();
+        await page.waitForURL(origin + '/plant/1');
+        await page.getByRole('button', { name: 'Remove from Favorites' }).click();
+        await dialog.waitFor();
+        await page.goBack();
+        await dialog.waitFor({ state: 'hidden' });
         await remove.click();
         const confirm = dialog.getByRole('button', { name: 'Remove' });
         await confirm.click();
+        assert.ok(await confirm.isDisabled());
+        await page.keyboard.press('Escape');
+        assert.ok(await dialog.isVisible());
+        release();
         await dialog.getByRole('alert').waitFor();
         assert.equal(removals, 1);
         await confirm.click();
