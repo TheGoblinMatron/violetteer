@@ -47,7 +47,21 @@ Some historical scripts target tables and columns removed by later migrations. T
 
 ## Prototype catalog access
 
-Apply the migrations and regenerate the client before starting the API. A signed-in account defaults to free catalog access. Full catalog access requires a server-managed `CatalogGrant` for the account with `startsAt <= now < expiresAt` and no `revokedAt`. The prototype has no billing or grant-management endpoint. The test suite creates temporary grants independently of membership and administrator privileges.
+Apply the migrations and regenerate the client before starting the API. A signed-in account defaults to free catalog access. Full catalog access requires a server-managed `CatalogGrant` for the account with `startsAt <= now < expiresAt` and no `revokedAt`. Grants are independent of membership and administrator privileges.
+
+### First Class provisional access
+
+Set `FIRST_CLASS_POWER_FILE` on the API server to the absolute path of a private, read-only `power.dat` outside the checkout and web root. Restart the API. Leave the variable unset to hide the form and disable new claims. Existing grants remain valid. Use only synthetic files for tests.
+
+Supply the file to the API at runtime only. Keep it out of Git, Docker build contexts, frontend assets, storage buckets and build variables. The API rejects paths inside the app, including links resolving back into it. The preview uses synthetic data and has no real password file configured by the deployment template.
+
+Vite checks `public/` before serving or building. The build and Worker publish commands scan `dist/` for the filename, fixed-width lists and inline data URLs. Container verification scans the packaged app directories. These checks catch accidental copies. Review staged files before pushing to this public repository, especially after working with legacy data.
+
+Signed-in growers can open **Settings → First Class access**. The form sends only `password` in a JSON body to `POST /api/v1/me/first-class`. Keep request bodies out of logs. The API checks the file's expiration month against the current UTC month plus or minus 24 months, inclusive. Matching ignores letter case and surrounding whitespace. Each account can claim once. A claim runs until the same UTC time one calendar year later (February 28 for a leap-day claim). Neither the password nor its expiration month is stored in the grant.
+
+The endpoint returns the exclusive `expiresAt` on success (201). Invalid claims return 400, missing or unverified sessions return 401 or 403, prior claims return 422, and the account limit of ten attempts in 15 minutes returns 429. An unavailable or malformed source returns 503. See [ACC-009](docs/product/requirements/access-and-entitlements.md#acc-009--provisional-first-class-access) for the distinction from verified purchase migration.
+
+### Image delivery
 
 The API filters both original and thumbnail URLs. Existing public-read objects and cached copies remain accessible to anyone with a URL. Before relying on restricted delivery, protect both image sizes at the origin and CDN, replace public links with authorized delivery, and invalidate the old links and caches.
 

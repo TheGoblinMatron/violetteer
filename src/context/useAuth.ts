@@ -220,6 +220,9 @@ export function useAuthValue() {
     isAdmin: !readOnly && !!session?.user?.isAdmin,
     fullCatalog,
     catalogFetch,
+    catalogExpiresAt: grant,
+    firstClassClaimsEnabled: !readOnly && remote?.firstClassClaimsEnabled === true,
+    refreshSession: revalidate,
 
     // Auth functions
     signIn: handleSignIn,

@@ -11,6 +11,10 @@ cleanup() {
   if [ -n "$db" ]; then docker rm -fv "$db" >/dev/null; fi
 }
 trap cleanup EXIT
+# Check the actual packaged application files without copying the checker into the image.
+docker run --rm --network none \
+  --mount "type=bind,src=$PWD/scripts/check-package.ts,dst=/tmp/check-package.ts,readonly" \
+  "$image" node /tmp/check-package.ts server shared prisma deploy
 db=$(docker run -d --network none -e POSTGRES_PASSWORD=testing \
   --mount "type=bind,src=$PWD/deploy/test-pg-cert.sh,dst=/test-pg-cert.sh,readonly" \
   postgres:16-bookworm bash -ec '

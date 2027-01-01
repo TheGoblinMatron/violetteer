@@ -67,6 +67,12 @@ Competition-card and show-document printing belong to the separate later Entries
 
 **Decided.** The new platform owns accounts and sign-in for members and nonmembers. The existing AVSA website member area is not required for authentication or launch. It may later be integrated as a membership-verification source; manual verification remains an acceptable fallback.
 
+### ACC-009 — Provisional First Class access
+
+**Decided.** A signed-in grower may claim one provisional year of full catalog access with a First Class update password whose expiration month falls within 24 months before or after the current month, inclusive. The year begins when the account redeems the password. Multiple growers may use the same password. Repeated claims cannot extend or reinstate the grant.
+
+The grant is separate from verified purchases and the ACC-005 transition. It does not establish membership, change roles, or subtract time from a verified subscription. ACC-003 applies when the last active grant expires.
+
 ## Legacy distinction
 
 The current system is a perpetual local catalog snapshot with time-limited updates. The proposed system is active/inactive service access: an expired user retains personal data but loses restricted catalog details. This difference must be disclosed clearly during transition.

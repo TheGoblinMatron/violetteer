@@ -32,6 +32,7 @@ Last reviewed: 2026-12-31
 | PD-026 | Decided | Preserve the published listing and offer available Cyrillic and English forms for search, identification and personal labels. | Handwritten labels can use different scripts or the translated meaning of the same name. |
 | PD-027 | Decided | Administrators can approve or correct conflicting Cyrillic spellings and proposed translations independently as grower names. | Growers need reliable supplemental names while official corrections remain subject to AVSA review. |
 | PD-028 | Decided | Offer opt-in read-only [offline collector access](requirements/offline-access.md) through the verified subscription end. | Collectors need reliable lookup where connectivity is poor. Optional thumbnails keep storage under user control. Server verification on return preserves account boundaries. |
+| PD-029 | Decided | Grant one provisional year per account from redemption of a First Class password expiring within 24 months on either side of the current month (ACC-009). | Customers expected to keep their local catalog indefinitely. The FTP outage has disrupted updates during the move to subscription access. Recent and upcoming expirations give growers a way to continue while purchase records are reconciled. |
 
 ## Open decisions
 

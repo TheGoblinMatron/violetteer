@@ -52,3 +52,6 @@ prisma/dev.db
 .env.*
 !.env.example
 .deploy/
+
+# Legacy shared credentials
+[Pp][Oo][Ww][Ee][Rr].[Dd][Aa][Tt]*

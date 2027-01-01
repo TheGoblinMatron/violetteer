@@ -2,6 +2,7 @@ import { registerSync } from './lib/sync.ts';
 import type { Prisma, Review } from '@prisma/client';
 import type { AdminStats, ListFields, ProfileFields, UserPlantFields } from '../shared/api.ts';
 import { registerNameReviewRoutes } from './lib/nameReviews.ts';
+import { redeemFirstClass } from './lib/legacyGrants.ts';
 import {
   changesListing,
   findCatalogPage,
@@ -132,6 +133,21 @@ if (useLocalAvatars) {
     res.sendFile(localAvatarPath(owner.id), { dotfiles: 'allow', cacheControl: false });
   });
 }
+
+const claimLimit = rateLimit({
+  windowMs: 15 * 60_000,
+  max: 10,
+  keyGenerator: (req) => authenticatedUser(req).id,
+  standardHeaders: true,
+  legacyHeaders: false,
+  message: { error: 'Too many attempts. Please try again later.' },
+});
+app.post('/api/v1/me/first-class', requireAuth, claimLimit, async (req, res) => {
+  const user = authenticatedUser(req);
+  if (!user.emailVerified) return res.status(403).json({ error: 'Verify your email first.' });
+  const result = await redeemFirstClass(prisma, user.id, req.body, process.env.FIRST_CLASS_POWER_FILE);
+  res.status(result.status).json(result.body);
+});
 
 if (usesR2) {
   // The Worker reads the private object only after the same grant and
