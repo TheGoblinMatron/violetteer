@@ -1,3 +1,4 @@
+import type { Photo } from '../../../shared/api.ts';
 import DeletePhoto from '../DeletePhoto.tsx';
 import PhotoPicker, { PhotoFrame } from '../PhotoPicker.tsx';
 import { useAuth } from '../../context/useAuth.ts';
@@ -26,20 +27,20 @@ const EXAMPLE_NOTES = [
 export default function ArchivePhotoUpload({
   plantId,
   compact,
-  deletedPhoto,
+  removed,
   onDeleted,
   onUploaded,
 }: {
   plantId: number;
   compact: boolean;
-  deletedPhoto: number | null;
+  removed: ReadonlySet<number>;
   onDeleted: (id: number) => void;
-  onUploaded: (id: number) => Promise<boolean>;
+  onUploaded: (photo: Photo) => Promise<boolean>;
 }) {
   const { catalogFetch, fullCatalog } = useAuth();
   const [open, setOpen] = useState(false);
   const [lastUpload, setSaved] = useState<{ id: number; preview: File | null } | null>(null);
-  const saved = lastUpload?.id === deletedPhoto ? null : lastUpload;
+  const saved = lastUpload && removed.has(lastUpload.id) ? null : lastUpload;
   const formId = useId();
   const [file, setFile] = useState<File | null>(null);
   const [photographerName, setPhotographerName] = useState('');
@@ -88,10 +89,10 @@ export default function ArchivePhotoUpload({
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || 'Upload failed');
       }
-      const { id } = await res.json();
+      const photo: Photo | Pick<Photo, 'id'> = await res.json();
       setProgress('displaying');
-      const ready = await onUploaded(id);
-      setSaved({ id, preview: ready ? null : file });
+      const ready = 'imageUrl' in photo && (await onUploaded(photo));
+      setSaved({ id: photo.id, preview: ready ? null : file });
       setOpen(false);
     } catch (err) {
       setError(err instanceof Error ? err.message : String(err));

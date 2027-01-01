@@ -17,7 +17,7 @@ export default function PhotoPicker({
   disabled: boolean;
   compact?: boolean;
   autoFocus?: boolean;
-  onChange: (file: File) => void;
+  onChange: (file: File | null) => void;
   onError: (message: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -30,9 +30,11 @@ export default function PhotoPicker({
           const next = event.target.files?.[0];
           event.target.value = '';
           if (!next) return;
-          if (!next.size || !['image/jpeg', 'image/png', 'image/webp'].includes(next.type))
-            return onError('Choose a JPEG, PNG or WebP image.');
-          if (next.size >= 5 * 1024 * 1024) return onError('Choose a photo smaller than 5 MB.');
+          const valid = next.size && ['image/jpeg', 'image/png', 'image/webp'].includes(next.type);
+          if (!valid || next.size >= 5 * 1024 * 1024) {
+            onChange(null);
+            return onError(valid ? 'Choose a photo smaller than 5 MB.' : 'Choose a JPEG, PNG or WebP image.');
+          }
           onError('');
           onChange(next);
         }}

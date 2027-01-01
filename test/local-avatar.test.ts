@@ -2,7 +2,8 @@ import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
-import { stat } from 'node:fs/promises';
+import { readdir, stat } from 'node:fs/promises';
+import { dirname } from 'node:path';
 import { isolatedDatabase } from './isolated-database.ts';
 import process from 'node:process';
 import test from 'node:test';
@@ -47,11 +48,13 @@ test(
     const { localAvatarPath, localPhotoPath } = await import('../server/lib/spaces.ts');
     assert.ok(localAvatarPath('owner').startsWith(home + '/'));
     let actor = 'owner';
+    let isAdmin = false;
+    let full = false;
     await prisma.user.create({
       data: { id: actor, name: actor, email: 'owner@example.invalid', profileIsPublic: false },
     });
     t.mock.method(auth.api, 'getSession', async () =>
-      actor ? { user: { id: actor }, session: {}, catalog: { full: false } } : null,
+      actor ? { user: { id: actor, isAdmin }, session: {}, catalog: { full } } : null,
     );
     const server = app.listen(0, '127.0.0.1');
     t.after(async () => {
@@ -114,6 +117,76 @@ test(
       await assert.rejects(stat(localPhotoPath(next.thumbnailUrl.slice('/api/media/'.length))), {
         code: 'ENOENT',
       });
+    });
+    await t.test(
+      'concurrent uploads claim a cover once and a failed transaction leaves no files',
+      async () => {
+        const { addPlantPhoto, removePlantPhoto } = await import('../server/lib/plantPhotos.ts');
+        const { id: plantId } = await prisma.plant.create({ data: { name: 'Concurrent photo fixture' } });
+        const image = await sharp({ create: { width: 100, height: 100, channels: 3, background: 'green' } })
+          .png()
+          .toBuffer();
+        const input = { plantId, userId: 'owner', source: 'USER', caption: null } as const;
+        const added = await Promise.all([
+          addPlantPhoto(prisma, image, input),
+          addPlantPhoto(prisma, image, input),
+        ]);
+        const plant = await prisma.plant.findUniqueOrThrow({ where: { id: plantId } });
+        assert.ok(plant.primaryPhotoId && added.some((row) => row?.id === plant.primaryPhotoId));
+        const dir = dirname(localPhotoPath('user-photos/' + plantId + '/abc-main.webp'));
+        const files = await readdir(dir);
+        assert.equal(files.length, 4);
+        await assert.rejects(addPlantPhoto(prisma, image, { ...input, userId: 'missing-user' }), {
+          code: 'P2003',
+        });
+        assert.deepEqual(await readdir(dir), files);
+        for (const photo of added) {
+          assert.ok(photo);
+          await removePlantPhoto(prisma, { id: 'owner', isAdmin: false }, photo.id);
+        }
+        assert.deepEqual(await readdir(dir), []);
+      },
+    );
+    await t.test('archive curation and catalog access are independent', async () => {
+      const plant = await prisma.plant.create({ data: { name: 'Archive fixture' } });
+      const body = new FormData();
+      body.set('plantId', String(plant.id));
+      body.set('photo', new Blob(['invalid'], { type: 'image/png' }), 'test.png');
+      const post = () => fetch(base + '/api/admin/photos/archive', { method: 'POST', body });
+      assert.equal((await post()).status, 403);
+      isAdmin = true;
+      assert.equal((await post()).status, 400);
+      body.set('photographerName', 'Contributor');
+      assert.equal((await post()).status, 400);
+      body.set('attributionNote', 'Internal note');
+      body.append('photographerName', 'Duplicate');
+      assert.equal((await post()).status, 400);
+      body.set('photographerName', 'Contributor');
+      assert.equal((await post()).status, 422);
+      const bytes = await sharp({ create: { width: 80, height: 60, channels: 3, background: 'purple' } })
+        .png()
+        .toBuffer();
+      body.set('photo', new Blob([new Uint8Array(bytes)], { type: 'image/png' }), 'test.png');
+      for (const access of [false, true]) {
+        full = access;
+        const response = await post();
+        assert.equal(response.status, 200);
+        const photo = await response.json();
+        const row = await prisma.plantPhoto.findUniqueOrThrow({ where: { id: photo.id } });
+        if (full) {
+          assert.equal(photo.imageUrl, row.imageUrl);
+          assert.equal(photo.canDelete, true);
+          assert.equal(photo.photographerName, 'Contributor');
+          assert.ok(!('userId' in photo || 'attributionNote' in photo));
+        } else assert.deepEqual(photo, { id: row.id });
+        assert.equal((await fetch(base + row.imageUrl)).status, full ? 200 : 404);
+        assert.equal((await fetch(base + '/api/photos/' + row.id, { method: 'DELETE' })).status, 200);
+        assert.ok(row.thumbnailUrl);
+        for (const url of [row.imageUrl, row.thumbnailUrl])
+          await assert.rejects(stat(localPhotoPath(url.slice('/api/media/'.length))), { code: 'ENOENT' });
+      }
+      isAdmin = false;
+      full = false;
     });
     const endpoint = base + '/api/users/me/avatar';
     async function upload(background: string) {

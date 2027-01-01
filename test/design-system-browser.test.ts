@@ -322,7 +322,7 @@ test(
             .evaluate((el: HTMLElement) => el.getBoundingClientRect().right <= 320),
         );
       }
-      await page.keyboard.press('Tab');
+      await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab');
       assert.ok(
         await gallery.getByRole('checkbox').evaluate((el: HTMLElement) => el === document.activeElement),
       );
@@ -393,6 +393,12 @@ test(
       assert.equal(await photographer.inputValue(), 'Test photographer');
       assert.ok(await savePhoto.isDisabled());
       await modal.getByLabel(/Attribution note/).fill('Test permission');
+      const files = modal.locator('input[type=file]');
+      await files.setInputFiles({ name: 'empty.png', mimeType: 'image/png', buffer: Buffer.alloc(0) });
+      await modal.getByText('Choose a JPEG, PNG or WebP image.').waitFor();
+      assert.ok(await savePhoto.isDisabled());
+      assert.equal(await modal.getByAltText('Selected photo').count(), 0);
+      await files.setInputFiles({ name: 'archive.png', mimeType: 'image/png', buffer });
       let archiveAttempts = 0;
       app.post('/api/admin/photos/archive', async (_req, res) => {
         if (++archiveAttempts === 1) return res.status(503).json({ error: 'Storage unavailable' });
@@ -405,7 +411,7 @@ test(
           source: 'ARCHIVE',
           photographerName: 'Test photographer',
         });
-        res.json({ id: archiveAttempts });
+        res.json(plant.photos.at(-1));
       });
       await savePhoto.click();
       await modal.getByText('Storage unavailable').waitFor();

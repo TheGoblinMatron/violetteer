@@ -20,7 +20,7 @@ import { prisma } from './lib/prisma.ts';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './lib/auth.ts';
 import { requireAuth, optionalAuth, requireAdmin, requireCatalogEditor } from './middleware/auth.ts';
-import { authenticatedUser, canDeletePhoto, canSetCoverPhoto } from './lib/auth-helpers.ts';
+import { authenticatedUser, canSetCoverPhoto } from './lib/auth-helpers.ts';
 import {
   catalogPhotos,
   catalogReadSelect,
@@ -35,18 +35,16 @@ import { generateDescription } from './lib/plantDescription.ts';
 import { accessGate } from './lib/runtime.ts';
 import {
   deleteAvatar,
-  deletePhotoFiles,
   localAvatarPath,
   localPhotoPath,
   InvalidImageError,
   useLocalMedia,
   uploadAvatar,
-  uploadImageVersions,
   storageConfigured,
   usesR2,
   validMediaKey,
 } from './lib/spaces.ts';
-import { randomUUID } from 'crypto';
+import { addPlantPhoto, removePlantPhoto } from './lib/plantPhotos.ts';
 import multer from 'multer';
 
 type ReviewInput = Pick<Review, 'content'> & Partial<Pick<Review, 'userName' | 'rating' | 'title'>>;
@@ -1221,7 +1219,9 @@ app.post(
   upload.single('photo'),
   async (req, res) => {
     try {
-      const plantId = parseInt(String(req.params.plantId));
+      const plantId = Number(req.params.plantId);
+      if (!Number.isSafeInteger(plantId) || plantId <= 0)
+        return res.status(400).json({ error: 'Invalid plant ID' });
 
       if (!req.file) {
         return res.status(400).json({ error: 'No image file provided' });
@@ -1239,47 +1239,15 @@ app.post(
         return res.status(500).json({ error: 'Image upload not configured' });
       }
 
-      // Verify plant exists
-      const plant = await prisma.plant.findUnique({
-        where: { id: plantId, ...publishedPlant },
-        select: { primaryPhotoId: true },
+      const actor = authenticatedUser(req);
+      const photo = await addPlantPhoto(prisma, req.file.buffer, {
+        plantId,
+        userId: actor.id,
+        source: 'USER',
+        caption: req.body.caption || null,
       });
-
-      if (!plant) {
-        return res.status(404).json({ error: 'Plant not found' });
-      }
-
-      // Generate unique ID for this photo
-      const photoId = randomUUID();
-      const baseKey = `user-photos/${plantId}/${photoId}`;
-
-      // Upload main and thumbnail versions
-      const urls = await uploadImageVersions(req.file.buffer, baseKey);
-
-      // Create photo record
-      const photo = await prisma.$transaction(async (tx) => {
-        const created = await tx.plantPhoto.create({
-          data: {
-            plantId,
-            userId: authenticatedUser(req).id,
-            imageUrl: urls.main,
-            thumbnailUrl: urls.thumb,
-            caption: req.body.caption || null,
-            source: 'USER',
-          },
-        });
-        // If the plant has no primary yet, point it at this new photo so the
-        // catalog grid has something to render.
-        if (plant.primaryPhotoId === null) {
-          await tx.plant.update({
-            where: { id: plantId },
-            data: { primaryPhotoId: created.id },
-          });
-        }
-        return created;
-      });
-
-      res.json(photo);
+      if (!photo) return res.status(404).json({ error: 'Plant not found' });
+      res.json(galleryFor(actor, [photo])[0]);
     } catch (error) {
       if (error instanceof InvalidImageError) {
         return res.status(422).json({ error: 'Try a JPEG, PNG or WebP photo under 50 megapixels.' });
@@ -1317,11 +1285,17 @@ app.post(
         attributionNote?: string;
         caption?: string;
       } = req.body;
-      if (!plantId) return res.status(400).json({ error: 'plantId is required' });
-      if (!photographerName || !photographerName.trim()) {
+      if (
+        typeof plantId !== 'string' ||
+        !Number.isSafeInteger(Number(plantId)) ||
+        Number(plantId) <= 0 ||
+        Number(plantId) > 2147483647
+      )
+        return res.status(400).json({ error: 'plantId is required' });
+      if (typeof photographerName !== 'string' || !photographerName.trim()) {
         return res.status(400).json({ error: 'photographerName is required for archive uploads' });
       }
-      if (!attributionNote || !attributionNote.trim()) {
+      if (typeof attributionNote !== 'string' || !attributionNote.trim()) {
         return res.status(400).json({ error: 'attributionNote is required for archive uploads' });
       }
 
@@ -1329,37 +1303,17 @@ app.post(
         return res.status(500).json({ error: 'Image upload not configured' });
       }
 
-      const plantIdInt = parseInt(plantId);
-      const plant = await prisma.plant.findUnique({ where: { id: plantIdInt } });
-      if (!plant) return res.status(404).json({ error: 'Plant not found' });
-
-      const photoId = randomUUID();
-      const baseKey = `archive-photos/${plantIdInt}/${photoId}`;
-      const urls = await uploadImageVersions(req.file.buffer, baseKey);
-
-      const photo = await prisma.$transaction(async (tx) => {
-        const created = await tx.plantPhoto.create({
-          data: {
-            plantId: plantIdInt,
-            userId: authenticatedUser(req).id, // uploader provenance, NOT photographer credit
-            imageUrl: urls.main,
-            thumbnailUrl: urls.thumb,
-            caption: caption || null,
-            source: 'ARCHIVE',
-            photographerName: photographerName.trim(),
-            attributionNote: attributionNote.trim(),
-          },
-        });
-        if (plant.primaryPhotoId === null) {
-          await tx.plant.update({
-            where: { id: plantIdInt },
-            data: { primaryPhotoId: created.id },
-          });
-        }
-        return created;
+      const photo = await addPlantPhoto(prisma, req.file.buffer, {
+        plantId: Number(plantId),
+        userId: authenticatedUser(req).id,
+        source: 'ARCHIVE',
+        caption: caption || null,
+        photographerName: photographerName.trim(),
+        attributionNote: attributionNote.trim(),
       });
-
-      res.json({ id: photo.id });
+      if (!photo) return res.status(404).json({ error: 'Plant not found' });
+      // Archive curation alone does not grant access to official photos.
+      res.json(req.fullCatalog ? galleryFor(authenticatedUser(req), [photo])[0] : { id: photo.id });
     } catch (error) {
       if (error instanceof InvalidImageError) {
         return res.status(422).json({ error: 'Try a JPEG, PNG or WebP photo under 50 megapixels.' });
@@ -1413,25 +1367,9 @@ app.delete('/api/photos/:id', requireAuth, async (req, res) => {
     const photoId = Number(req.params.id);
     if (!Number.isSafeInteger(photoId) || photoId <= 0)
       return res.status(400).json({ error: 'Invalid photo ID' });
-    const photo = await prisma.plantPhoto.findUnique({
-      where: { id: photoId },
-      select: { id: true, plantId: true, userId: true, source: true, imageUrl: true, thumbnailUrl: true },
-    });
-    if (!photo) return res.status(404).json({ error: 'Photo not found' });
-    if (!canDeletePhoto(authenticatedUser(req), photo)) {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-    const urls = photo.thumbnailUrl ? [photo.imageUrl, photo.thumbnailUrl] : [photo.imageUrl];
-    const shared = await prisma.plantPhoto.findMany({
-      where: { id: { not: photoId }, OR: [{ imageUrl: { in: urls } }, { thumbnailUrl: { in: urls } }] },
-      select: { imageUrl: true, thumbnailUrl: true },
-    });
-    const retained = new Set(
-      shared.flatMap(({ imageUrl, thumbnailUrl }) => (thumbnailUrl ? [imageUrl, thumbnailUrl] : [imageUrl])),
-    );
-    // Keep the references for a retry until both storage operations succeed.
-    await deletePhotoFiles(photo, retained);
-    await prisma.plantPhoto.delete({ where: photo });
+    const result = await removePlantPhoto(prisma, authenticatedUser(req), photoId);
+    if (result === 'missing') return res.status(404).json({ error: 'Photo not found' });
+    if (result === 'forbidden') return res.status(403).json({ error: 'Forbidden' });
     res.json({ message: 'Photo deleted' });
   } catch {
     res.status(500).json({ error: 'Request failed' });

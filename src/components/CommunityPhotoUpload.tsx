@@ -7,21 +7,21 @@ import type { Photo } from '../../shared/api.ts';
 export default function CommunityPhotoUpload({
   plantId,
   compact,
-  deletedPhoto,
+  removed,
   onUploaded,
   onUploading,
 }: {
   plantId: number;
   compact?: boolean;
-  deletedPhoto?: number | null;
-  onUploaded?: (id: number) => void;
+  removed?: ReadonlySet<number>;
+  onUploaded?: (photo: Photo) => void;
   onUploading?: (busy: boolean) => void;
 }) {
   const { catalogFetch } = useAuth();
   const [error, setError] = useState('');
   const [uploading, setUploading] = useState(false);
   const [lastUpload, setSaved] = useState<Photo | null>(null);
-  const saved = lastUpload?.id === deletedPhoto ? null : lastUpload;
+  const saved = lastUpload && removed?.has(lastUpload.id) ? null : lastUpload;
   const [file, setFile] = useState<File | null>(null);
   const [affirmed, setAffirmed] = useState(false);
 
@@ -50,7 +50,7 @@ export default function CommunityPhotoUpload({
       const photo: Photo = await response.json();
       select(null);
       setSaved(photo);
-      onUploaded?.(photo.id);
+      onUploaded?.(photo);
     } catch {
       setError('Could not upload the photo. Check your connection and try again.');
     } finally {

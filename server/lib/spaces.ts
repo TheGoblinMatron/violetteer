@@ -134,20 +134,10 @@ async function uploadSingleImage(buffer: Buffer, key: string, options: ResizeOpt
   return usesR2 ? `/api/media/${key}` : `${process.env.DO_SPACES_CDN_URL}/${key}`;
 }
 
-/**
- * Upload both main and thumbnail versions of an image
- *
- * @param {Buffer} buffer - Original image buffer from multer
- * @param {string} baseKey - Base path without suffix (e.g., 'catalog/123-b')
- * @returns {Promise<{ main: string, thumb: string }>} URLs for both versions
- *
- * @example
- * const urls = await uploadImageVersions(req.file.buffer, 'catalog/123-b');
- * // urls.main  = 'https://...cdn.../catalog/123-b-main.jpg'
- * // urls.thumb = 'https://...cdn.../catalog/123-b-thumb.jpg'
- */
+// Use a fresh base key for each upload. Let both writes settle before
+// compensating a partial failure so a late write cannot recreate an orphan.
 export async function uploadImageVersions(buffer: Buffer, baseKey: string) {
-  const [mainUrl, thumbUrl] = await Promise.all([
+  const [main, thumb] = await Promise.allSettled([
     // Main image: max 1024px wide, preserve aspect ratio
     uploadSingleImage(buffer, `${baseKey}-main.webp`, {
       width: 1024,
@@ -163,7 +153,15 @@ export async function uploadImageVersions(buffer: Buffer, baseKey: string) {
     }),
   ]);
 
-  return { main: mainUrl, thumb: thumbUrl };
+  if (main.status === 'rejected') {
+    if (thumb.status === 'fulfilled') await removeDerivative(`${baseKey}-thumb.webp`);
+    throw main.reason;
+  }
+  if (thumb.status === 'rejected') {
+    await removeDerivative(`${baseKey}-main.webp`);
+    throw thumb.reason;
+  }
+  return { main: main.value, thumb: thumb.value };
 }
 
 /**
@@ -234,11 +232,13 @@ export async function deletePhotoFiles(
 
   // Delete the thumbnail first so the full image survives a failed first
   // step. Both operations tolerate missing objects on retry.
-  for (const key of keys) {
-    if (useLocalMedia) await rm(localPhotoPath(key), { force: true });
-    else if (storageConfigured) await deleteImage(key);
-    else throw new Error('Photo storage is unavailable');
-  }
+  for (const key of keys) await removeDerivative(key);
+}
+
+async function removeDerivative(key: string) {
+  if (useLocalMedia) await rm(localPhotoPath(key), { force: true });
+  else if (storageConfigured) await deleteImage(key);
+  else throw new Error('Photo storage is unavailable');
 }
 
 /**
