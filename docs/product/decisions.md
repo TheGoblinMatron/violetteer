@@ -1,6 +1,6 @@
 # Product decision log
 
-Last reviewed: 2026-08-18
+Last reviewed: 2026-12-31
 
 | ID | Status | Decision | Rationale |
 |---|---|---|---|
@@ -19,7 +19,7 @@ Last reviewed: 2026-08-18
 | PD-013 | Decided | Account identity, administrative roles, AVSA membership, and paid catalog entitlements are separate concepts. | One changing status must not accidentally grant or revoke unrelated authority. |
 | PD-014 | Decided | Initially offer one paid catalog subscription with member and nonmember pricing. | A single product reduces launch and migration complexity. |
 | PD-015 | Decided | Paid access is individual and account-based, with reasonable multi-device use. | Avoid device-bound keys and shared club passwords. |
-| PD-016 | Decided | Existing customers retain purchased update time and receive a six-month introductory subscription afterward. | Transition should not consume already purchased value. |
+| PD-016 | Decided | Existing First Class and Entries customers receive a complimentary 12-month catalog subscription immediately after their purchased update period ends. | Customers keep all the time they paid for and get a full year to try the new catalog, covering six of AVSA's two-month update cycles. |
 | PD-017 | Decided | A manually assisted beta and customer transition is acceptable. | Current user volume is low enough that imperfect legacy records need not block launch. |
 | PD-018 | Decided | The recovered First Class SQLite data is an initial import source, not automatically the definitive registry. | Available sources are fragmented and may later conflict with registrar data. |
 | PD-019 | Decided | Violetteer is a reference prototype; a production platform may be built separately and migrate selected concepts/data. | Neither the current frontend nor schema should constrain the intended product. |
