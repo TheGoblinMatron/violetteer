@@ -4,7 +4,14 @@ This setup is for invited testers using synthetic data. Keep the preview separat
 
 ## Continuous delivery
 
-[GitHub Actions](../.github/workflows/preview.yml) tests pull requests into `main` and every push to `main`. The verification job runs without hosting credentials. It exercises the catalog on disposable PostgreSQL, builds the frontend and tests the actual container with TLS. Existing repository lint debt is outside the release gate. New deployment modules must pass lint.
+[GitHub Actions](../.github/workflows/preview.yml) tests pull requests into `main` and every push to `main`. Four checks run in parallel without hosting credentials.
+
+- **quality** runs repository-wide ESLint and Prettier checks.
+- **tests** exercises the catalog and migrations on disposable PostgreSQL.
+- **build** runs strict TypeScript checks, builds the frontend and validates the Worker with a dry run.
+- **container** tests the actual release image with TLS.
+
+To require all four checks before merging, an administrator can import [the main branch ruleset](../.github/main-ruleset.json) under **Settings → Rules → Rulesets** after the checks have run. Keep the check names in sync with the workflow matrix.
 
 Only a successful run on the current tip of `main` can move `preview` forward. The promotion job uses the temporary GitHub token and never checks out or executes application code. Configure both hosts to follow **preview only**. Never put provider tokens into GitHub or commit a populated app spec. For this public repository, the workflow fetches the exact GitHub revision without credentials. A private fork needs authenticated checkout.
 
@@ -18,14 +25,14 @@ Keep the current app, Worker, database and Access policy. Authorize each provide
 - **Cloudflare** uses the existing Worker's **Settings → Builds → Connect**. Apply the settings below. Keep `API_ORIGIN` set on the Worker at runtime. The [publish script](../deploy/publish-worker.sh) checks the Cloudflare branch and revision against GitHub before running the pinned CLI.
 - **Verify** the next successful GitHub promotion by comparing its commit with the DigitalOcean API and migration source revisions and the Cloudflare deployment message. A PR or a failed verification should leave both deployments unchanged.
 
-| Cloudflare Workers Builds setting | Value |
-| --- | --- |
-| Production branch | `preview` |
-| Enable Preview Builds | Off |
-| Root directory | Repository root |
-| Node version | 24 |
-| Build command | `npm ci --ignore-scripts && npm run build:worker` |
-| Deploy command | `npm run deploy:worker` |
+| Cloudflare Workers Builds setting | Value                                             |
+| --------------------------------- | ------------------------------------------------- |
+| Production branch                 | `preview`                                         |
+| Enable Preview Builds             | Off                                               |
+| Root directory                    | Repository root                                   |
+| Node version                      | 24                                                |
+| Build command                     | `npm ci --ignore-scripts && npm run build:worker` |
+| Deploy command                    | `npm run deploy:worker`                           |
 
 The Git branch named `preview` publishes the one Access-protected Worker. Cloudflare's [Preview Builds](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/) create additional deployments on other branches. If a PR runs `wrangler preview` and asks for a `previews` block, turn off **Enable Preview Builds** under **Branch control**. Leave the production branch set to `preview`. GitHub still builds and tests every PR into `main`.
 

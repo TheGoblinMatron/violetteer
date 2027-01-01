@@ -39,7 +39,7 @@ Choose checks that exercise the change. Add a focused regression test for change
 | Change | Checks |
 | --- | --- |
 | Docs or instructions | Verify paths, links and commands against the checkout. Run `git diff --check` and inspect new files. |
-| TypeScript or TSX | Run `npm run typecheck`, `npm test` and `npm run lint`. Compare lint failures with the baseline. Avoid unrelated cleanup. |
+| TypeScript or TSX | Run `npm run typecheck`, `npm test`, `npm run lint` and `npm run format:check`. Avoid unrelated cleanup. |
 | Frontend | Also run `npm run build` and exercise the affected flow in the browser, including empty and error states. |
 | Auth or API | Check allowed and denied cases, including another account's data and restricted fields. `node scripts/test-auth-helpers.ts` runs without dependencies and covers helper logic only. |
 | Prisma | Run `./node_modules/.bin/prisma validate` and regenerate the client after schema edits. Review migration SQL and test changes on disposable data. |
