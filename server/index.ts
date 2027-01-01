@@ -31,9 +31,11 @@ import {
 import { generateDescription } from './lib/plantDescription.ts';
 import { accessGate } from './lib/runtime.ts';
 import {
+  deleteAvatar,
+  localAvatarPath,
+  useLocalAvatars,
   uploadAvatar,
   uploadImageVersions,
-  deleteImage,
   storageConfigured,
   usesR2,
   validMediaKey,
@@ -112,6 +114,22 @@ app.use('/api/auth', authLimiter, toNodeHandler(auth));
 
 app.use(express.json());
 registerNameReviewRoutes(app, prisma, requireAdmin);
+
+if (useLocalAvatars) {
+  app.get('/api/local-avatars/:userId/:version.webp', requireAuth, async (req, res) => {
+    if (typeof req.params.userId !== 'string') return res.sendStatus(404);
+    const owner = await prisma.user.findFirst({
+      where: {
+        id: req.params.userId,
+        image: req.path,
+        OR: [{ profileIsPublic: true }, { id: authenticatedUser(req).id }],
+      },
+      select: { id: true },
+    });
+    if (!owner) return res.sendStatus(404);
+    res.sendFile(localAvatarPath(owner.id), { dotfiles: 'allow', cacheControl: false });
+  });
+}
 
 if (usesR2) {
   // The Worker reads the private object only after the same grant and
@@ -307,7 +325,7 @@ app.get('/api/users/check-username/:username', async (req, res) => {
  * UPLOAD avatar image
  *
  * Accepts multipart form data with an image file.
- * Uploads to object storage and updates user.image field.
+ * Stores a 200×200 WebP and updates user.image.
  */
 app.post('/api/users/me/avatar', requireAuth, allowUpload, upload.single('avatar'), async (req, res) => {
   const userId = authenticatedUser(req).id;
@@ -316,12 +334,10 @@ app.post('/api/users/me/avatar', requireAuth, allowUpload, upload.single('avatar
       return res.status(400).json({ error: 'No image file provided' });
     }
 
-    // Check if object storage is configured
-    if (!storageConfigured) {
+    if (!storageConfigured && !useLocalAvatars) {
       return res.status(500).json({ error: 'Image upload not configured' });
     }
 
-    // Upload to object storage (200x200 avatar)
     const imageUrl = await uploadAvatar(req.file.buffer, userId);
 
     // Update user's image URL in database
@@ -349,14 +365,10 @@ app.post('/api/users/me/avatar', requireAuth, allowUpload, upload.single('avatar
 app.delete('/api/users/me/avatar', requireAuth, async (req, res) => {
   const userId = authenticatedUser(req).id;
   try {
-    // Delete from object storage if configured
-    if (storageConfigured) {
-      try {
-        await deleteImage(`avatars/${userId}.webp`);
-      } catch (spacesError) {
-        console.error('Spaces delete error:', spacesError);
-        // Continue even if Spaces delete fails
-      }
+    try {
+      await deleteAvatar(userId);
+    } catch (error) {
+      console.error('Avatar storage delete error:', error);
     }
 
     // Update user to remove image URL

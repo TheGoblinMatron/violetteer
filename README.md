@@ -35,7 +35,7 @@ Worktrees using the same `DATABASE_URL` share records. Use a separate local data
 
 For separate terminals, `npm run server` and `npm run dev:ui -- --strictPort` retain the original API and UI defaults (3001 and 5173).
 
-Leave `RESEND_API_KEY` unset for local development. Verification and password reset links appear in the server console and should stay private. Leave `DO_SPACES_BUCKET` unset unless testing uploads with an isolated DigitalOcean Space. The legacy local Spaces path uploads public objects. Hosted previews use private R2.
+Leave `RESEND_API_KEY` unset for local development. Verification and password reset links appear in the server console and should stay private. Leave `DO_SPACES_BUCKET` unset unless testing uploads with an isolated DigitalOcean Space. With both buckets unset, local development saves profile pictures under `~/.violetteer/avatars/` on this machine. Worktrees pointing at the same PostgreSQL host, port, database and schema share those pictures. Plant photo uploads still require object storage. The legacy local Spaces path uploads public objects. Hosted previews use private R2.
 
 The npm overrides select patched versions of `effect` and `mysql2` where Prisma 7.10.1 pins earlier releases. Recheck both overrides on the next Prisma update.
 

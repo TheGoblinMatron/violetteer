@@ -1,14 +1,45 @@
 // Hosted previews use a dedicated private R2 bucket. Keep the legacy Spaces
 // path for local development only. Never store expiring signed URLs in Postgres.
 import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
+import { createHash, randomUUID } from 'node:crypto';
+import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { homedir } from 'node:os';
+import { join } from 'node:path';
 import process from 'node:process';
 import sharp, { type ResizeOptions } from 'sharp';
+import { databaseUrl } from '../../prisma/database-url.ts';
 
 export const usesR2 = Boolean(process.env.R2_BUCKET);
 const bucket = process.env.R2_BUCKET || process.env.DO_SPACES_BUCKET;
 export const storageConfigured = Boolean(
   bucket && (!usesR2 || (process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY)),
 );
+
+export const useLocalAvatars = process.env.NODE_ENV !== 'production' && !bucket;
+
+// Share files outside Vite's root across worktrees using the same database.
+// Credentials and connection tuning can differ without changing the target.
+function avatarDirectory() {
+  if (!databaseUrl) throw new Error('DATABASE_URL is required for local avatars');
+  const url = new URL(databaseUrl);
+  const target = [
+    url.searchParams.get('host') || url.hostname,
+    url.port || '5432',
+    url.pathname,
+    url.searchParams.get('schema') || 'public',
+  ];
+  const directory = createHash('sha256').update(JSON.stringify(target)).digest('hex');
+  return join(homedir(), '.violetteer', 'avatars', directory);
+}
+
+export function localAvatarPath(userId: string) {
+  return join(avatarDirectory(), createHash('sha256').update(userId).digest('hex') + '.webp');
+}
+
+export async function deleteAvatar(userId: string) {
+  if (useLocalAvatars) await rm(localAvatarPath(userId), { force: true });
+  else if (storageConfigured) await deleteImage(`avatars/${userId}.webp`);
+}
 
 const s3Client = new S3Client(
   usesR2
@@ -40,15 +71,7 @@ export function validMediaKey(key: string | null) {
   );
 }
 
-/**
- * Upload a single processed image to Spaces
- * @private
- */
-async function uploadSingleImage(
-  buffer: Buffer,
-  key: string,
-  options: ResizeOptions & { quality?: number } = {},
-) {
+async function optimizeImage(buffer: Buffer, options: ResizeOptions & { quality?: number }) {
   const { width, height, fit = 'cover', quality = 80 } = options;
 
   // Process with Sharp
@@ -67,9 +90,11 @@ async function uploadSingleImage(
   // Convert to WebP for ~25-35% smaller files than JPEG at same quality
   processed = processed.webp({ quality });
 
-  const optimizedBuffer = await processed.toBuffer();
+  return processed.toBuffer();
+}
 
-  // Upload to Spaces
+async function uploadSingleImage(buffer: Buffer, key: string, options: ResizeOptions & { quality?: number }) {
+  const optimizedBuffer = await optimizeImage(buffer, options);
   await s3Client.send(
     new PutObjectCommand({
       Bucket: bucket,
@@ -124,13 +149,17 @@ export async function uploadImageVersions(buffer: Buffer, baseKey: string) {
  * @returns {Promise<string>} URL of the uploaded avatar
  */
 export async function uploadAvatar(buffer: Buffer, userId: string) {
-  const key = `avatars/${userId}.webp`;
-  return uploadSingleImage(buffer, key, {
-    width: 200,
-    height: 200,
-    fit: 'cover',
-    quality: 80,
-  });
+  const options = { width: 200, height: 200, fit: 'cover', quality: 80 } as const;
+  if (!useLocalAvatars) return uploadSingleImage(buffer, `avatars/${userId}.webp`, options);
+
+  const image = await optimizeImage(buffer, options);
+  await mkdir(avatarDirectory(), { recursive: true, mode: 0o700 });
+  // Replace atomically and refresh the browser's image src even on repeat uploads.
+  const version = randomUUID();
+  const temporary = join(avatarDirectory(), version);
+  await writeFile(temporary, image, { mode: 0o600 });
+  await rename(temporary, localAvatarPath(userId));
+  return `/api/local-avatars/${encodeURIComponent(userId)}/${version}.webp`;
 }
 
 /**
