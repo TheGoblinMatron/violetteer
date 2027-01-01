@@ -169,10 +169,11 @@ export function useAuthValue() {
     });
 
     if (result.error) {
+      if (result.error.code === 'EMAIL_NOT_VERIFIED') return 'unverified' as const;
       throw new Error(result.error.message || 'Sign in failed');
     }
 
-    return result.data;
+    return 'signed-in' as const;
   };
 
   const handleSignUp = async (email: string, password: string, name: string) => {
@@ -224,6 +225,7 @@ export function useAuthValue() {
     fullCatalog,
     catalogFetch,
     catalogExpiresAt: grant,
+    canResetPreviewAccounts: !readOnly && remote?.canResetPreviewAccounts === true,
     firstClassClaimsEnabled: !readOnly && remote?.firstClassClaimsEnabled === true,
     refreshSession: revalidate,
 

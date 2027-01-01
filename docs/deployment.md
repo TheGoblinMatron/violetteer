@@ -78,6 +78,19 @@ These steps require named AVSA administrators and billing authorization. The tem
 6. Set the Worker runtime variable `API_ORIGIN` to the HTTPS DigitalOcean app origin ending in `.ondigitalocean.app`. The checked-in Wrangler config preserves dashboard variables. Connect [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) as described above. Do not add secrets to frontend build variables.
 7. Check signed-out requests require Access. Verify direct DO requests for catalog, auth and images return 403. Sign in through Access, register a synthetic account, verify the email callback, refresh a deep link and search. Test a synthetic community image and confirm an unentitled account cannot read an archive image even with a known path. Record the commit, both deployment IDs and the migration result.
 
+## Testing email verification in preview
+
+Use a disposable alias that delivers to a mailbox you control. From **Check your email**, select **Resend verification email** to request another link. A correct sign-in on a pending account returns to this screen. A failed verification link also offers a retry. The form waits one minute after a successful request. The hosted API limits resends to five per verified tester every 15 minutes. The response does not confirm delivery. Check the mailbox and provider dashboard for delivery failures before retrying.
+
+**Reset test account** is off by default. For a private test window set two runtime variables on the DigitalOcean API service and redeploy.
+
+- Set `VIOLETTEER_ENV=preview`. Keep `NODE_ENV=production` and Cloudflare Access enabled. Both the configured and connected database must be `violetteer_preview`.
+- Set `PREVIEW_RESET_EMAILS` as an encrypted runtime secret containing comma-separated full disposable addresses. Use exact aliases without wildcards. Keep the list out of Git, build settings and the frontend.
+
+In **Admin Dashboard → Reset test account**, enter one test address, choose **Check account**, verify the address and confirm deletion. The API rechecks the account ID and eligibility in a transaction. It refuses verified users, administrators, members, profiles with edits, sessions, grants, linked logins, lists, plants and contributions. A successful reset removes the pending account, its password credential and outstanding password reset records. The API logs the administrator ID, deleted ID and time. It does not check for a provider bounce or clear a delivery suppression.
+
+To switch resets off, remove `PREVIEW_RESET_EMAILS` and redeploy the API. Confirm the control disappears on session refresh. Use a fresh alias for each verified signup.
+
 ## Cost and incident controls
 
 - Create the private bucket before deploying the Worker. [wrangler.json](../wrangler.json) binds `MEDIA` to `violetteer-preview`. Verify the deployed binding matches the API's `R2_BUCKET`. Keep `DISABLE_UPLOADS=true` until both `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` are configured as encrypted runtime secrets on the API service. When pausing uploads later, retain the binding and credentials so images remain readable and avatar removal can clean up stored objects.

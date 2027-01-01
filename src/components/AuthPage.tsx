@@ -1,5 +1,6 @@
 import { Button, Alert } from '../design-system/index.ts';
 import { FieldInput } from '../design-system/controls.ts';
+import VerificationRequest from './VerificationRequest.tsx';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
 import { AuthLayout, PasswordField } from './AuthLayout.tsx';
@@ -27,11 +28,11 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
       if (register) {
         const name = String(fields.get('name')).trim();
         await signUp(email, password, name || email.split('@')[0]);
-        // A session refresh can remount the page after signup.
-        navigate(authLink('register', location), { replace: true, state: { checkEmail: true } });
-      } else {
-        await signIn(email, password);
+      } else if ((await signIn(email, password)) !== 'unverified') {
+        return;
       }
+      // Keep the address out of URLs and survive a session refresh after signup.
+      navigate(authLink('register', location), { replace: true, state: { checkEmail: true, email } });
     } catch (err) {
       setError((err instanceof Error && err.message) || 'Something went wrong. Please try again.');
     } finally {
@@ -42,14 +43,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
   return (
     <AuthLayout artwork={register ? 'register' : 'login'}>
       {register && location.state?.checkEmail ? (
-        <section role="status">
-          <h1>Check your email</h1>
-          <p>Follow the link in your verification email to activate your account.</p>
-          <p>Check your spam folder if it hasn’t arrived. The link expires in one hour.</p>
-          <Link replace to={authLink('login', location)}>
-            Back to sign in
-          </Link>
-        </section>
+        <VerificationRequest email={location.state.email} />
       ) : (
         <form onSubmit={handleSubmit} aria-busy={loading}>
           <h1>

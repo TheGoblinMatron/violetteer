@@ -39,7 +39,10 @@ export function emailCallback(
   return url.href;
 }
 
-export function emailDestination(params: URLSearchParams, page: 'login' | 'forgot-password' = 'login') {
+export function emailDestination(
+  params: URLSearchParams,
+  page: 'login' | 'register' | 'forgot-password' = 'login',
+) {
   const login = params.get('login') ?? '';
   return /^\/login(?:[?#]|$)/.test(login) ? login.replace(/^\/login/, '/' + page) : '/' + page;
 }

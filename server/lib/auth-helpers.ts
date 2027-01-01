@@ -48,6 +48,25 @@ export function canCurateArchive(user: Actor | undefined) {
   return Boolean(user?.isAdmin);
 }
 
+function disposableEmails() {
+  if (
+    process.env.VIOLETTEER_ENV !== 'preview' ||
+    !process.env.DATABASE_URL ||
+    new URL(process.env.DATABASE_URL).pathname !== '/violetteer_preview'
+  )
+    return [];
+  const addresses = (process.env.PREVIEW_RESET_EMAILS ?? '')
+    .split(',')
+    .map((value) => value.trim().toLowerCase());
+  return addresses.every((value) => /^[^@\s*]+@[^@\s*]+$/.test(value)) ? addresses : [];
+}
+
+export function canResetPreviewAccounts(actor: Pick<User, 'isAdmin' | 'emailVerified'>, email?: string) {
+  if (!actor.isAdmin || !actor.emailVerified || !process.env.FRONTEND_URL) return false;
+  const addresses = disposableEmails();
+  return email === undefined ? addresses.length > 0 : addresses.includes(email);
+}
+
 /**
  * Catalog-plant edits include: editing fields, approving contributions,
  * managing tags. Today: admin only.
