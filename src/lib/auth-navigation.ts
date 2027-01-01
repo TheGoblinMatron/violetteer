@@ -25,3 +25,19 @@ export function afterAuth({ search, hash }: Pick<Destination, 'search' | 'hash'>
   params.forEach((value, key) => url.searchParams.append(key, value));
   return url.pathname + url.search + (hash || url.hash);
 }
+
+// Keep app queries separate from the token and error parameters Better Auth adds.
+export function emailCallback(
+  page: 'email-verified' | 'reset-password',
+  location: Destination & { origin: string },
+) {
+  const url = new URL('/' + page, location.origin);
+  const login = authLink('login', location);
+  if (login !== '/login') url.searchParams.set('login', login);
+  return url.href;
+}
+
+export function emailDestination(params: URLSearchParams, page: 'login' | 'forgot-password' = 'login') {
+  const login = params.get('login') ?? '';
+  return /^\/login(?:[?#]|$)/.test(login) ? login.replace(/^\/login/, '/' + page) : '/' + page;
+}

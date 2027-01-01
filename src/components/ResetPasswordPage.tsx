@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { Alert } from '@mui/material';
+import { emailDestination } from '../lib/auth-navigation.ts';
 import { resetPassword } from '../lib/auth-client.ts';
 import { AuthLayout, PasswordField } from './AuthLayout.tsx';
 
@@ -8,9 +9,11 @@ export default function ResetPasswordPage() {
   const [params] = useSearchParams();
   const navigate = useNavigate();
   const token = params.get('token');
-  const destination = params.get('login') ?? '';
-  const login = /^\/login(?:[?#]|$)/.test(destination) ? destination : '/login';
-  const retry = <Link to={login.replace(/^\/login/, '/forgot-password')}>Request a new link</Link>;
+  const retry = (
+    <Link replace to={emailDestination(params, 'forgot-password')}>
+      Request a new link
+    </Link>
+  );
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
 
@@ -32,7 +35,7 @@ export default function ResetPasswordPage() {
         setError(result.error.message || 'This link may have expired.');
         return;
       }
-      navigate(login, { replace: true, state: { passwordReset: true } });
+      navigate(emailDestination(params), { replace: true, state: { passwordReset: true } });
     } catch {
       setError('Could not reset your password. Please try again.');
     } finally {

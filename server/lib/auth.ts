@@ -85,21 +85,21 @@ export const auth = betterAuth({
     },
   },
 
-  // Email verification: called on signup and when a user requests
-  // a resend. We construct the verification URL ourselves so we can
-  // set a proper callbackURL pointing at the FRONTEND. Without this,
-  // better-auth defaults to BASE_URL (the backend) which has no
-  // route at '/' and shows "Cannot GET /" after verification.
+  // Always send verification back to the configured frontend. Carry only
+  // the app's login destination through the provider's callback.
   emailVerification: {
     sendOnSignUp: true,
     autoSignInAfterVerification: true,
-    sendVerificationEmail: async ({ user, token }) => {
-      const callbackURL = `${FRONTEND_URL}/email-verified`;
-      const verifyUrl =
-        `${BASE_URL}/api/auth/verify-email` +
-        `?token=${encodeURIComponent(token)}` +
-        `&callbackURL=${encodeURIComponent(callbackURL)}`;
-      await sendVerificationEmail({ to: user.email, verifyUrl, user });
+    sendVerificationEmail: async ({ user, url }) => {
+      const verify = new URL(url);
+      const callback = new URL('/email-verified', FRONTEND_URL);
+      const requested = new URL(verify.searchParams.get('callbackURL') || '/', FRONTEND_URL);
+      const login = requested.searchParams.get('login');
+      if (requested.origin === callback.origin && requested.pathname === callback.pathname && login) {
+        callback.searchParams.set('login', login);
+      }
+      verify.searchParams.set('callbackURL', callback.href);
+      await sendVerificationEmail({ to: user.email, verifyUrl: verify.href, user });
     },
   },
 

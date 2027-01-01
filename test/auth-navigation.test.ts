@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { afterAuth, authLink } from '../src/lib/auth-navigation.ts';
+import { afterAuth, authLink, emailCallback, emailDestination } from '../src/lib/auth-navigation.ts';
 
 const local = (path: string) => new URL(path, 'https://example.test');
 
@@ -37,4 +37,22 @@ test('does not redirect to external URLs or loop back to authentication', () => 
 test('never copies email callback parameters into the sign-in URL', () => {
   assert.equal(authLink('login', local('/reset-password?token=synthetic')), '/login');
   assert.equal(authLink('login', local('/email-verified?error=expired')), '/login');
+});
+
+test('email callbacks separate provider parameters from catalog state', () => {
+  for (const page of ['email-verified', 'reset-password'] as const) {
+    const origin = local('/register?q=Pink%20Star&error=filter&x=1&x=2#top');
+    const callback = new URL(emailCallback(page, origin));
+    callback.searchParams.set('token', 'synthetic');
+    callback.searchParams.set('error', 'expired');
+    assert.equal(emailDestination(callback.searchParams), '/login' + origin.search + origin.hash);
+    assert.equal(
+      emailDestination(callback.searchParams, 'forgot-password'),
+      '/forgot-password' + origin.search + origin.hash,
+    );
+    for (const login of ['//example.org', '/login/../settings', '/register', '/loginx']) {
+      callback.searchParams.set('login', login);
+      assert.equal(emailDestination(callback.searchParams), '/login');
+    }
+  }
 });

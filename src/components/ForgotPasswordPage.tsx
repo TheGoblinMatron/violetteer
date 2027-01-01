@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useLocation, Link } from 'react-router-dom';
-import { authLink } from '../lib/auth-navigation.ts';
+import { authLink, emailCallback } from '../lib/auth-navigation.ts';
 import { requestPasswordReset } from '../lib/auth-client.ts';
 import { AuthLayout } from './AuthLayout.tsx';
 
@@ -16,7 +16,7 @@ export default function ForgotPasswordPage() {
     // Show the same confirmation regardless of whether the address has an account.
     await requestPasswordReset({
       email,
-      redirectTo: `${window.location.origin}/reset-password?login=${encodeURIComponent(login)}`,
+      redirectTo: emailCallback('reset-password', window.location),
     }).catch(() => {});
     setLoading(false);
     setSubmitted(true);
