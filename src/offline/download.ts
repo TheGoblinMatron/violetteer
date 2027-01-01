@@ -48,6 +48,27 @@ export function validateSnapshot<K extends keyof Datasets>(
     throw new Error('Invalid personal plants');
 }
 
+function valid<K extends keyof Datasets>(name: K, data: unknown): data is Datasets[K] {
+  try {
+    validateSnapshot(name, data);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function restorable(data: Partial<Records>, account: string): data is Records {
+  return (
+    data.meta?.account === account &&
+    typeof data.meta.full === 'boolean' &&
+    (!data.meta.full || data.catalog?.full === true) &&
+    valid('catalog', data.catalog) &&
+    valid('collections', data.collections) &&
+    valid('wishlist', data.wishlist) &&
+    (!data.photos || valid('photos', data.photos))
+  );
+}
+
 export async function refreshRecords(
   old: Partial<Datasets> & { meta?: Records['meta'] },
   signal: AbortSignal,
@@ -57,6 +78,7 @@ export async function refreshRecords(
     const headers = new Headers({ 'X-Catalog-Scope': user.scope });
     if (etag) headers.set('If-None-Match', etag);
     const response = await fetch('/api/v1/sync/' + name, { headers, signal, cache: 'no-store' });
+    signal.throwIfAborted();
     if ([401, 403, 409].includes(response.status)) user.revalidate();
     if (!response.ok && !(response.status === 304 && etag)) throw new Error('Sync failed');
     return response;
@@ -72,12 +94,10 @@ export async function refreshRecords(
       name === 'catalog'
         ? old.catalog?.full === access.full
         : name === 'photos' || old.meta?.account === user.account;
-    const previous = reusable && saved?.schemaVersion === 1 ? saved : undefined;
+    // A validator is useful only when we can consume the corresponding body.
+    const previous = reusable && saved?.etag && valid(name, saved) ? saved : undefined;
     const response = await request(name, previous?.etag);
-    if (response.status === 304 && previous) {
-      validateSnapshot(name, previous);
-      return previous;
-    }
+    if (response.status === 304 && previous) return previous;
     const data: unknown = await response.json();
     validateSnapshot(name, data);
     return { ...data, etag: response.headers.get('ETag') ?? undefined };
@@ -88,6 +108,7 @@ export async function refreshRecords(
     load('wishlist'),
     access.full ? load('photos') : undefined,
   ]);
+  signal.throwIfAborted();
   catalog.full = access.full;
   return { catalog, collections, wishlist, photos, meta: { ...access, time: Date.now() } };
 }

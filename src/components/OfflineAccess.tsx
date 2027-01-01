@@ -45,6 +45,11 @@ export function OfflineSettings() {
       <Typography variant="caption" color="text.secondary">
         Use a trusted device. Signing out clears your lists and notes but keeps catalog downloads.
       </Typography>
+      {!enabled && ['error', 'storage'].includes(offline.phase) && (
+        <Typography role="alert">
+          Check browser storage permissions and available space, then try again.
+        </Typography>
+      )}
       {enabled && (
         <RadioGroup
           aria-label="Download options"

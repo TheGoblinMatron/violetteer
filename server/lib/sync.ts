@@ -77,23 +77,18 @@ async function photos(db: PrismaClient) {
       publicId: true,
       primaryPhoto: {
         where: catalogPhotos(true).where,
-        select: { publicId: true, thumbnailUrl: true, photographerName: true, source: true },
+        select: { publicId: true, imageUrl: true, thumbnailUrl: true, photographerName: true, source: true },
       },
     },
   });
   return snapshot(
-    rows.flatMap(({ publicId, primaryPhoto }) =>
-      primaryPhoto
-        ? [
-            {
-              ...primaryPhoto,
-              cultivar: publicId,
-              // Uploads always use new object keys, including replacement thumbnails.
-              version: digest(primaryPhoto.thumbnailUrl || 'missing'),
-            },
-          ]
-        : [],
-    ),
+    rows.flatMap(({ publicId, primaryPhoto }) => {
+      if (!primaryPhoto) return [];
+      const { imageUrl, thumbnailUrl, ...credit } = primaryPhoto;
+      // Some legacy rows put the original in both columns. Leave those for backfill.
+      const thumb = thumbnailUrl && thumbnailUrl !== imageUrl ? thumbnailUrl : null;
+      return [{ ...credit, cultivar: publicId, thumbnailUrl: thumb, version: digest(thumb || 'missing') }];
+    }),
   );
 }
 

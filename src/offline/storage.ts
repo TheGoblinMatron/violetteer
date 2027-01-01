@@ -40,9 +40,15 @@ export async function transact(changes?: { [K in keyof Records]?: Records[K] | n
     tx.oncomplete = () => resolve(result);
     tx.onabort = () => reject(tx.error);
     if (changes) {
-      for (const [key, value] of Object.entries(changes)) {
-        if (value == null) table.delete(key);
-        else table.put(value, key);
+      try {
+        for (const [key, value] of Object.entries(changes)) {
+          if (value == null) table.delete(key);
+          else table.put(value, key);
+        }
+      } catch (error) {
+        // A synchronous put failure leaves earlier requests eligible to commit.
+        tx.abort();
+        reject(error);
       }
     } else {
       for (const key of ['catalog', 'collections', 'wishlist', 'photos', 'meta'] as const) {
@@ -60,9 +66,7 @@ export async function syncPhotos(
   signal: AbortSignal,
   progress: (saved: number, total: number) => void,
   store: {
-    open: (
-      name: string,
-    ) => Promise<{
+    open: (name: string) => Promise<{
       keys: () => Promise<readonly Request[]>;
       delete: (req: Request) => Promise<boolean>;
       put: (path: string, response: Response) => Promise<void>;
@@ -98,7 +102,7 @@ export async function syncPhotos(
           progress(++saved, items.length);
           break;
         }
-        if (response.status < 500) break;
+        if (response.status < 500 || attempt === 2) break;
         await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
       }
     }

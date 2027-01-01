@@ -1,5 +1,8 @@
 import type { Records } from '../../shared/offline.ts';
-import { refreshRecords, permitted, type Identity } from './download.ts';
+import { refreshRecords, permitted, restorable, type Identity } from './download.ts';
+
+import { createReader } from './reader.ts';
+import { keyFor, photoCache, syncPhotos, transact } from './storage.ts';
 
 type Mode = 'data' | 'photos';
 type Settings = { account: string; photos: boolean };
@@ -16,21 +19,34 @@ type Status = {
   read?: ReturnType<typeof createReader> | null;
 };
 
-import { createReader } from './reader.ts';
-import { keyFor, photoCache, syncPhotos, transact } from './storage.ts';
-
 const preferenceKey = 'violetteer:offline';
 const logout = 'violetteer:logout';
 const listeners = new Set<() => void>();
-const channel = globalThis.BroadcastChannel && new BroadcastChannel('violetteer:sync');
+function stored(key: string) {
+  try {
+    return localStorage.getItem(key);
+  } catch {
+    return null;
+  }
+}
+
+function syncChannel() {
+  try {
+    return new BroadcastChannel('violetteer:sync');
+  } catch {
+    // Browsers can deny cross-tab messaging in restricted contexts.
+    return null;
+  }
+}
+const channel = syncChannel();
 let current: Status = {
   count: 0,
   total: 0,
   full: false,
   phase: 'idle',
   online: navigator.onLine,
-  loading: Boolean(localStorage.getItem(preferenceKey)),
-  signedOut: Boolean(localStorage.getItem(logout)),
+  loading: Boolean(stored(preferenceKey)),
+  signedOut: Boolean(stored(logout)),
 };
 let active: AbortController | null;
 let records: Records | null;
@@ -52,7 +68,7 @@ export const subscribe = (listener: () => void) => {
 };
 function preferenceFor(): Settings | null {
   try {
-    const settings = JSON.parse(localStorage.getItem(preferenceKey) || 'null');
+    const settings = JSON.parse(stored(preferenceKey) || 'null');
     return typeof settings?.account === 'string' && typeof settings.photos === 'boolean' ? settings : null;
   } catch {
     return null;
@@ -72,14 +88,8 @@ async function restore() {
   try {
     const data = await transact();
     if (version !== generation) return;
-    if (data.meta?.account === preference.account && data.catalog && data.collections && data.wishlist) {
-      install({
-        ...data,
-        meta: data.meta,
-        catalog: data.catalog,
-        collections: data.collections,
-        wishlist: data.wishlist,
-      });
+    if (restorable(data, preference.account)) {
+      install(data);
       if (preference.photos && permitted(data.meta)) {
         const keys = new Set(
           (await (await caches.open(photoCache)).keys()).map((r) => new URL(r.url).pathname),
@@ -95,9 +105,9 @@ async function restore() {
       } else publish({ phase: 'ready' });
     }
   } catch {
-    publish({ phase: 'error' });
+    if (version === generation) publish({ phase: 'error' });
   } finally {
-    publish({ loading: false, preference: preferenceFor() });
+    if (version === generation) publish({ loading: false, preference: preferenceFor() });
   }
 }
 restore();
@@ -107,17 +117,29 @@ function cancel() {
   active?.abort();
 }
 
-export async function configure(account: string | null, mode: Mode | null, signOut = false) {
-  cancel();
+export async function configure(
+  account: string | null,
+  mode: Mode | null,
+  reason: 'settings' | 'logout' | 'session-change' = 'settings',
+) {
+  const signOut = reason === 'logout';
+  const retainCatalog = reason !== 'settings';
   const settings = mode && account ? { account, photos: mode === 'photos' } : null;
-  if (settings) localStorage.setItem(preferenceKey, JSON.stringify(settings));
-  else localStorage.removeItem(preferenceKey);
-  if (signOut) localStorage.setItem(logout, 'pending');
+  try {
+    if (settings) localStorage.setItem(preferenceKey, JSON.stringify(settings));
+    else localStorage.removeItem(preferenceKey);
+    if (signOut) localStorage.setItem(logout, 'pending');
+  } catch (error) {
+    if (settings) return failure(error);
+    // Continue clearing memory and IndexedDB even if preferences are blocked.
+  }
+  cancel();
   const version = generation;
   const keep = settings && records?.meta.account === account;
   if (!keep) records = null;
   publish({
     preference: settings,
+    loading: false,
     phase: 'idle',
     count: 0,
     total: 0,
@@ -133,12 +155,12 @@ export async function configure(account: string | null, mode: Mode | null, signO
           meta: null,
           collections: null,
           wishlist: null,
-          ...(!signOut && { catalog: null, photos: null }),
+          ...(!retainCatalog && { catalog: null, photos: null }),
         });
       } else if (!settings.photos) {
         await transact({ photos: null });
       }
-      if (!signOut && !settings?.photos) await caches.delete(photoCache);
+      if (!retainCatalog && !settings?.photos) await caches.delete(photoCache);
     });
     if (version !== generation) return;
     if (keep && records && !settings.photos) install({ ...records, photos: undefined });
@@ -148,12 +170,12 @@ export async function configure(account: string | null, mode: Mode | null, signO
       sync();
     }
   } catch (error) {
-    failure(error);
+    if (version === generation) failure(error);
   }
 }
 
 export function allowLogin() {
-  localStorage.removeItem(logout);
+  if (stored(logout)) localStorage.removeItem(logout);
   publish({ signedOut: false });
 }
 
@@ -168,11 +190,7 @@ export function connect(
   const preference = preferenceFor();
   if (!preference || current.signedOut) return;
   if (!session || !identity || identity.account !== preference.account) {
-    cancel();
-    localStorage.removeItem(preferenceKey);
-    records = null;
-    publish({ preference: null, meta: null, read: null, full: false, phase: 'idle' });
-    lock(() => transact({ meta: null, collections: null, wishlist: null })).catch(failure);
+    configure(null, null, 'session-change');
     return;
   }
   if (!session.catalog.full && current.full) restrict();
@@ -184,7 +202,11 @@ export function restrict() {
   if (!records) return;
   const meta = { ...records.meta, full: false };
   install({ ...records, meta });
-  lock(() => transact({ meta })).catch(failure);
+  lock(async () => {
+    // Another tab can switch accounts or renew access while we wait for the lock.
+    const saved = (await transact()).meta;
+    if (saved?.account === meta.account && saved.time === meta.time) await transact({ meta });
+  }).catch(failure);
 }
 
 function failure(error: unknown) {
@@ -244,6 +266,8 @@ export function sync(afterWrite = false): Promise<void> | undefined {
   publish({ phase: 'records' });
   pending = lock(async () => {
     controller.signal.throwIfAborted();
+    const latest = preferenceFor();
+    if (latest?.account !== settings.account || latest.photos !== settings.photos || stored(logout)) return;
     await refresh(settings, controller.signal, user, notify);
   })
     .catch((error) => {
@@ -266,7 +290,7 @@ window.addEventListener('online', () => {
   if (current.phase !== 'storage') sync();
 });
 window.addEventListener('storage', (event) => {
-  if (event.key === preferenceKey || event.key === logout) {
+  if (event.key === null || event.key === preferenceKey || event.key === logout) {
     cancel();
     window.location.reload();
   }

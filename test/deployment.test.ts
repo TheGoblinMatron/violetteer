@@ -150,6 +150,7 @@ test('R2 uploads stay private, use stable application paths, and allow only know
   assert.equal(put.mock.callCount(), 3);
   assert.equal(storage.validMediaKey('../secret.webp'), false);
   assert.equal(storage.validMediaKey(storage.getKeyFromUrl(urls.main)), true);
+  assert.equal(storage.getKeyFromUrl('/api/mediaXavatars/example.webp'), null);
 });
 
 test('primary thumbnail backfill checks bucket files and writes only in apply mode', async (t) => {

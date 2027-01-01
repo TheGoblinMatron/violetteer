@@ -213,7 +213,7 @@ export async function deleteImageVersions(baseKey: string) {
 export function getKeyFromUrl(url: string) {
   if (!url) return null;
   const cdnUrl = usesR2 ? '/api/media' : process.env.DO_SPACES_CDN_URL;
-  if (cdnUrl && url.startsWith(cdnUrl)) {
+  if (cdnUrl && url.startsWith(cdnUrl + '/')) {
     return url.slice(cdnUrl.length + 1); // +1 for the trailing slash
   }
   return null;

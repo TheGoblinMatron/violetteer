@@ -1,3 +1,4 @@
+import { permitted, refreshRecords, restorable, validateSnapshot } from '../src/offline/download.ts';
 import type { Records } from '../shared/offline.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -168,4 +169,133 @@ test('photo refresh skips saved versions, removes withdrawn files and resumes af
     fetch.mock.calls.map((call) => call.arguments[0]),
     ['/thumb/b', '/thumb/b'],
   );
+});
+
+const session = { account: 'first', scope: 'session/true', revalidate() {} };
+
+test('the paid view ends at the exact deadline, including on a restored device', () => {
+  const data = fixtures();
+  const expiry = Date.parse(data.meta.expiresAt!);
+  assert.ok(permitted(data.meta, expiry - 1));
+  assert.ok(!permitted(data.meta, expiry));
+  assert.ok(!permitted({ ...data.meta, expiresAt: null }, expiry - 1));
+  assert.ok(!permitted({ ...data.meta, full: false }, expiry - 1));
+  assert.ok(restorable(data, 'first'));
+  assert.equal(restorable(data, 'another'), false);
+  assert.ok(!restorable({ ...data, collections: undefined }, 'first'));
+  assert.ok(!restorable({ ...data, catalog: { ...data.catalog, full: false } }, 'first'));
+});
+
+test('invalid snapshots cannot replace the last good copy', () => {
+  const data = fixtures();
+  const row = data.catalog.items[0];
+  for (const items of [[row, row], [{ ...row, searchKeys: [null] }], [null]]) {
+    assert.throws(() => validateSnapshot('catalog', { schemaVersion: 1, items }));
+  }
+  assert.throws(() => validateSnapshot('collections', { schemaVersion: 1, items: [] }));
+  assert.throws(() => validateSnapshot('photos', { schemaVersion: 2, items: [] }));
+  assert.throws(() =>
+    validateSnapshot('wishlist', { schemaVersion: 1, items: [{ publicId: 'a', listPlants: [{}] }] }),
+  );
+});
+
+test('reuse only complete same-scope copies and repair a broken local dataset on refresh', async (t) => {
+  const data = fixtures();
+  const signal = new AbortController().signal;
+  const validators = new Map<string, string | null>();
+  t.mock.method(globalThis, 'fetch', async (url: string, { headers }: { headers: Headers }) => {
+    assert.equal(headers.get('X-Catalog-Scope'), session.scope);
+    const name = url.split('/').pop()!;
+    if (name === 'access') return Response.json(data.meta);
+    const etag = headers.get('If-None-Match');
+    validators.set(name, etag);
+    if (etag) {
+      assert.equal(etag, '"' + name + '"');
+      return new Response(null, { status: 304 });
+    }
+    return Response.json(data[name as keyof Records], { headers: { etag: '"' + name + '"' } });
+  });
+  const first = await refreshRecords({}, signal, session);
+  assert.deepEqual([...validators.values()], [null, null, null, null]);
+  const next = await refreshRecords(first, signal, session);
+  for (const key of ['catalog', 'photos', 'collections', 'wishlist'] as const)
+    assert.equal(next[key], first[key]);
+  next.catalog.items.push(next.catalog.items[0]);
+  assert.equal(restorable(next, session.account), false);
+  const repaired = await refreshRecords(next, signal, session);
+  assert.equal(validators.get('catalog'), null);
+  assert.equal(repaired.catalog.items.length, 2);
+  assert.equal(repaired.wishlist, next.wishlist);
+});
+
+test('a different free account cannot reuse validators for paid or personal data', async (t) => {
+  const old = fixtures();
+  for (const key of ['catalog', 'collections', 'wishlist'] as const) old[key].etag = '"private"';
+  const account = 'second';
+  t.mock.method(globalThis, 'fetch', async (url: string, { headers }: { headers: Headers }) => {
+    assert.equal(headers.has('If-None-Match'), false);
+    assert.ok(!url.endsWith('/photos'));
+    if (url.endsWith('/access')) return Response.json({ account, full: false, expiresAt: null });
+    return Response.json({ schemaVersion: 1, items: [], plants: [] });
+  });
+  const result = await refreshRecords(old, new AbortController().signal, {
+    ...session,
+    account,
+    scope: 'next/false',
+  });
+  assert.equal(result.catalog.full, false);
+  assert.equal(result.photos, undefined);
+  assert.deepEqual(result.collections.plants, []);
+  assert.equal(result.meta.account, account);
+});
+
+test('unexpected validators, scope changes and late responses fail closed', async (t) => {
+  let response: Response;
+  const revalidate = t.mock.fn();
+  const controller = new AbortController();
+  const run = () => refreshRecords({}, controller.signal, { ...session, revalidate });
+  t.mock.method(globalThis, 'fetch', async () => response);
+  for (const status of [401, 403, 409]) {
+    response = new Response(null, { status });
+    await assert.rejects(run(), /Sync failed/);
+  }
+  response = Response.json({ ...fixtures().meta, account: 'other' });
+  await assert.rejects(run(), /Access changed/);
+  assert.equal(revalidate.mock.callCount(), 4);
+  response = new Response(null, { status: 304 });
+  await assert.rejects(run(), /Sync failed/);
+  response = new Response('<html>sign in</html>');
+  await assert.rejects(run(), SyntaxError);
+  response = new Response(null, { status: 401 });
+  const pending = run();
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(revalidate.mock.callCount(), 4);
+});
+
+test('missing thumbnails and HTML responses are never cached, and cancellation blocks late writes', async (t) => {
+  const controller = new AbortController();
+  const put = t.mock.fn(async () => {});
+  const cache = { keys: async () => [], delete: async () => false, put };
+  const items = [
+    { publicId: 'missing', version: 'v1', thumbnailUrl: null },
+    { publicId: 'p', version: 'v2', thumbnailUrl: '/thumb/p' },
+  ];
+  const run = () => syncPhotos(items, controller.signal, () => {}, { open: async () => cache });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('<html>login</html>'));
+  assert.equal(await run(), false);
+  assert.equal(fetch.mock.callCount(), 1);
+  fetch.mock.mockImplementation(async () => {
+    controller.abort();
+    return new Response('photo', { headers: { 'Content-Type': 'image/webp' } });
+  });
+  await assert.rejects(run(), { name: 'AbortError' });
+  assert.equal(put.mock.callCount(), 0);
+});
+
+test('obsolete photo inventory cannot attach a withdrawn thumbnail to a new listing', async () => {
+  const data = fixtures();
+  data.catalog.items[0].primaryPhoto = { publicId: 'replacement' };
+  const read = createReader(data, true);
+  assert.equal((await read('/api/plants/1')!.json()).primaryPhoto, null);
 });

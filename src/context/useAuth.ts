@@ -133,7 +133,11 @@ export function useAuthValue() {
     async (url: string, options: RequestInit = {}, networkOnly = false) => {
       const write = options.method && options.method !== 'GET';
       if (!write && reader && !networkOnly) {
-        const local = reader(url);
+        // An action may still hold the callback from before a write or sign-out.
+        const latest = getStatus();
+        if (latest.meta?.account !== account || latest.full !== fullCatalog || !latest.read)
+          return new Response(null, { status: 409 });
+        const local = latest.read(url);
         if (local) return local;
       }
       if (readOnly) return new Response(null, { status: 503 });
@@ -149,7 +153,7 @@ export function useAuthValue() {
       if (write && response.ok) await sync(true);
       return response;
     },
-    [scope, revalidate, reader, readOnly],
+    [scope, revalidate, reader, readOnly, account, fullCatalog],
   );
 
   // Wrapper functions for signing in/out with better error handling
@@ -183,7 +187,7 @@ export function useAuthValue() {
 
   const handleSignOut = async () => {
     if (offline.preference) {
-      await configure(null, null, true);
+      await configure(null, null, 'logout');
       return;
     }
     setChecking(true);
