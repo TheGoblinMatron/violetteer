@@ -21,8 +21,8 @@ import {
   CircularProgress,
   Button,
   Alert,
-} from '@mui/material';
-import { People, LocalFlorist, Collections, Refresh } from '@mui/icons-material';
+} from '../design-system/index.ts';
+import { People, LocalFlorist, Collections, Refresh } from '../design-system/icons.ts';
 import {
   PieChart,
   Pie,
@@ -210,7 +210,7 @@ export default function AdminDashboard() {
                       width: 32,
                       height: 32,
                       borderRadius: '50%',
-                      background: 'linear-gradient(135deg, #FF69B4, #9370DB, #4169E1)',
+                      background: `linear-gradient(135deg, ${palette.secondary.main}, ${palette.primary.main}, ${palette.info.main})`,
                       mx: 'auto',
                       mb: 0.5,
                     }}
@@ -269,8 +269,8 @@ export default function AdminDashboard() {
                           return (
                             <Cell
                               key={`cell-${index}`}
-                              fill={entry.color || '#8884d8'}
-                              stroke={isLightColor ? '#ccc' : '#fff'}
+                              fill={entry.color || palette.primary.main}
+                              stroke={isLightColor ? palette.text.secondary : palette.background.paper}
                               strokeWidth={2}
                             />
                           );
@@ -336,9 +336,11 @@ export default function AdminDashboard() {
                           .map((entry, index) => (
                             <Cell
                               key={`bar-${index}`}
-                              fill={entry.color || '#8884d8'}
+                              fill={entry.color || palette.primary.main}
                               stroke={
-                                entry.name === 'white' || entry.color === '#FFFFFF' ? '#ccc' : undefined
+                                entry.name === 'white' || entry.color === '#FFFFFF'
+                                  ? palette.text.secondary
+                                  : undefined
                               }
                               strokeWidth={entry.name === 'white' || entry.color === '#FFFFFF' ? 1 : 0}
                             />
@@ -376,9 +378,9 @@ export default function AdminDashboard() {
                     <Line
                       type="monotone"
                       dataKey="count"
-                      stroke="#8884d8"
+                      stroke={palette.primary.main}
                       strokeWidth={2}
-                      dot={{ fill: '#8884d8', r: 4 }}
+                      dot={{ fill: palette.primary.main, r: 4 }}
                       name="Varieties"
                     />
                   </LineChart>

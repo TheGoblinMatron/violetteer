@@ -1,3 +1,4 @@
+import { FileInput } from '../../design-system/FileInput.tsx';
 import type { DialogProps } from '../props.ts';
 import type { Photo } from '../../../shared/api.ts';
 import { useState } from 'react';
@@ -13,7 +14,7 @@ import {
   CircularProgress,
   Typography,
   Link,
-} from '@mui/material';
+} from '../../design-system/index.ts';
 
 const EXAMPLE_NOTES = [
   '"From the collection of [Photographer Name] (d. 2017). Used by permission of his daughter Jane Doe, granted 2024-09."',
@@ -100,9 +101,7 @@ export default function ArchiveUploadDialog({
 
           <Button variant="outlined" component="label" fullWidth sx={{ mb: 2 }} disabled={loading}>
             {file ? file.name : 'Choose image (JPG, PNG, WebP)'}
-            <input
-              hidden
-              type="file"
+            <FileInput
               accept="image/jpeg,image/png,image/webp"
               onChange={(e) => setFile(e.target.files?.[0] ?? null)}
             />

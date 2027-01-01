@@ -1,3 +1,4 @@
+import { Button } from '../design-system/index.ts';
 /**
  * AuthContext - React Context for Authentication State
  *
@@ -31,7 +32,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
   if (error)
     return (
       <div role="alert">
-        Could not check your session. <button onClick={revalidate}>Retry</button>
+        Could not check your session. <Button onClick={revalidate}>Retry</Button>
       </div>
     );
 

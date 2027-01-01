@@ -28,7 +28,7 @@ import {
   CircularProgress,
   Link,
   Typography,
-} from '@mui/material';
+} from '../design-system/index.ts';
 import { useAuth } from '../context/useAuth.ts';
 
 export default function AuthDialog({

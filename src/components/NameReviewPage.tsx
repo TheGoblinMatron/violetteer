@@ -1,3 +1,4 @@
+import { Button } from '../design-system/index.ts';
 import type { ReviewItem, ReviewResult } from '../../shared/api.ts';
 import { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
@@ -50,7 +51,7 @@ function Reviews({ onReviewed }: ReviewProps) {
   if (error)
     return (
       <p role="alert">
-        {error} <button onClick={reload}>Retry</button>
+        {error} <Button onClick={reload}>Retry</Button>
       </p>
     );
   if (!items) return <p role="status">Loading proposals…</p>;

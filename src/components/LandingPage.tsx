@@ -1,4 +1,5 @@
-import { FavoriteBorder, Search, YardOutlined } from '@mui/icons-material';
+import { Button } from '../design-system/index.ts';
+import { FavoriteBorder, Search, YardOutlined } from '../design-system/icons.ts';
 import './LandingPage.css';
 
 export default function LandingPage({ onOpenAuth }: { onOpenAuth: (mode: 'login' | 'register') => void }) {
@@ -16,8 +17,12 @@ export default function LandingPage({ onOpenAuth }: { onOpenAuth: (mode: 'login'
             growing.
           </p>
           <div className="landing-actions">
-            <button onClick={() => onOpenAuth('register')}>Create a free account</button>
-            <button onClick={() => onOpenAuth('login')}>Sign in</button>
+            <Button variant="contained" size="large" onClick={() => onOpenAuth('register')}>
+              Create a free account
+            </Button>
+            <Button variant="outlined" size="large" onClick={() => onOpenAuth('login')}>
+              Sign in
+            </Button>
           </div>
         </div>
         <img src="/windowsill.webp" width="1536" height="1024" alt="" />

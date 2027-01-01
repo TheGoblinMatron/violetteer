@@ -1,8 +1,9 @@
+import { FieldSelect, SearchInput, FilterCheckbox } from '../design-system/controls.ts';
 import type { CatalogPlant, Pagination as PageInfo } from '../../shared/api.ts';
 import type { ListActions, Plants, UserPlants } from './props.ts';
 import { useState, useEffect, useCallback } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Button, Chip, IconButton, Pagination, Tooltip, useMediaQuery } from '@mui/material';
+import { Button, Chip, IconButton, Pagination, Tooltip, useMediaQuery } from '../design-system/index.ts';
 import {
   Add,
   Search,
@@ -13,7 +14,7 @@ import {
   KeyboardArrowDownRounded,
   ChevronLeft,
   ChevronRight,
-} from '@mui/icons-material';
+} from '../design-system/icons.ts';
 import PlantFormDialog from './PlantFormDialog.tsx';
 import PlantCard from './PlantCard.tsx';
 import { useAuth } from '../context/useAuth.ts';
@@ -212,19 +213,20 @@ export default function PlantCatalog({
       >
         <div className="search-field">
           <Search fontSize="small" />
-          <input
+          <SearchInput
             type="search"
             aria-label="Search names, Cyrillic, translations or aliases"
             placeholder={narrowSearch ? 'Name' : 'Name, Cyrillic, translation or alias'}
             value={searchInput}
             onChange={(event) => setSearchInput(event.target.value)}
           />
-          <button type="submit" className="search-submit">
+          <Button variant="contained" type="submit" className="search-submit">
             Search
-          </button>
+          </Button>
         </div>
         {fullCatalog && !wide && (
-          <button
+          <Button
+            variant="outlined"
             type="button"
             className="filter-toggle"
             aria-expanded={filtersOpen}
@@ -232,10 +234,15 @@ export default function PlantCatalog({
             onClick={() => setFiltersOpen(!filtersOpen)}
           >
             <TuneRounded fontSize="small" /> Filters{filterCount > 0 && ` (${filterCount})`}
-          </button>
+          </Button>
         )}
         {isAdmin && (
-          <Button type="button" startIcon={<Add />} onClick={() => setShowAddDialog(true)}>
+          <Button
+            className="add-plant"
+            type="button"
+            startIcon={<Add />}
+            onClick={() => setShowAddDialog(true)}
+          >
             Add plant
           </Button>
         )}
@@ -247,9 +254,9 @@ export default function PlantCatalog({
             <TuneRounded fontSize="small" />
             <h2>Filters</h2>
             {filterCount > 0 && (
-              <button type="button" onClick={handleClearAllFilters}>
+              <Button type="button" onClick={handleClearAllFilters}>
                 Clear all
-              </button>
+              </Button>
             )}
           </div>
           <fieldset>
@@ -257,7 +264,7 @@ export default function PlantCatalog({
             <div className="color-options">
               {colorTags.map((tag) => (
                 <label key={tag.id}>
-                  <input
+                  <FilterCheckbox
                     type="checkbox"
                     checked={selectedTags.includes(tag.name)}
                     onChange={() => handleToggleTag(tag.name)}
@@ -269,7 +276,7 @@ export default function PlantCatalog({
             </div>
           </fieldset>
           <label className="photo-option">
-            <input type="checkbox" checked={hasPhotosOnly} onChange={handleToggleHasPhotos} />
+            <FilterCheckbox type="checkbox" checked={hasPhotosOnly} onChange={handleToggleHasPhotos} />
             With photos only
           </label>
         </aside>
@@ -301,20 +308,20 @@ export default function PlantCatalog({
               })}
               {hasPhotosOnly && <Chip label="With photos" size="small" onDelete={handleToggleHasPhotos} />}
               {!wide && filterCount > 1 && (
-                <button type="button" onClick={handleClearAllFilters}>
+                <Button type="button" onClick={handleClearAllFilters}>
                   Clear all
-                </button>
+                </Button>
               )}
             </div>
           )}
           <div className="result-options">
             {fullCatalog && (
               <label className="plant-sort">
-                <select aria-label="Sort plants" value={sortBy} onChange={handleSortChange}>
+                <FieldSelect aria-label="Sort plants" value={sortBy} onChange={handleSortChange}>
                   <option value="popularity">Most popular</option>
                   <option value="name">A–Z</option>
                   <option value="recent">Recently added</option>
-                </select>
+                </FieldSelect>
                 <KeyboardArrowDownRounded fontSize="small" />
               </label>
             )}
@@ -386,11 +393,11 @@ export default function PlantCatalog({
         {error && (
           <div role="alert">
             Could not load the catalog.{' '}
-            <button
+            <Button
               onClick={() => onPageChange(currentPage, activeFilters, sortBy, selectedTags, hasPhotosOnly)}
             >
               Retry
-            </button>
+            </Button>
           </div>
         )}
         {!error && plants.length === 0 && (

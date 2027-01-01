@@ -1,3 +1,4 @@
+import { swatchForeground } from '../theme.ts';
 import type { PublicProfile } from '../../shared/api.ts';
 /**
  * PublicProfilePage - View a user's public profile
@@ -24,7 +25,7 @@ import {
   IconButton,
   Tooltip,
   Divider,
-} from '@mui/material';
+} from '../design-system/index.ts';
 import {
   Instagram,
   Facebook,
@@ -41,7 +42,7 @@ import {
   PhotoCamera,
   RateReview,
   FormatListBulleted,
-} from '@mui/icons-material';
+} from '../design-system/icons.ts';
 import { useProfile } from '../hooks/useProfile.ts';
 
 export default function PublicProfilePage() {
@@ -390,14 +391,15 @@ export default function PublicProfilePage() {
                               width: 40,
                               height: 40,
                               borderRadius: 1,
-                              bgcolor: list.color || 'grey.300',
+                              bgcolor: list.color || 'background.placeholder',
+                              color: list.color ? swatchForeground(list.color) : 'text.primary',
                               display: 'flex',
                               alignItems: 'center',
                               justifyContent: 'center',
                               flexShrink: 0,
                             }}
                           >
-                            <LocalFlorist sx={{ color: 'white', fontSize: 20 }} />
+                            <LocalFlorist sx={{ fontSize: 20 }} />
                           </Box>
                           <Box sx={{ flex: 1, minWidth: 0 }}>
                             <Typography variant="subtitle2" noWrap>
@@ -638,13 +640,14 @@ export default function PublicProfilePage() {
                           width: 40,
                           height: 40,
                           borderRadius: 1,
-                          bgcolor: list.color || 'grey.300',
+                          bgcolor: list.color || 'background.placeholder',
+                          color: list.color ? swatchForeground(list.color) : 'text.primary',
                           display: 'flex',
                           alignItems: 'center',
                           justifyContent: 'center',
                         }}
                       >
-                        <LocalFlorist sx={{ color: 'white', fontSize: 20 }} />
+                        <LocalFlorist sx={{ fontSize: 20 }} />
                       </Box>
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography variant="subtitle2" noWrap>

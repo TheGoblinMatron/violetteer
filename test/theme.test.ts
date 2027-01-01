@@ -1,9 +1,37 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { getContrastRatio } from '@mui/material/styles';
-import { blossomChip, darkTheme, lightTheme } from '../src/theme.ts';
+import { blossomChip, darkTheme, lightTheme, themeVariables } from '../src/theme.ts';
 
-for (const { palette } of [lightTheme, darkTheme]) {
+for (const theme of [lightTheme, darkTheme]) {
+  const { palette } = theme;
+  const tokens = themeVariables(theme);
+  test(`${palette.mode} sign-in, text and field boundaries contrast on all surfaces`, () => {
+    for (const surface of [
+      palette.background.default,
+      tokens['--surface'],
+      tokens['--inset'],
+      tokens['--wash'],
+    ]) {
+      for (const ink of [tokens['--plum'], tokens['--ink'], tokens['--muted']]) {
+        assert.ok(getContrastRatio(ink, surface) >= 4.5, `${ink} on ${surface}`);
+      }
+      assert.ok(getContrastRatio(tokens['--stroke'], surface) >= 3, surface);
+    }
+    assert.equal(tokens['--plum'], palette.primary.main);
+    assert.ok(getContrastRatio(tokens['--success'], tokens['--success-surface']) >= 4.5);
+    assert.ok(getContrastRatio(tokens['--ink'], tokens['--error-surface']) >= 4.5);
+  });
+
+  test(`${palette.mode} filled actions remain readable at rest and on hover`, () => {
+    for (const name of ['primary', 'secondary', 'error', 'warning', 'success', 'info'] as const) {
+      const { main, dark, contrastText } = palette[name];
+      for (const background of [main, dark]) {
+        assert.ok(getContrastRatio(contrastText, background) >= 4.5, `${name} on ${background}`);
+      }
+    }
+  });
+
   test(`${palette.mode} headings remain readable on page and panel backgrounds`, () => {
     for (const surface of ['default', 'paper', 'inset'] as const) {
       assert.ok(getContrastRatio(palette.heading, palette.background[surface]) >= 4.5, surface);

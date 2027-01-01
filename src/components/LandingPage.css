@@ -22,7 +22,7 @@
     bold clamp(3rem, 6.2vw, 5.25rem)/1.04 Georgia,
     serif;
   letter-spacing: -0.045em;
-  color: light-dark(#46275f, #ebd8ff);
+  color: var(--heading);
 }
 
 .landing em {
@@ -40,26 +40,6 @@
   display: flex;
   flex-wrap: wrap;
   gap: 12px;
-}
-
-.landing-actions button {
-  padding: 13px 22px;
-  background: transparent;
-  border-color: var(--stroke);
-  color: var(--plum);
-  font-weight: 600;
-}
-
-.landing-actions button:hover {
-  background: var(--wash);
-}
-.landing-actions button:first-child {
-  background: var(--solid);
-  border-color: var(--solid);
-  color: white;
-}
-.landing-actions button:first-child:hover {
-  background: #512f73;
 }
 
 .landing-features {
@@ -111,9 +91,7 @@
   .landing-actions {
     justify-content: center;
   }
-  .landing-actions button {
-    padding-inline: 14px;
-  }
+
   .landing-hero img {
     max-width: 480px;
     margin: auto;

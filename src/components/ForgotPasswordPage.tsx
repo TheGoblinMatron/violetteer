@@ -18,7 +18,7 @@ import {
   Alert,
   CircularProgress,
   Link,
-} from '@mui/material';
+} from '../design-system/index.ts';
 import { requestPasswordReset } from '../lib/auth-client.ts';
 
 export default function ForgotPasswordPage() {

@@ -14,7 +14,7 @@
 
 import { useEffect } from 'react';
 import { useSearchParams, useNavigate, Link as RouterLink } from 'react-router-dom';
-import { Box, Card, CardContent, Typography, Alert, Button, Link } from '@mui/material';
+import { Box, Card, CardContent, Typography, Alert, Button, Link } from '../design-system/index.ts';
 
 export default function EmailVerifiedPage() {
   const [searchParams] = useSearchParams();

@@ -19,7 +19,7 @@ import {
   Alert,
   CircularProgress,
   Link,
-} from '@mui/material';
+} from '../design-system/index.ts';
 import { resetPassword } from '../lib/auth-client.ts';
 
 export default function ResetPasswordPage() {

@@ -4,8 +4,8 @@ import type { PlantDisplay, Photo } from '../../shared/api.ts';
 import { namesFor, nameLabel, searchKey, matchName } from '../../shared/cultivarNames.ts';
 import { useState } from 'react';
 import { Link } from 'react-router-dom';
-import { IconButton } from '@mui/material';
-import { CheckCircle, AddCircleOutlined, Favorite, FavoriteBorder, Close } from '@mui/icons-material';
+import { IconButton } from '../design-system/index.ts';
+import { CheckCircle, AddCircleOutlined, Favorite, FavoriteBorder, Close } from '../design-system/icons.ts';
 
 function PlantPhoto({ photo }: { photo?: Photo | null }) {
   const src = useThumbnail(photo);
