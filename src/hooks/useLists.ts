@@ -54,7 +54,8 @@ export function useLists() {
       });
       if (!response.ok) throw new Error('Failed to create list');
       const newList: PlantList = await response.json();
-      setLists((prev) => [...prev, newList]);
+      // A post-write snapshot refresh can already have loaded this list.
+      setLists((prev) => (prev.some((list) => list.id === newList.id) ? prev : [...prev, newList]));
       return newList;
     } catch (error) {
       console.error('Error creating list:', error);
@@ -70,9 +71,12 @@ export function useLists() {
         body: JSON.stringify(listData),
       });
       if (!response.ok) throw new Error('Failed to update list');
-      await fetchLists();
+      const updated: ListFields = await response.json();
+      setLists((prev) => prev.map((list) => (list.id === listData.id ? { ...list, ...updated } : list)));
+      return true;
     } catch (error) {
       console.error('Error updating list:', error);
+      return false;
     }
   };
 
@@ -83,8 +87,10 @@ export function useLists() {
       });
       if (!response.ok) throw new Error('Failed to delete list');
       setLists((prev) => prev.filter((list) => list.id !== listId));
+      return true;
     } catch (error) {
       console.error('Error deleting list:', error);
+      return false;
     }
   };
 

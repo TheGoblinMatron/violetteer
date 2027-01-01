@@ -1,5 +1,5 @@
 import { useThumbnail } from '../offline/useThumbnail.ts';
-import type { PlantDetail as Detail, ListFields } from '../../shared/api.ts';
+import type { PlantDetail as Detail } from '../../shared/api.ts';
 import type { ListActions, Lists, Plants, UserPlants } from './props.ts';
 import CultivarNames from './CultivarNames.tsx';
 /**
@@ -46,7 +46,6 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.ts';
 import { blossomChip } from '../theme.ts';
 import CommunityPhotoUpload from './CommunityPhotoUpload.tsx';
-import CreateListDialog from './CreateListDialog.tsx';
 import ArchiveUploadDialog from './admin/ArchiveUploadDialog.tsx';
 
 export default function PlantDetail({
@@ -55,13 +54,11 @@ export default function PlantDetail({
   onRemoveFromList,
   onUpdateUserPlant,
   onDeletePlant,
-  onCreateList,
   getListsForPlant,
   getUserPlantForCatalogPlant,
 }: ListActions & {
   onUpdateUserPlant: UserPlants['updateUserPlant'];
   onDeletePlant: Plants['deletePlant'];
-  onCreateList: Lists['createList'];
   getListsForPlant: Lists['getListsForPlant'];
   getUserPlantForCatalogPlant: UserPlants['getUserPlantForCatalogPlant'];
 }) {
@@ -69,7 +66,6 @@ export default function PlantDetail({
   const navigate = useNavigate();
   const location = useLocation();
   const [showPhotoDialog, setShowPhotoDialog] = useState(false);
-  const [showCreateListDialog, setShowCreateListDialog] = useState(false);
   // A plant can appear in several lists. Keep one draft and open it only in the chosen row.
   const [drafts, setDrafts] = useState<Record<number, { entryId: number; text: string } | undefined>>({});
   const [plantDetails, setPlantDetails] = useState<Detail | null>(null);
@@ -167,14 +163,6 @@ export default function PlantDetail({
       if (userPlant) await onRemoveFromList(listId, userPlant.id);
     } else {
       await onAddToList(listId, plant.id);
-    }
-  };
-
-  const handleCreateList = async (listData: ListFields) => {
-    const newList = await onCreateList(listData);
-    setShowCreateListDialog(false);
-    if (newList?.id) {
-      await onAddToList(newList.id, plant.id);
     }
   };
 
@@ -498,6 +486,7 @@ export default function PlantDetail({
                       <IconButton
                         size="small"
                         disabled={readOnly}
+                        aria-label={isInList ? `Remove from ${list.name}` : `Add to ${list.name}`}
                         onClick={() => handleToggleList(list.id)}
                         sx={{ p: 0.5 }}
                       >
@@ -582,7 +571,11 @@ export default function PlantDetail({
                 size="small"
                 startIcon={<Add />}
                 disabled={readOnly}
-                onClick={() => setShowCreateListDialog(true)}
+                onClick={() =>
+                  navigate('/list/new', {
+                    state: { fromApp: true, plantId: plant.id, plantName: plant.name },
+                  })
+                }
                 sx={{ mt: 2 }}
               >
                 Create New List
@@ -602,12 +595,6 @@ export default function PlantDetail({
           <Button onClick={() => setShowPhotoDialog(false)}>Close</Button>
         </DialogActions>
       </Dialog>
-
-      <CreateListDialog
-        open={showCreateListDialog}
-        onClose={() => setShowCreateListDialog(false)}
-        onSubmit={handleCreateList}
-      />
     </>
   );
 }

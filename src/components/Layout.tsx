@@ -1,6 +1,5 @@
 import { SyncIndicator } from './OfflineAccess.tsx';
-import type { PlantList, ListFields } from '../../shared/api.ts';
-import type { Lists } from './props.ts';
+import type { PlantList } from '../../shared/api.ts';
 /**
  * Layout.tsx - Shared header/layout with list navigation
  *
@@ -31,24 +30,14 @@ import {
   Translate,
 } from '../design-system/icons.ts';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import CreateListDialog from './CreateListDialog.tsx';
 import { authLink } from '../lib/auth-navigation.ts';
 import { useAuth } from '../context/useAuth.ts';
 import { useProfile } from '../hooks/useProfile.ts';
 import './Catalog.css';
 
-export default function Layout({
-  children,
-  lists = [],
-  onCreateList,
-}: {
-  children: React.ReactNode;
-  lists?: PlantList[];
-  onCreateList: Lists['createList'];
-}) {
+export default function Layout({ children, lists = [] }: { children: React.ReactNode; lists?: PlantList[] }) {
   const navigate = useNavigate();
   const location = useLocation();
-  const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   // Auth state
   const { user, isAuthenticated, isAdmin, loading, signOut, readOnly } = useAuth();
@@ -60,11 +49,6 @@ export default function Layout({
 
   const handleTabChange = (event: React.SyntheticEvent, newValue: string) => {
     navigate(newValue);
-  };
-
-  const handleCreateList = async (listData: ListFields) => {
-    await onCreateList(listData);
-    setShowCreateDialog(false);
   };
 
   // Handle user menu
@@ -132,8 +116,12 @@ export default function Layout({
                   <Tab key={tab.value} label={tab.label} value={tab.value} />
                 ))}
               </Tabs>
-              {!readOnly && (
-                <IconButton color="primary" onClick={() => setShowCreateDialog(true)} title="Create new list">
+              {!readOnly && location.pathname !== '/list/new' && (
+                <IconButton
+                  color="primary"
+                  onClick={() => navigate('/list/new', { state: { fromApp: true } })}
+                  title="Create new list"
+                >
                   <Add />
                 </IconButton>
               )}
@@ -242,13 +230,6 @@ export default function Layout({
 
       {/* Page Content - flex: 1 ensures it fills remaining space */}
       <Box sx={{ flex: 1, py: authPage ? 0 : 3, display: authPage ? 'flex' : 'block' }}>{children}</Box>
-
-      {/* Create List Dialog */}
-      <CreateListDialog
-        open={showCreateDialog}
-        onClose={() => setShowCreateDialog(false)}
-        onSubmit={handleCreateList}
-      />
     </>
   );
 }
