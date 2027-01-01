@@ -1,3 +1,5 @@
+import { Button, Link as InlineLink } from '../design-system/index.ts';
+import { FieldInput } from '../design-system/controls.ts';
 import { useState } from 'react';
 import { useLocation, Link } from 'react-router-dom';
 import { authLink, emailCallback } from '../lib/auth-navigation.ts';
@@ -40,9 +42,9 @@ export default function ForgotPasswordPage() {
           </p>
           <p>
             Can’t find it? Check your spam folder or{' '}
-            <button className="auth-retry" onClick={() => setSubmitted(false)}>
+            <InlineLink component="button" type="button" onClick={() => setSubmitted(false)}>
               try again
-            </button>
+            </InlineLink>
             .
           </p>
           {back}
@@ -55,7 +57,7 @@ export default function ForgotPasswordPage() {
           <p>Enter your account email and we’ll send you a link to reset your password.</p>
           <div>
             <label htmlFor="email">Email</label>
-            <input
+            <FieldInput
               id="email"
               name="email"
               type="email"
@@ -66,9 +68,9 @@ export default function ForgotPasswordPage() {
               disabled={loading}
             />
           </div>
-          <button type="submit" disabled={loading}>
+          <Button size="large" variant="contained" type="submit" disabled={loading}>
             {loading ? 'Sending…' : 'Send reset link'}
-          </button>
+          </Button>
           {back}
         </form>
       )}

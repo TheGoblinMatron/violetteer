@@ -1,8 +1,8 @@
 import type { PlantList, ListFields, ListEntry, CatalogPlant, UserPlantFields } from '../../shared/api.ts';
 import type { ListActions, Lists, UserPlants, CreateCustomPlant } from './props.ts';
 // ListView.tsx - Display plants in a specific list
-import { Container, Typography, Box, IconButton, TextField, Button, Chip } from '@mui/material';
-import { Close, Edit, Save, Cancel, Public, Lock, Settings, Add, Print } from '@mui/icons-material';
+import { Container, Typography, Box, IconButton, TextField, Button, Chip } from '../design-system/index.ts';
+import { Close, Edit, Save, Cancel, Public, Lock, Settings, Add, Print } from '../design-system/icons.ts';
 import { useAuth } from '../context/useAuth.ts';
 import { useState } from 'react';
 import PlantCard from './PlantCard.tsx';

@@ -1,3 +1,5 @@
+import { ChoiceButton, FieldInput, FieldSelect } from '../design-system/controls.ts';
+import { Button } from '../design-system/index.ts';
 import type { ReviewItem, ReviewResult } from '../../shared/api.ts';
 import { useEffect, useRef, useState } from 'react';
 import { nameLabel, searchKey } from '../../shared/cultivarNames.ts';
@@ -74,7 +76,7 @@ function Editor({
             <p>Choose a spelling or enter a correction below.</p>
             <div className="review-options">
               {item.options.map((text, index) => (
-                <button
+                <ChoiceButton
                   key={text}
                   type="button"
                   disabled={saving}
@@ -83,7 +85,7 @@ function Editor({
                 >
                   <small>{index === 0 ? 'Stored spelling' : 'Suggested spelling'}</small>
                   <Spelling text={text} other={item.options[1 - index]} />
-                </button>
+                </ChoiceButton>
               ))}
             </div>
           </>
@@ -93,7 +95,7 @@ function Editor({
           </p>
         )}
         <label htmlFor="grower-value">Name for growers</label>
-        <input
+        <FieldInput
           id="grower-value"
           value={draft}
           required
@@ -105,18 +107,18 @@ function Editor({
         {error && (
           <p role="alert">
             {error}{' '}
-            <button type="button" onClick={reload}>
+            <Button type="button" onClick={reload}>
               Reload queue
-            </button>
+            </Button>
           </p>
         )}
         <div className="review-actions">
           {item.approved && !unchanged && (
-            <button type="button" disabled={saving} onClick={() => setDraft(item.approved ?? '')}>
+            <Button type="button" disabled={saving} onClick={() => setDraft(item.approved ?? '')}>
               Reset
-            </button>
+            </Button>
           )}
-          <button className="review-save" disabled={saving || unchanged || !value}>
+          <Button type="submit" variant="contained" disabled={saving || unchanged || !value}>
             {saving
               ? 'Saving…'
               : unchanged
@@ -126,7 +128,7 @@ function Editor({
                   : spelling
                     ? 'Approve spelling'
                     : 'Approve translation'}
-          </button>
+          </Button>
         </div>
       </form>
       {item.history.length > 0 && (
@@ -212,14 +214,24 @@ export default function NameReviewQueue({
     <>
       <div className="review-tools">
         <div className="review-status">
-          <button aria-pressed={!reviewed} disabled={saving} onClick={() => setReviewed(false)}>
+          <Button
+            variant="outlined"
+            aria-pressed={!reviewed}
+            disabled={saving}
+            onClick={() => setReviewed(false)}
+          >
             Pending {pendingCount}
-          </button>
-          <button aria-pressed={reviewed} disabled={saving} onClick={() => setReviewed(true)}>
+          </Button>
+          <Button
+            variant="outlined"
+            aria-pressed={reviewed}
+            disabled={saving}
+            onClick={() => setReviewed(true)}
+          >
             Reviewed {items.length - pendingCount}
-          </button>
+          </Button>
         </div>
-        <select
+        <FieldSelect
           aria-label="Proposal type"
           value={kind}
           onChange={(e) => setKind(e.target.value)}
@@ -232,8 +244,8 @@ export default function NameReviewQueue({
           <option value="english">
             English translations ({group.filter((row) => row.kind === 'english').length})
           </option>
-        </select>
-        <input
+        </FieldSelect>
+        <FieldInput
           type="search"
           aria-label="Search proposals"
           placeholder="Name, AVSA # or hybridizer"
@@ -245,16 +257,16 @@ export default function NameReviewQueue({
       {notice && (
         <p className="review-notice" role="status">
           {notice}{' '}
-          <button disabled={saving} onClick={() => setNotice('')}>
+          <Button disabled={saving} onClick={() => setNotice('')}>
             Dismiss
-          </button>
+          </Button>
         </p>
       )}
       {active ? (
         <div className="review-body">
           <div className="review-list" aria-label="Proposals">
             {filtered.map((row) => (
-              <button
+              <ChoiceButton
                 key={keyOf(row)}
                 ref={row === active ? currentRow : null}
                 disabled={saving}
@@ -265,10 +277,10 @@ export default function NameReviewQueue({
                 <small>
                   {kindLabel[row.kind]} {row.regNum && ' · #' + row.regNum}
                 </small>
-              </button>
+              </ChoiceButton>
             ))}
           </div>
-          <select
+          <FieldSelect
             className="review-picker"
             aria-label="Choose proposal"
             disabled={saving}
@@ -280,7 +292,7 @@ export default function NameReviewQueue({
                 {row.listing} · {kindLabel[row.kind]} {row.regNum && ' · #' + row.regNum}
               </option>
             ))}
-          </select>
+          </FieldSelect>
           <Editor
             key={activeId + '-' + active.revision}
             item={active}

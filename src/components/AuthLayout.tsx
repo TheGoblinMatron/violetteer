@@ -1,5 +1,7 @@
+import { IconButton } from '../design-system/index.ts';
+import { FieldInput } from '../design-system/controls.ts';
 import { useState, type ReactNode } from 'react';
-import { VisibilityOutlined, VisibilityOffOutlined } from '@mui/icons-material';
+import { VisibilityOutlined, VisibilityOffOutlined } from '../design-system/icons.ts';
 import './AuthPage.css';
 
 export function AuthLayout({
@@ -36,7 +38,7 @@ export function PasswordField({
     <div>
       <label htmlFor={name}>{label}</label>
       <div className="auth-password">
-        <input
+        <FieldInput
           id={name}
           name={name}
           type={visible ? 'text' : 'password'}
@@ -46,13 +48,13 @@ export function PasswordField({
           required
           disabled={disabled}
         />
-        <button
+        <IconButton
           type="button"
           aria-label={`${visible ? 'Hide' : 'Show'} ${label.toLowerCase()}`}
           onClick={() => setVisible(!visible)}
         >
           {visible ? <VisibilityOffOutlined /> : <VisibilityOutlined />}
-        </button>
+        </IconButton>
       </div>
       {hint && <small id="password-help">At least 8 characters</small>}
       {children}

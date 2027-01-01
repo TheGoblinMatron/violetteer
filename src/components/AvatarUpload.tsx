@@ -1,3 +1,4 @@
+import { FileInput } from '../design-system/FileInput.tsx';
 /**
  * AvatarUpload - Component for uploading and managing avatar images
  *
@@ -18,8 +19,8 @@ import {
   Tooltip,
   Menu,
   MenuItem,
-} from '@mui/material';
-import { PhotoCamera, Delete, MoreVert } from '@mui/icons-material';
+} from '../design-system/index.ts';
+import { PhotoCamera, Delete, MoreVert } from '../design-system/icons.ts';
 
 const API_URL = '/api';
 
@@ -199,13 +200,7 @@ export default function AvatarUpload({
       </Box>
 
       {/* Hidden file input */}
-      <input
-        type="file"
-        ref={fileInputRef}
-        onChange={handleFileSelect}
-        accept="image/*"
-        style={{ display: 'none' }}
-      />
+      <FileInput ref={fileInputRef} onChange={handleFileSelect} accept="image/*" />
 
       {/* Info text */}
       <Box>

@@ -16,8 +16,8 @@ import type { UserPlantFields } from '../shared/api.ts';
  * BEFORE: ~330 lines with inline fetch calls
  * AFTER: ~120 lines focused on routing/layout
  */
-import { Alert, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
-import { darkTheme, lightTheme } from './theme.ts';
+import { Alert, Button } from './design-system/index.ts';
+import { DesignProvider } from './design-system/DesignProvider.tsx';
 import { useEffect } from 'react';
 import { BrowserRouter, Routes, Route, useParams, useNavigate } from 'react-router-dom';
 import AuthPage from './components/AuthPage.tsx';
@@ -46,26 +46,14 @@ import { useUserPlants } from './hooks/useUserPlants.ts';
  * BrowserRouter must wrap everything that uses routing.
  */
 export default function App() {
-  const dark = useMediaQuery('(prefers-color-scheme: dark)');
-  const theme = dark ? darkTheme : lightTheme;
-
   return (
-    <ThemeProvider theme={theme}>
-      <GlobalStyles
-        styles={{
-          ':root': {
-            colorScheme: theme.palette.mode,
-            color: dark ? theme.palette.text.primary : '#213547',
-            backgroundColor: theme.palette.background.default,
-          },
-        }}
-      />
+    <DesignProvider>
       <AuthProvider>
         <BrowserRouter>
           <AppContent />
         </BrowserRouter>
       </AuthProvider>
-    </ThemeProvider>
+    </DesignProvider>
   );
 }
 
@@ -290,7 +278,7 @@ function ListViewWrapper({
   return (
     <>
       {allPlantsError && (
-        <Alert severity="error" action={<button onClick={fetchAllPlants}>Retry</button>}>
+        <Alert severity="error" action={<Button onClick={fetchAllPlants}>Retry</Button>}>
           Catalog suggestions are unavailable.
         </Alert>
       )}

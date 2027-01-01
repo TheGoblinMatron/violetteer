@@ -1,6 +1,7 @@
+import { Button, Alert } from '../design-system/index.ts';
+import { FieldInput } from '../design-system/controls.ts';
 import { useState } from 'react';
 import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
-import { Alert } from '@mui/material';
 import { AuthLayout, PasswordField } from './AuthLayout.tsx';
 import { useAuth } from '../context/useAuth.ts';
 import { afterAuth, authLink } from '../lib/auth-navigation.ts';
@@ -73,12 +74,19 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
               <label htmlFor="name">
                 Display name <span>(optional)</span>
               </label>
-              <input id="name" name="name" autoComplete="nickname" disabled={loading} />
+              <FieldInput id="name" name="name" autoComplete="nickname" disabled={loading} />
             </div>
           )}
           <div>
             <label htmlFor="email">Email</label>
-            <input id="email" name="email" type="email" autoComplete="username" required disabled={loading} />
+            <FieldInput
+              id="email"
+              name="email"
+              type="email"
+              autoComplete="username"
+              required
+              disabled={loading}
+            />
           </div>
           <PasswordField newPassword={register} disabled={loading}>
             {!register && (
@@ -87,7 +95,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
               </Link>
             )}
           </PasswordField>
-          <button type="submit" disabled={loading}>
+          <Button size="large" variant="contained" type="submit" disabled={loading}>
             {register
               ? loading
                 ? 'Creating account…'
@@ -95,7 +103,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
               : loading
                 ? 'Signing in…'
                 : 'Sign in'}
-          </button>
+          </Button>
           <div className="auth-switch">
             {register ? 'Already have an account?' : 'New to Violetteer?'}{' '}
             <Link replace to={authLink(register ? 'login' : 'register', location)}>

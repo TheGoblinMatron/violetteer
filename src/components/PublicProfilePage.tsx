@@ -1,3 +1,4 @@
+import { swatchForeground } from '../theme.ts';
 import type { PublicProfile } from '../../shared/api.ts';
 /**
  * PublicProfilePage - View a user's public profile
@@ -24,7 +25,7 @@ import {
   IconButton,
   Tooltip,
   Divider,
-} from '@mui/material';
+} from '../design-system/index.ts';
 import {
   Instagram,
   Facebook,
@@ -41,8 +42,27 @@ import {
   PhotoCamera,
   RateReview,
   FormatListBulleted,
-} from '@mui/icons-material';
+} from '../design-system/icons.ts';
 import { useProfile } from '../hooks/useProfile.ts';
+
+function ListSwatch({ color }: { color?: string | null }) {
+  return (
+    <Box
+      sx={{
+        width: 40,
+        height: 40,
+        flexShrink: 0,
+        borderRadius: 1,
+        display: 'grid',
+        placeItems: 'center',
+        bgcolor: color || 'background.placeholder',
+        color: color ? swatchForeground(color) : 'text.primary',
+      }}
+    >
+      <LocalFlorist sx={{ fontSize: 20 }} />
+    </Box>
+  );
+}
 
 export default function PublicProfilePage() {
   const { username = '' } = useParams();
@@ -385,20 +405,7 @@ export default function PublicProfilePage() {
                     <Card key={list.id} variant="outlined">
                       <CardActionArea onClick={() => navigate(`/list/${list.id}`)} sx={{ p: 2 }}>
                         <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                          <Box
-                            sx={{
-                              width: 40,
-                              height: 40,
-                              borderRadius: 1,
-                              bgcolor: list.color || 'grey.300',
-                              display: 'flex',
-                              alignItems: 'center',
-                              justifyContent: 'center',
-                              flexShrink: 0,
-                            }}
-                          >
-                            <LocalFlorist sx={{ color: 'white', fontSize: 20 }} />
-                          </Box>
+                          <ListSwatch color={list.color} />
                           <Box sx={{ flex: 1, minWidth: 0 }}>
                             <Typography variant="subtitle2" noWrap>
                               {list.name}
@@ -633,19 +640,7 @@ export default function PublicProfilePage() {
                 <Card key={list.id} variant="outlined">
                   <CardActionArea onClick={() => navigate(`/list/${list.id}`)} sx={{ p: 2 }}>
                     <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <Box
-                        sx={{
-                          width: 40,
-                          height: 40,
-                          borderRadius: 1,
-                          bgcolor: list.color || 'grey.300',
-                          display: 'flex',
-                          alignItems: 'center',
-                          justifyContent: 'center',
-                        }}
-                      >
-                        <LocalFlorist sx={{ color: 'white', fontSize: 20 }} />
-                      </Box>
+                      <ListSwatch color={list.color} />
                       <Box sx={{ flex: 1, minWidth: 0 }}>
                         <Typography variant="subtitle2" noWrap>
                           {list.name}

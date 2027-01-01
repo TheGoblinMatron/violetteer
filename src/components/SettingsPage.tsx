@@ -23,7 +23,7 @@ import {
   CircularProgress,
   InputAdornment,
   Snackbar,
-} from '@mui/material';
+} from '../design-system/index.ts';
 import {
   Person,
   Instagram,
@@ -34,7 +34,7 @@ import {
   Check,
   Close,
   Groups,
-} from '@mui/icons-material';
+} from '../design-system/icons.ts';
 import { useAuth } from '../context/useAuth.ts';
 import { useProfile } from '../hooks/useProfile.ts';
 import AvatarUpload from './AvatarUpload.tsx';

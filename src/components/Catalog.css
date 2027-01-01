@@ -1,22 +1,3 @@
-/* Leave room for complete columns, including on the last page of results. */
-.site-header,
-.landing,
-.auth-page,
-.catalog,
-.personal-grid,
-.name-review {
-  --plum: light-dark(#643c89, #d9b9ff);
-  --surface: light-dark(#fff, #19211e);
-  --stroke: light-dark(#cbc4d3, #63756d);
-  --solid: light-dark(#643c89, #714697);
-  --ink: light-dark(#30293b, #f1ecf6);
-  --muted: light-dark(#706979, #c0b9c7);
-  --rule: light-dark(#e5e0ea, #405149);
-  --wash: light-dark(#f2edf9, #3d324b);
-  color: var(--ink);
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
-}
-
 .browse-width {
   --tile: 152px;
   --gap: 14px;
@@ -78,32 +59,17 @@
     bold 1.8rem Georgia,
     serif;
   letter-spacing: -1px;
-  color: light-dark(#46275f, #ebd8ff);
+  color: var(--heading);
 }
 
 .site-tabs {
   min-width: 0;
   flex: 1;
 }
-.site-tabs .MuiTab-root {
+.site-tabs [role='tab'] {
   min-height: 68px;
   padding-inline: 10px;
-  text-transform: none;
-  letter-spacing: normal;
-  font:
-    600 0.925rem -apple-system,
-    BlinkMacSystemFont,
-    'Segoe UI',
-    sans-serif;
 }
-.site-tabs .MuiTab-root.Mui-selected {
-  color: var(--plum);
-}
-.site-tabs .MuiTabs-indicator {
-  background: var(--plum);
-  height: 3px;
-}
-
 .catalog {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -112,23 +78,11 @@
   font-size: 0.9rem;
 }
 
-.catalog :is(input, button, select) {
-  font-family: inherit;
-}
-.landing :focus-visible,
-.catalog :focus-visible,
-.site-header :focus-visible,
-.plant-link:focus-visible {
-  outline: 2px solid var(--plum);
-  outline-offset: 2px;
-}
-
 .plant-search {
   gap: 12px;
   flex-wrap: wrap;
 }
-.search-field,
-.filter-toggle {
+.search-field {
   box-sizing: border-box;
   background: var(--surface);
   height: 42px;
@@ -136,57 +90,33 @@
   border: 1px solid var(--stroke);
   color: var(--muted);
   padding: 0 12px;
-}
-.search-field {
   flex: 1;
   min-width: 0;
   padding-right: 0;
 }
 .search-field:focus-within {
   border-color: var(--plum);
-  box-shadow: 0 0 0 2px light-dark(#e6daf4, #47365d);
+  box-shadow: 0 0 0 2px var(--wash);
 }
 .search-field input {
-  background: transparent;
-  font-size: 0.95rem;
-  color: var(--ink);
-  border: 0;
-  padding: 0;
-  min-width: 0;
   flex: 1;
 }
 .search-field input:focus-visible {
   outline: none;
 }
-.search-submit,
-.filter-toggle {
-  font-weight: 600;
-  font-size: 0.9rem;
-}
-.search-submit {
+.plant-search .search-submit {
   margin-right: -1px;
   height: 42px;
   border-radius: 0 9px 9px 0;
-  background: var(--solid);
-  color: white;
-  border: 0;
   padding-inline: 22px;
 }
-.search-submit:hover {
-  background: #4e2b72;
-}
-.filter-toggle {
-  color: var(--plum);
-}
-.filter-toggle:hover,
-.filter-toggle[aria-expanded='true'] {
+.plant-search .filter-toggle[aria-expanded='true'] {
   background: var(--wash);
 }
-
 #catalog-filters {
   padding: 16px;
   border-radius: 10px;
-  background: light-dark(#faf9fc, #19211e);
+  background: var(--inset);
   border: 1px solid var(--rule);
 }
 .filter-heading {
@@ -228,19 +158,12 @@
   color: var(--plum);
   font-weight: 600;
 }
-#catalog-filters input {
-  accent-color: var(--plum);
-  margin: 0;
-  width: 16px;
-  height: 16px;
-  cursor: pointer;
-}
 .color-swatch {
   display: inline-block;
   width: 13px;
   height: 13px;
   border-radius: 50%;
-  box-shadow: inset 0 0 0 1px light-dark(#30114a29, #ffffff50);
+  box-shadow: inset 0 0 0 1px var(--stroke);
 }
 .photo-option {
   border-top: 1px solid var(--rule);
@@ -264,18 +187,6 @@
   flex-wrap: wrap;
   min-width: 0;
   gap: 6px;
-}
-.applied-filters .MuiChip-root {
-  color: var(--ink);
-  background: var(--wash);
-  font-family: inherit;
-}
-.applied-filters .MuiChip-deleteIcon {
-  color: inherit;
-  opacity: 0.7;
-}
-.applied-filters .MuiChip-deleteIcon:hover {
-  opacity: 1;
 }
 .applied-filters .color-swatch {
   margin-left: 9px;
@@ -308,27 +219,19 @@
 .view-controls {
   gap: 0;
 }
-.view-controls .MuiIconButton-root {
+.view-controls button {
   border-radius: 6px;
   padding: 6px 8px;
   color: var(--muted);
 }
 .view-controls [aria-pressed='true'] {
-  background: light-dark(#ebe2f6, #47365d);
+  background: var(--wash);
   color: var(--plum);
 }
 .page-stepper {
   gap: 2px;
   color: var(--muted);
   font-size: 0.85rem;
-}
-.catalog .MuiPagination-ul {
-  justify-content: center;
-  margin: 32px 0;
-}
-.catalog .MuiPaginationItem-root.Mui-selected {
-  background: var(--solid);
-  color: white;
 }
 .empty-results {
   padding: 40px 0;
@@ -360,7 +263,7 @@
 .plant-photo {
   aspect-ratio: 1;
   border-radius: 9px;
-  background: light-dark(#f4f1f6, #293832);
+  background: var(--placeholder);
   overflow: hidden;
   display: grid;
   place-items: center;
@@ -392,7 +295,7 @@
   overflow-wrap: anywhere;
 }
 .plant-caption h2 {
-  color: light-dark(#4f2e70, #dfc3fa);
+  color: var(--heading);
   font-size: 0.94rem;
   line-height: 1.28;
   margin: 0 0 2px;
@@ -403,7 +306,7 @@ a.plant-link:hover h2 {
   text-underline-offset: 2px;
 }
 a.plant-link:hover .plant-photo {
-  box-shadow: 0 0 0 2px #b7a0cc;
+  box-shadow: 0 0 0 2px var(--plum);
 }
 .plant-alias {
   color: var(--ink);
@@ -489,17 +392,17 @@ a.plant-link:hover .plant-photo {
     order: 1;
     flex-basis: 100%;
   }
-  .site-tabs .MuiTab-root,
-  .site-tabs .MuiTabs-root {
+  .site-tabs [role='tab'],
+  .site-tabs [role='tablist'] {
     min-height: 40px;
   }
   .plant-search {
     gap: 8px;
   }
-  .plant-search .MuiButton-root {
+  .plant-search .add-plant {
     margin-left: auto;
   }
-  .plant-search:has(.MuiButton-root) .search-field {
+  .plant-search:has(.add-plant) .search-field {
     flex-basis: 100%;
   }
   .search-field {
@@ -509,8 +412,8 @@ a.plant-link:hover .plant-photo {
   .search-field input {
     font-size: 1rem;
   }
-  .search-submit,
-  .filter-toggle {
+  .plant-search .search-submit,
+  .plant-search .filter-toggle {
     padding-inline: 8px;
     font-size: 0.8rem;
   }
@@ -531,7 +434,7 @@ a.plant-link:hover .plant-photo {
     padding-left: 6px;
     font-size: 0.8rem;
   }
-  .view-controls .MuiIconButton-root {
+  .view-controls button {
     padding-inline: 5px;
   }
 }

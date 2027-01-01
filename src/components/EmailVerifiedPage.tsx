@@ -1,3 +1,4 @@
+import { Button } from '../design-system/index.ts';
 import { useEffect } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.ts';
@@ -30,9 +31,9 @@ export default function EmailVerifiedPage() {
               Violetteer.
             </p>
           )}
-          <Link className="auth-primary" replace to={login}>
+          <Button component={Link} variant="contained" size="large" replace to={login}>
             Sign in
-          </Link>
+          </Button>
           <div className="auth-switch">
             <Link replace to="/">
               Back to Violetteer
@@ -45,9 +46,9 @@ export default function EmailVerifiedPage() {
             Email <em>verified.</em>
           </h1>
           <p>You’re signed in. We’ll take you to Violetteer in a few seconds.</p>
-          <Link className="auth-primary" replace to={destination}>
+          <Button component={Link} variant="contained" size="large" replace to={destination}>
             Go to Violetteer now
-          </Link>
+          </Button>
         </section>
       )}
     </AuthLayout>

@@ -31,8 +31,8 @@ import {
   Typography,
   Divider,
   CircularProgress,
-} from '@mui/material';
-import { Person } from '@mui/icons-material';
+} from '../design-system/index.ts';
+import { Person } from '../design-system/icons.ts';
 
 export default function AddPlantToListDialog({
   open,

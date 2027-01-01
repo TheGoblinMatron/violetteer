@@ -1,4 +1,5 @@
-import { FavoriteBorder, Search, YardOutlined } from '@mui/icons-material';
+import { Button } from '../design-system/index.ts';
+import { FavoriteBorder, Search, YardOutlined } from '../design-system/icons.ts';
 import { Link, useLocation } from 'react-router-dom';
 import { authLink } from '../lib/auth-navigation.ts';
 import './LandingPage.css';
@@ -19,8 +20,12 @@ export default function LandingPage() {
             growing.
           </p>
           <div className="landing-actions">
-            <Link to={authLink('register', location)}>Create a free account</Link>
-            <Link to={authLink('login', location)}>Sign in</Link>
+            <Button component={Link} size="large" variant="contained" to={authLink('register', location)}>
+              Create a free account
+            </Button>
+            <Button component={Link} size="large" variant="outlined" to={authLink('login', location)}>
+              Sign in
+            </Button>
           </div>
         </div>
         <img src="/windowsill.webp" width="1536" height="1024" alt="" />

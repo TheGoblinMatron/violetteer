@@ -24,10 +24,9 @@
     bold clamp(2.5rem, 4.2vw, 3.6rem)/1.08 Georgia,
     serif;
   letter-spacing: -0.045em;
-  color: light-dark(#46275f, #ebd8ff);
+  color: var(--heading);
 }
-.auth-page em,
-.auth-page a {
+.auth-page em {
   color: var(--plum);
 }
 .auth-page p {
@@ -38,35 +37,19 @@
 .auth-page h1 + p {
   margin: -10px 0 8px;
 }
-.auth-page a,
+.auth-page :where(a),
 .auth-page label {
   font-size: 0.95rem;
   font-weight: 600;
-}
-.auth-page a:hover {
-  text-decoration: underline;
 }
 .auth-page label {
   display: block;
   margin-bottom: 6px;
 }
-.auth-page input,
-.auth-page :is(button[type='submit'], .auth-primary) {
-  box-sizing: border-box;
+.auth-page input {
   width: 100%;
   min-height: 50px;
-  border-radius: 10px;
-}
-.auth-page input {
-  background: var(--surface);
-  color: inherit;
-  border: 1px solid var(--stroke);
-  font: inherit;
   padding: 10px 14px;
-}
-.auth-page :focus-visible {
-  outline: 2px solid var(--plum);
-  outline-offset: 2px;
 }
 .auth-password {
   position: relative;
@@ -92,22 +75,6 @@
   display: block;
   width: fit-content;
   margin: 10px 0 0 auto;
-}
-.auth-page :is(button[type='submit'], .auth-primary) {
-  display: grid;
-  place-items: center;
-  background: var(--solid);
-  color: white;
-  font-weight: 600;
-  border: none;
-}
-.auth-page :is(button[type='submit'], .auth-primary):hover {
-  background: #512f73;
-  text-decoration: none;
-}
-.auth-page button:disabled {
-  opacity: 0.75;
-  cursor: wait;
 }
 .auth-switch {
   border-top: 1px solid var(--rule);
@@ -135,12 +102,4 @@
   .auth-page h1 + p {
     text-align: center;
   }
-}
-.auth-retry {
-  border: none;
-  background: none;
-  color: var(--plum);
-  padding: 0;
-  font-weight: 600;
-  text-decoration: underline;
 }

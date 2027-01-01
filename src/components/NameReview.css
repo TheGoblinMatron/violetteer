@@ -34,34 +34,6 @@
   font-size: 0.8rem;
   color: var(--muted);
 }
-.name-review :is(button, input, select) {
-  border: 1px solid var(--stroke);
-  border-radius: 8px;
-  color: var(--ink);
-  background: var(--surface);
-  padding: 9px 12px;
-  font: inherit;
-  min-width: 0;
-}
-.name-review :is(button, select) {
-  cursor: pointer;
-}
-.name-review button:hover:enabled {
-  border-color: var(--plum);
-}
-.name-review button:disabled {
-  opacity: 0.58;
-  cursor: default;
-}
-.name-review button[aria-pressed='true'] {
-  background: var(--wash);
-  border-color: var(--plum);
-  color: var(--plum);
-}
-.name-review :focus-visible {
-  outline: 2px solid var(--plum);
-  outline-offset: -2px;
-}
 .review-tools,
 .review-options,
 .review-actions,
@@ -161,7 +133,7 @@
 }
 .review-options mark {
   color: inherit;
-  background: light-dark(#ffe298, #865c14);
+  background: var(--highlight);
   font-weight: 650;
 }
 .review-editor label {
@@ -178,16 +150,6 @@
   margin-top: 20px;
   justify-content: flex-end;
 }
-.review-actions .review-save {
-  background: var(--solid);
-  color: white;
-  font-weight: 600;
-  border-color: transparent;
-}
-.review-actions .review-save:focus-visible {
-  outline-color: white;
-  outline-offset: -4px;
-}
 .review-editor footer p {
   margin-top: 12px;
 }
@@ -196,18 +158,12 @@
   padding: 12px 16px;
   margin: 12px 0;
   border-radius: 8px;
-  color: light-dark(#225a3f, #abefd3);
-  background: light-dark(#e9f7f0, #204037);
+  color: var(--success);
+  background: var(--success-surface);
 }
 .name-review [role='alert'] {
-  background: light-dark(#ffeded, #562927);
+  background: var(--error-surface);
   color: var(--ink);
-}
-.name-review p button {
-  border: 0;
-  padding: 0 4px;
-  text-decoration: underline;
-  background: transparent;
 }
 @media (max-width: 760px) {
   .review-body {

@@ -23,7 +23,7 @@ import {
   Chip,
   TextField,
   Tooltip,
-} from '@mui/material';
+} from '../design-system/index.ts';
 import {
   ArrowBack,
   Edit,
@@ -36,7 +36,7 @@ import {
   Favorite,
   Collections,
   CameraAlt,
-} from '@mui/icons-material';
+} from '../design-system/icons.ts';
 import { useParams, useNavigate } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.ts';
 import { blossomChip } from '../theme.ts';
@@ -300,7 +300,7 @@ export default function PlantDetail({
                               position: 'absolute',
                               bottom: 2,
                               right: 2,
-                              color: 'white',
+                              color: 'common.white',
                               fontSize: 14,
                               filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.6))',
                             }}
@@ -491,7 +491,7 @@ export default function PlantDetail({
                         {isInList ? (
                           <CheckCircle sx={{ color: 'success.main', fontSize: 18 }} />
                         ) : (
-                          <RadioButtonUnchecked sx={{ color: 'grey.400', fontSize: 18 }} />
+                          <RadioButtonUnchecked sx={{ color: 'text.secondary', fontSize: 18 }} />
                         )}
                         <Typography
                           variant="body2"

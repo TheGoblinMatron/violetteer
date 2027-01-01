@@ -16,9 +16,7 @@
 }
 .cultivar-names {
   grid-area: names;
-  --accent: light-dark(#67418a, #dfc3fa);
-  --secondary: light-dark(#6a6371, #c6c0ce);
-  color: light-dark(#33273e, #f1ecf6);
+  color: var(--ink);
   overflow-wrap: anywhere;
 }
 .listing-info,
@@ -31,7 +29,7 @@
   gap: 8px;
 }
 .listing-info {
-  color: var(--secondary);
+  color: var(--muted);
   font-size: 0.78rem;
   font-weight: 550;
 }
@@ -48,15 +46,15 @@
   letter-spacing: -0.025em;
 }
 .grower-names {
-  background: light-dark(#f8f5fb, #272332);
-  border: 1px solid light-dark(#e7deef, #494155);
+  background: var(--inset);
+  border: 1px solid var(--rule);
   border-radius: 12px;
   margin-top: 16px;
   padding: 14px 16px;
 }
 .grower-names h2 {
   font-size: 0.875rem;
-  color: var(--accent);
+  color: var(--plum);
   margin: 0;
 }
 .grower-names dl {
@@ -66,19 +64,19 @@
   margin-top: 10px;
 }
 .grower-names dl > div + div {
-  border-top: 1px solid light-dark(#e7deef, #494155);
+  border-top: 1px solid var(--rule);
   padding-top: 10px;
 }
 .grower-names dt,
 .grower-names small {
-  color: var(--secondary);
+  color: var(--muted);
   font-size: 0.78rem;
 }
 .grower-names dt {
   flex-wrap: wrap;
 }
 .grower-names a {
-  color: var(--accent);
+  color: var(--plum);
   display: inline-flex;
   align-items: center;
   gap: 4px;
@@ -95,8 +93,8 @@
   display: block;
   margin-top: 8px;
 }
-.cultivar-names .MuiIconButton-root {
-  color: var(--accent);
+.cultivar-names button[aria-label] {
+  color: var(--plum);
   flex-shrink: 0;
 }
 @media (min-width: 660px) {

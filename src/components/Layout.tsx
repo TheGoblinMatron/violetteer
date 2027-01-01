@@ -21,8 +21,15 @@ import {
   MenuItem,
   Divider,
   CircularProgress,
-} from '@mui/material';
-import { Add, Logout, PersonOutlined, Settings, AdminPanelSettings, Translate } from '@mui/icons-material';
+} from '../design-system/index.ts';
+import {
+  Add,
+  Logout,
+  PersonOutlined,
+  Settings,
+  AdminPanelSettings,
+  Translate,
+} from '../design-system/icons.ts';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import CreateListDialog from './CreateListDialog.tsx';
 import { authLink } from '../lib/auth-navigation.ts';
@@ -142,7 +149,7 @@ export default function Layout({
                 <IconButton aria-label="Account menu" onClick={handleUserMenuOpen}>
                   <Avatar
                     src={profile?.image ?? undefined}
-                    sx={{ bgcolor: 'primary.main', width: 36, height: 36 }}
+                    sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', width: 36, height: 36 }}
                   >
                     {getUserInitials()}
                   </Avatar>
@@ -223,12 +230,6 @@ export default function Layout({
               <Button
                 variant="outlined"
                 startIcon={<PersonOutlined />}
-                sx={{
-                  textTransform: 'none',
-                  borderRadius: 2,
-                  color: 'var(--plum)',
-                  borderColor: 'var(--stroke)',
-                }}
                 component={Link}
                 to={authLink('login', location)}
               >

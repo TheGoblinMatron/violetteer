@@ -1,7 +1,7 @@
 import type { CatalogPlant } from '../../shared/api.ts';
 import { useState } from 'react';
-import { Button, IconButton, Snackbar, Tooltip } from '@mui/material';
-import { LocalOfferOutlined, ContentCopyRounded, OpenInNewRounded } from '@mui/icons-material';
+import { Button, IconButton, Snackbar, Tooltip } from '../design-system/index.ts';
+import { LocalOfferOutlined, ContentCopyRounded, OpenInNewRounded } from '../design-system/icons.ts';
 import { nameLabel, namesFor } from '../../shared/cultivarNames.ts';
 import PrintLabelsDialog from './PrintLabelsDialog.tsx';
 import './CultivarNames.css';
@@ -44,12 +44,7 @@ export default function CultivarNames({ plant }: { plant: CatalogPlant }) {
         <div className="grower-names">
           <div className="listing-info" style={{ flexWrap: 'wrap' }}>
             <h2>Names for growers</h2>
-            <Button
-              startIcon={<LocalOfferOutlined />}
-              size="small"
-              onClick={() => setPreview(true)}
-              sx={{ textTransform: 'none', color: 'var(--accent)' }}
-            >
+            <Button startIcon={<LocalOfferOutlined />} size="small" onClick={() => setPreview(true)}>
               Preview label
             </Button>
           </div>

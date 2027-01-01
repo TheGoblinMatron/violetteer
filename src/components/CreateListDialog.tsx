@@ -1,3 +1,4 @@
+import { SwatchButton } from '../design-system/SwatchButton.tsx';
 import type { PlantList, ListFields } from '../../shared/api.ts';
 import type { DialogProps } from './props.ts';
 // CreateListDialog.tsx - Dialog for creating new lists
@@ -13,7 +14,7 @@ import {
   Typography,
   FormControlLabel,
   Switch,
-} from '@mui/material';
+} from '../design-system/index.ts';
 
 const colorOptions = [
   { name: 'Green', value: '#4caf50' },
@@ -130,21 +131,12 @@ function Form({ open, list, onClose, onSubmit, onDelete }: Props) {
             </Typography>
             <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
               {colorOptions.map((color) => (
-                <Box
+                <SwatchButton
                   key={color.value}
-                  onClick={() => handleColorSelect(color.value)}
-                  sx={{
-                    width: 40,
-                    height: 40,
-                    borderRadius: 1,
-                    bgcolor: color.value,
-                    cursor: 'pointer',
-                    border: formData.color === color.value ? '3px solid black' : '2px solid transparent',
-                    '&:hover': {
-                      opacity: 0.8,
-                    },
-                  }}
-                  title={color.name}
+                  label={color.name}
+                  color={color.value}
+                  selected={formData.color === color.value}
+                  onSelect={() => handleColorSelect(color.value)}
                 />
               ))}
             </Box>

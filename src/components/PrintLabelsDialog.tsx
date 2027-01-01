@@ -27,8 +27,8 @@ import {
   Radio,
   Checkbox,
   Divider,
-} from '@mui/material';
-import { Print, Close, Download } from '@mui/icons-material';
+} from '../design-system/index.ts';
+import { Print, Close, Download } from '../design-system/icons.ts';
 
 // Label size configurations - Avery compatible
 const LABEL_SIZES = {

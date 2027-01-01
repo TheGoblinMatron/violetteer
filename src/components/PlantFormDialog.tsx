@@ -1,3 +1,4 @@
+import { FileInput } from '../design-system/FileInput.tsx';
 import type { CatalogPlant, Photo } from '../../shared/api.ts';
 import type { DialogProps } from './props.ts';
 // PlantFormDialog.tsx - Dialog for adding/editing African violets with expandable fields
@@ -18,9 +19,9 @@ import {
   Checkbox,
   FormControlLabel,
   Link,
-} from '@mui/material';
+} from '../design-system/index.ts';
 import { useAuth } from '../context/useAuth.ts';
-import { ExpandMore } from '@mui/icons-material';
+import { ExpandMore } from '../design-system/icons.ts';
 
 const habitOptions = [
   'Standard',
@@ -308,13 +309,7 @@ function Form({ open, plant, onClose, onSubmit, onImageUploaded, photoOnly = fal
               Violet Photo
             </Typography>
             <Box sx={{ display: 'flex', gap: 2, alignItems: 'center', mb: 1 }}>
-              <input
-                type="file"
-                ref={fileInputRef}
-                onChange={handleImageUpload}
-                accept="image/*"
-                style={{ display: 'none' }}
-              />
+              <FileInput ref={fileInputRef} onChange={handleImageUpload} accept="image/*" />
               <Button
                 variant="outlined"
                 onClick={() => fileInputRef.current?.click()}

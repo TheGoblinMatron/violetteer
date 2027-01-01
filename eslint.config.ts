@@ -35,6 +35,30 @@ export default defineConfig([
     languageOptions: { globals: globals.browser },
   },
   {
+    files: ['src/**/*.{ts,tsx}'],
+    ignores: ['src/design-system/**', 'src/theme.ts'],
+    rules: {
+      'no-restricted-imports': [
+        'error',
+        {
+          patterns: [
+            {
+              group: ['@mui/*', '@emotion/*'],
+              message: 'Use src/design-system components and icons. Add new primitives there.',
+            },
+          ],
+        },
+      ],
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'JSXOpeningElement[name.name=/^(button|input|select|textarea)$/]',
+          message: 'Use the shared controls in src/design-system.',
+        },
+      ],
+    },
+  },
+  {
     files: ['*.ts', '{prisma,scripts,server,test}/**/*.ts'],
     languageOptions: { globals: globals.node },
   },

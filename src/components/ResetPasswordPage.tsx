@@ -1,6 +1,6 @@
+import { Button, Alert } from '../design-system/index.ts';
 import { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { Alert } from '@mui/material';
 import { emailDestination } from '../lib/auth-navigation.ts';
 import { resetPassword } from '../lib/auth-client.ts';
 import { AuthLayout, PasswordField } from './AuthLayout.tsx';
@@ -64,9 +64,9 @@ export default function ResetPasswordPage() {
           {error && <Alert severity="error">{error}</Alert>}
           <PasswordField label="New password" newPassword disabled={loading} />
           <PasswordField name="confirm" label="Confirm new password" newPassword disabled={loading} />
-          <button type="submit" disabled={loading}>
+          <Button size="large" variant="contained" type="submit" disabled={loading}>
             {loading ? 'Resetting…' : 'Reset password'}
-          </button>
+          </Button>
           <div className="auth-switch">{retry}</div>
         </form>
       )}
