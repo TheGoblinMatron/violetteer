@@ -96,8 +96,9 @@ export default function Layout({
 
   const handleLogout = async () => {
     handleUserMenuClose();
+    // Sign-out remounts the router with a new account scope. Leave private routes first.
+    navigate('/', { replace: true });
     await signOut();
-    navigate('/'); // Go to catalog after logout
   };
 
   // Build tabs from lists

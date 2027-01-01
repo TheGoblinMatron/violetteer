@@ -111,7 +111,10 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     await page.getByRole('button', { name: 'Available offline' }).waitFor();
     await page.getByLabel('Data and listing photos').check();
     await page.getByRole('button', { name: 'Available offline' }).waitFor();
+    const refreshed = page.waitForResponse(url + '/api/v1/sync/wishlist');
     await page.goto(url + '/?q=NoMatchingVioletForThisCheck');
+    assert.equal((await refreshed).status(), 304);
+    await page.getByRole('button', { name: 'Available offline' }).waitFor();
     await page.getByText('No cultivars found').waitFor();
     // WebKit's emulated offline mode also blocks the service worker. Stop the origin instead.
     if (engine === 'webkit') {
@@ -132,9 +135,10 @@ export async function checkBrowser(app: express.Express, url: string, password: 
       .getByText(/sign out|logout|log out/i)
       .first()
       .click();
-    await page.getByText(/sign in to search/i).waitFor();
+    await page.getByRole('button', { name: 'Create a free account' }).waitFor();
     await page.reload();
-    await page.getByText(/sign in to search/i).waitFor();
+    await page.getByRole('button', { name: 'Create a free account' }).waitFor();
+    await page.waitForFunction(() => document.querySelector<HTMLImageElement>('.landing img')?.naturalWidth);
     assert.deepEqual(await savedKeys(), ['catalog', 'photos']);
     if (engine === 'webkit') {
       server.listen(Number(new URL(url).port), '127.0.0.1');
@@ -142,11 +146,15 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     } else await ctx.setOffline(false);
     await page.waitForFunction(() => !localStorage.getItem('violetteer:logout'));
     await page.reload();
-    await page.getByText(/sign in to search/i).waitFor();
+    await page.getByRole('button', { name: 'Create a free account' }).waitFor();
     assert.deepEqual(await savedKeys(), ['catalog', 'photos']);
     assert.equal(await page.evaluate(() => fetch('/api/auth/get-session').then((r) => r.json())), null);
     assert.deepEqual(errors, []);
   } finally {
+    if (!server.listening) {
+      server.listen(Number(new URL(url).port), '127.0.0.1');
+      await once(server, 'listening');
+    }
     await browser.close();
   }
 }
