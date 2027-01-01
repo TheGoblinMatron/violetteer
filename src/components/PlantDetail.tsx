@@ -1,3 +1,4 @@
+import { namesFor } from '../../shared/cultivarNames.ts';
 import PlantGallery from './PlantGallery.tsx';
 import type { PlantDetail as Detail } from '../../shared/api.ts';
 import type { ListActions, Lists, Plants, UserPlants } from './props.ts';
@@ -12,8 +13,9 @@ import CultivarNames from './CultivarNames.tsx';
  *
  * Responsive: stacks to single column on mobile
  */
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import {
+  ConfirmDialog,
   Container,
   Typography,
   Button,
@@ -55,6 +57,8 @@ export default function PlantDetail({
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const deleteButton = useRef<HTMLButtonElement>(null);
+  const [deleteId, setDeleteId] = useState<number | null>(null);
   // A plant can appear in several lists. Keep one draft and open it only in the chosen row.
   const [drafts, setDrafts] = useState<Record<number, { entryId: number; text: string } | undefined>>({});
   const [plantDetails, setPlantDetails] = useState<Detail | null>(null);
@@ -131,327 +135,342 @@ export default function PlantDetail({
     if (saved) closeNotes(userPlantId);
   };
 
-  // Plant CRUD handlers
-  const handleDelete = () => {
-    if (window.confirm(`Are you sure you want to delete ${plant.name}?`)) {
-      onDeletePlant(plant.id);
-      navigate('/');
-    }
-  };
-
   // List toggle handler
   const handleToggleList = async (listId: number) => {
     if (plantListIds.includes(listId)) {
       const userPlant = getUserPlantForCatalogPlant(plant.id);
-      if (userPlant) await onRemoveFromList(listId, userPlant.id);
+      if (userPlant) onRemoveFromList(listId, userPlant.id);
     } else {
       await onAddToList(listId, plant.id);
     }
   };
 
   return (
-    <Container maxWidth="lg">
-      {/* Header with back button and actions */}
-      <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-        <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} size="small">
-          Back to Catalog
-        </Button>
-        <Box sx={{ display: 'flex', gap: 0.5 }}>
-          {isAdmin && (
-            <IconButton
-              size="small"
-              disabled={readOnly}
-              onClick={() => navigate(`/plant/${plant.id}/edit`, { state: { from: location.pathname } })}
-              title="Edit"
-            >
-              <Edit fontSize="small" />
-            </IconButton>
-          )}
-          {isAdmin && (
-            <IconButton
-              size="small"
-              color="error"
-              disabled={readOnly}
-              onClick={handleDelete}
-              title="Delete plant"
-            >
-              <Delete fontSize="small" />
-            </IconButton>
-          )}
+    <>
+      {isAdmin && !readOnly && deleteId === plant.id && (
+        <ConfirmDialog
+          title="Delete catalog plant?"
+          confirmLabel="Delete"
+          destructive
+          errorMessage="Could not delete the catalog plant. Please try again."
+          onClose={() => setDeleteId(null)}
+          onConfirm={async () => {
+            const deleted = await onDeletePlant(plant.id);
+            if (deleted && deleteButton.current) navigate('/');
+            return deleted;
+          }}
+        >
+          Delete <strong>{namesFor(plant).listing}</strong> from the catalog for everyone? This cannot be
+          undone.
+        </ConfirmDialog>
+      )}
+      <Container maxWidth="lg">
+        {/* Header with back button and actions */}
+        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
+          <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} size="small">
+            Back to Catalog
+          </Button>
+          <Box sx={{ display: 'flex', gap: 0.5 }}>
+            {isAdmin && (
+              <IconButton
+                size="small"
+                disabled={readOnly}
+                onClick={() => navigate(`/plant/${plant.id}/edit`, { state: { from: location.pathname } })}
+                title="Edit"
+              >
+                <Edit fontSize="small" />
+              </IconButton>
+            )}
+            {isAdmin && (
+              <IconButton
+                size="small"
+                color="error"
+                disabled={readOnly}
+                ref={deleteButton}
+                onClick={() => setDeleteId(plant.id)}
+                title="Delete plant"
+              >
+                <Delete fontSize="small" />
+              </IconButton>
+            )}
+          </Box>
         </Box>
-      </Box>
 
-      <div className="cultivar-detail">
-        <CultivarNames plant={plant} />
-        <PlantGallery key={plant.id} plant={plant} onChange={setPlantDetails} />
-        <div className="cultivar-facts">
-          <Paper sx={{ p: 2.5, mb: 3 }}>
-            {fullCatalog && <Typography variant="subtitle2">Catalog description</Typography>}
-            {plant.description && (
-              <Typography variant="body1" sx={{ mt: 2, lineHeight: 1.6, wordWrap: 'break-word' }}>
-                {plant.description}
-              </Typography>
-            )}
-            {!fullCatalog && (
-              <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                Full descriptions and official photos require active catalog access.
-              </Typography>
-            )}
-          </Paper>
-
-          {/* Additional Information (lineage, altReg, vintage only) */}
-          {hasAdditionalInfo && (
-            <Paper sx={{ p: 3 }}>
-              <Typography variant="h6" gutterBottom>
-                Additional Information
-              </Typography>
-              {plant.lineage && (
-                <Typography variant="body2" sx={{ mb: 0.5 }}>
-                  <strong>Lineage:</strong> {plant.lineage}
+        <div className="cultivar-detail">
+          <CultivarNames plant={plant} />
+          <PlantGallery key={plant.id} plant={plant} onChange={setPlantDetails} />
+          <div className="cultivar-facts">
+            <Paper sx={{ p: 2.5, mb: 3 }}>
+              {fullCatalog && <Typography variant="subtitle2">Catalog description</Typography>}
+              {plant.description && (
+                <Typography variant="body1" sx={{ mt: 2, lineHeight: 1.6, wordWrap: 'break-word' }}>
+                  {plant.description}
                 </Typography>
               )}
-              {plant.altReg && (
-                <Typography variant="body2" sx={{ mb: 0.5 }}>
-                  <strong>Alt. Registration:</strong> {plant.altReg}
-                </Typography>
-              )}
-              {plant.vintage && (
-                <Typography variant="body2">
-                  <strong>Vintage:</strong> {plant.vintage}
+              {!fullCatalog && (
+                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                  Full descriptions and official photos require active catalog access.
                 </Typography>
               )}
             </Paper>
-          )}
 
-          {/* Tags Section - grouped by category */}
-          {plant.plantTags &&
-            plant.plantTags.length > 0 &&
-            (() => {
-              // Group tags by category
-              const tagsByCategory = plant.plantTags.reduce<Record<string, NonNullable<Detail['plantTags']>>>(
-                (acc, plantTag) => {
+            {/* Additional Information (lineage, altReg, vintage only) */}
+            {hasAdditionalInfo && (
+              <Paper sx={{ p: 3 }}>
+                <Typography variant="h6" gutterBottom>
+                  Additional Information
+                </Typography>
+                {plant.lineage && (
+                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                    <strong>Lineage:</strong> {plant.lineage}
+                  </Typography>
+                )}
+                {plant.altReg && (
+                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                    <strong>Alt. Registration:</strong> {plant.altReg}
+                  </Typography>
+                )}
+                {plant.vintage && (
+                  <Typography variant="body2">
+                    <strong>Vintage:</strong> {plant.vintage}
+                  </Typography>
+                )}
+              </Paper>
+            )}
+
+            {/* Tags Section - grouped by category */}
+            {plant.plantTags &&
+              plant.plantTags.length > 0 &&
+              (() => {
+                // Group tags by category
+                const tagsByCategory = plant.plantTags.reduce<
+                  Record<string, NonNullable<Detail['plantTags']>>
+                >((acc, plantTag) => {
                   const category = plantTag.tag.category;
                   if (!acc[category]) acc[category] = [];
                   acc[category].push(plantTag);
                   return acc;
-                },
-                {},
-              );
+                }, {});
 
-              // Human-readable category labels
-              const categoryLabels: Record<string, string> = {
-                color: 'Blossom Color',
-                leaf_color: 'Leaf Color',
-                bloom_type: 'Bloom Type',
-                foliage: 'Foliage',
-                habit: 'Growth Habit',
-                size: 'Size',
-              };
+                // Human-readable category labels
+                const categoryLabels: Record<string, string> = {
+                  color: 'Blossom Color',
+                  leaf_color: 'Leaf Color',
+                  bloom_type: 'Bloom Type',
+                  foliage: 'Foliage',
+                  habit: 'Growth Habit',
+                  size: 'Size',
+                };
 
-              return (
-                <Paper sx={{ p: 3, mt: 3 }}>
-                  <Typography variant="h6" gutterBottom>
-                    Tags
-                  </Typography>
-                  {Object.entries(tagsByCategory).map(([category, plantTags]) => (
-                    <Box key={category} sx={{ mb: 1.5, '&:last-child': { mb: 0 } }}>
-                      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mb: 0.5 }}>
-                        {categoryLabels[category] || category}
-                      </Typography>
-                      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
-                        {plantTags.map((plantTag) => {
-                          const tag = plantTag.tag;
-                          return (
-                            <Chip
-                              key={plantTag.id}
-                              label={tag.displayName}
-                              size="small"
-                              sx={{
-                                ...blossomChip(tag.color),
-                                fontWeight: 500,
-                              }}
-                            />
-                          );
-                        })}
-                      </Box>
-                    </Box>
-                  ))}
-                </Paper>
-              );
-            })()}
-        </div>
-
-        {/* Column 3: Community Stats & User Lists */}
-        <div className="cultivar-community">
-          {/* Community Stats */}
-          {fullCatalog && (
-            <Paper sx={{ p: 3, mb: 3 }}>
-              <Typography variant="h6" gutterBottom>
-                Community
-              </Typography>
-
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                <Collections sx={{ color: 'success.main', fontSize: 20 }} />
-                <Typography variant="h6" sx={{ lineHeight: 1 }}>
-                  {plant.collectionCount || 0}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  {plant.collectionCount === 1 ? 'Collection' : 'Collections'}
-                </Typography>
-              </Box>
-
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
-                <Favorite sx={{ color: 'error.main', fontSize: 20 }} />
-                <Typography variant="h6" sx={{ lineHeight: 1 }}>
-                  {plant.wishlistCount ?? '—'}
-                </Typography>
-                <Typography variant="body2" color="text.secondary">
-                  Wishlisted
-                </Typography>
-              </Box>
-
-              {plant.extinctionStatus === 'likely_extinct' && (
-                <Chip label="Likely Extinct" color="warning" size="small" sx={{ mt: 1.5 }} />
-              )}
-            </Paper>
-          )}
-
-          {/* User's Lists */}
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Your Lists
-            </Typography>
-
-            {lists.map((list) => {
-              const isInList = plantListIds.includes(list.id);
-              const listPlant = list.listPlants?.find((lp) => lp.userPlant?.catalogPlantId === plant.id);
-
-              const draft = listPlant && drafts[listPlant.userPlantId];
-              return (
-                <Box key={list.id} sx={{ mt: 1.5 }}>
-                  <Box
-                    sx={{
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'space-between',
-                    }}
-                  >
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                      {isInList ? (
-                        <CheckCircle sx={{ color: 'success.main', fontSize: 18 }} />
-                      ) : (
-                        <RadioButtonUnchecked sx={{ color: 'text.secondary', fontSize: 18 }} />
-                      )}
-                      <Typography
-                        variant="body2"
-                        sx={{
-                          fontWeight: isInList ? 500 : 400,
-                          color: isInList ? 'text.primary' : 'text.secondary',
-                        }}
-                      >
-                        {list.name}
-                      </Typography>
-                    </Box>
-                    <IconButton
-                      size="small"
-                      disabled={readOnly}
-                      aria-label={isInList ? `Remove from ${list.name}` : `Add to ${list.name}`}
-                      onClick={() => handleToggleList(list.id)}
-                      sx={{ p: 0.5 }}
-                    >
-                      {isInList ? <Remove fontSize="small" /> : <Add fontSize="small" />}
-                    </IconButton>
-                  </Box>
-
-                  {/* Inline notes for lists the plant is in */}
-                  {isInList && listPlant && listPlant.userPlant && (
-                    <Box sx={{ ml: 3.5, mt: 0.5 }}>
-                      {draft?.entryId === listPlant.id ? (
-                        <Box>
-                          <TextField
-                            autoFocus
-                            slotProps={{ htmlInput: { 'aria-label': `Notes in ${list.name}` } }}
-                            fullWidth
-                            size="small"
-                            multiline
-                            rows={2}
-                            value={draft.text}
-                            onChange={(e) =>
-                              setDrafts({
-                                ...drafts,
-                                [listPlant.userPlantId]: { ...draft, text: e.target.value },
-                              })
-                            }
-                            placeholder="Add notes..."
-                            sx={{ mb: 0.5 }}
-                          />
-                          <Box sx={{ display: 'flex', gap: 0.5 }}>
-                            <Button
-                              size="small"
-                              variant="contained"
-                              disabled={readOnly}
-                              onClick={() => handleSaveNotes(listPlant.userPlantId, draft.text)}
-                              sx={{ minWidth: 0, px: 1.5 }}
-                            >
-                              Save
-                            </Button>
-                            <Button
-                              size="small"
-                              disabled={readOnly}
-                              onClick={() => closeNotes(listPlant.userPlantId)}
-                              sx={{ minWidth: 0, px: 1 }}
-                            >
-                              Cancel
-                            </Button>
-                          </Box>
-                        </Box>
-                      ) : (
-                        <Link
-                          component="button"
-                          type="button"
-                          disabled={readOnly}
+                return (
+                  <Paper sx={{ p: 3, mt: 3 }}>
+                    <Typography variant="h6" gutterBottom>
+                      Tags
+                    </Typography>
+                    {Object.entries(tagsByCategory).map(([category, plantTags]) => (
+                      <Box key={category} sx={{ mb: 1.5, '&:last-child': { mb: 0 } }}>
+                        <Typography
                           variant="caption"
                           color="text.secondary"
-                          underline="hover"
-                          sx={{
-                            textAlign: 'left',
-                            fontStyle: listPlant.userPlant.customNotes ? 'normal' : 'italic',
-                          }}
-                          onClick={() =>
-                            setDrafts({
-                              ...drafts,
-                              [listPlant.userPlantId]: {
-                                entryId: listPlant.id,
-                                text: draft?.text ?? listPlant.userPlant.customNotes ?? '',
-                              },
-                            })
-                          }
+                          sx={{ display: 'block', mb: 0.5 }}
                         >
-                          {listPlant.userPlant.customNotes || 'Add notes...'}
-                        </Link>
-                      )}
-                    </Box>
-                  )}
-                </Box>
-              );
-            })}
+                          {categoryLabels[category] || category}
+                        </Typography>
+                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                          {plantTags.map((plantTag) => {
+                            const tag = plantTag.tag;
+                            return (
+                              <Chip
+                                key={plantTag.id}
+                                label={tag.displayName}
+                                size="small"
+                                sx={{
+                                  ...blossomChip(tag.color),
+                                  fontWeight: 500,
+                                }}
+                              />
+                            );
+                          })}
+                        </Box>
+                      </Box>
+                    ))}
+                  </Paper>
+                );
+              })()}
+          </div>
 
-            <Button
-              size="small"
-              startIcon={<Add />}
-              disabled={readOnly}
-              onClick={() =>
-                navigate('/list/new', {
-                  state: { fromApp: true, plantId: plant.id, plantName: plant.name },
-                })
-              }
-              sx={{ mt: 2 }}
-            >
-              Create New List
-            </Button>
-          </Paper>
+          {/* Column 3: Community Stats & User Lists */}
+          <div className="cultivar-community">
+            {/* Community Stats */}
+            {fullCatalog && (
+              <Paper sx={{ p: 3, mb: 3 }}>
+                <Typography variant="h6" gutterBottom>
+                  Community
+                </Typography>
+
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                  <Collections sx={{ color: 'success.main', fontSize: 20 }} />
+                  <Typography variant="h6" sx={{ lineHeight: 1 }}>
+                    {plant.collectionCount || 0}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    {plant.collectionCount === 1 ? 'Collection' : 'Collections'}
+                  </Typography>
+                </Box>
+
+                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
+                  <Favorite sx={{ color: 'error.main', fontSize: 20 }} />
+                  <Typography variant="h6" sx={{ lineHeight: 1 }}>
+                    {plant.wishlistCount ?? '—'}
+                  </Typography>
+                  <Typography variant="body2" color="text.secondary">
+                    Wishlisted
+                  </Typography>
+                </Box>
+
+                {plant.extinctionStatus === 'likely_extinct' && (
+                  <Chip label="Likely Extinct" color="warning" size="small" sx={{ mt: 1.5 }} />
+                )}
+              </Paper>
+            )}
+
+            {/* User's Lists */}
+            <Paper sx={{ p: 3 }}>
+              <Typography variant="h6" gutterBottom>
+                Your Lists
+              </Typography>
+
+              {lists.map((list) => {
+                const isInList = plantListIds.includes(list.id);
+                const listPlant = list.listPlants?.find((lp) => lp.userPlant?.catalogPlantId === plant.id);
+
+                const draft = listPlant && drafts[listPlant.userPlantId];
+                return (
+                  <Box key={list.id} sx={{ mt: 1.5 }}>
+                    <Box
+                      sx={{
+                        display: 'flex',
+                        alignItems: 'center',
+                        justifyContent: 'space-between',
+                      }}
+                    >
+                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+                        {isInList ? (
+                          <CheckCircle sx={{ color: 'success.main', fontSize: 18 }} />
+                        ) : (
+                          <RadioButtonUnchecked sx={{ color: 'text.secondary', fontSize: 18 }} />
+                        )}
+                        <Typography
+                          variant="body2"
+                          sx={{
+                            fontWeight: isInList ? 500 : 400,
+                            color: isInList ? 'text.primary' : 'text.secondary',
+                          }}
+                        >
+                          {list.name}
+                        </Typography>
+                      </Box>
+                      <IconButton
+                        size="small"
+                        disabled={readOnly}
+                        aria-label={isInList ? `Remove from ${list.name}` : `Add to ${list.name}`}
+                        onClick={() => handleToggleList(list.id)}
+                        sx={{ p: 0.5 }}
+                      >
+                        {isInList ? <Remove fontSize="small" /> : <Add fontSize="small" />}
+                      </IconButton>
+                    </Box>
+
+                    {/* Inline notes for lists the plant is in */}
+                    {isInList && listPlant && listPlant.userPlant && (
+                      <Box sx={{ ml: 3.5, mt: 0.5 }}>
+                        {draft?.entryId === listPlant.id ? (
+                          <Box>
+                            <TextField
+                              autoFocus
+                              slotProps={{ htmlInput: { 'aria-label': `Notes in ${list.name}` } }}
+                              fullWidth
+                              size="small"
+                              multiline
+                              rows={2}
+                              value={draft.text}
+                              onChange={(e) =>
+                                setDrafts({
+                                  ...drafts,
+                                  [listPlant.userPlantId]: { ...draft, text: e.target.value },
+                                })
+                              }
+                              placeholder="Add notes..."
+                              sx={{ mb: 0.5 }}
+                            />
+                            <Box sx={{ display: 'flex', gap: 0.5 }}>
+                              <Button
+                                size="small"
+                                variant="contained"
+                                disabled={readOnly}
+                                onClick={() => handleSaveNotes(listPlant.userPlantId, draft.text)}
+                                sx={{ minWidth: 0, px: 1.5 }}
+                              >
+                                Save
+                              </Button>
+                              <Button
+                                size="small"
+                                disabled={readOnly}
+                                onClick={() => closeNotes(listPlant.userPlantId)}
+                                sx={{ minWidth: 0, px: 1 }}
+                              >
+                                Cancel
+                              </Button>
+                            </Box>
+                          </Box>
+                        ) : (
+                          <Link
+                            component="button"
+                            type="button"
+                            disabled={readOnly}
+                            variant="caption"
+                            color="text.secondary"
+                            underline="hover"
+                            sx={{
+                              textAlign: 'left',
+                              fontStyle: listPlant.userPlant.customNotes ? 'normal' : 'italic',
+                            }}
+                            onClick={() =>
+                              setDrafts({
+                                ...drafts,
+                                [listPlant.userPlantId]: {
+                                  entryId: listPlant.id,
+                                  text: draft?.text ?? listPlant.userPlant.customNotes ?? '',
+                                },
+                              })
+                            }
+                          >
+                            {listPlant.userPlant.customNotes || 'Add notes...'}
+                          </Link>
+                        )}
+                      </Box>
+                    )}
+                  </Box>
+                );
+              })}
+
+              <Button
+                size="small"
+                startIcon={<Add />}
+                disabled={readOnly}
+                onClick={() =>
+                  navigate('/list/new', {
+                    state: { fromApp: true, plantId: plant.id, plantName: plant.name },
+                  })
+                }
+                sx={{ mt: 2 }}
+              >
+                Create New List
+              </Button>
+            </Paper>
+          </div>
         </div>
-      </div>
-    </Container>
+      </Container>
+    </>
   );
 }

@@ -1,15 +1,6 @@
 import { useState } from 'react';
 import { useAuth } from '../context/useAuth.ts';
-import {
-  Alert,
-  Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Typography,
-} from '../design-system/index.ts';
+import { Box, Button, ConfirmDialog, Typography } from '../design-system/index.ts';
 import { Delete } from '../design-system/icons.ts';
 
 export default function DeletePhoto({
@@ -23,48 +14,44 @@ export default function DeletePhoto({
 }) {
   const { catalogFetch, readOnly } = useAuth();
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [denied, setDenied] = useState(false);
   if (readOnly) return null;
 
-  function confirm() {
-    setError('');
-    setOpen(true);
-  }
-  function cancel() {
-    if (!busy) setOpen(false);
-  }
   async function remove() {
-    if (busy) return;
-    setBusy(true);
-    setError('');
-    try {
-      const response = await catalogFetch(`/api/photos/${id}`, { method: 'DELETE' });
-      if (!response.ok && response.status !== 404) {
-        setError(
-          response.status === 403
-            ? 'You don’t have permission to delete this photo.'
-            : 'Could not delete this photo. Please try again.',
-        );
-        return;
-      }
-      setOpen(false);
-      onDeleted(id);
-    } catch {
-      setError('Could not delete this photo. Check your connection and try again.');
-    } finally {
-      setBusy(false);
-    }
+    const response = await catalogFetch(`/api/photos/${id}`, { method: 'DELETE' });
+    setDenied(response.status === 403);
+    if (!response.ok && response.status !== 404) return false;
+    onDeleted(id);
+    return true;
   }
 
   return (
     <>
-      <Button size="small" color="error" startIcon={<Delete />} onClick={confirm} aria-haspopup="dialog">
+      <Button
+        size="small"
+        color="error"
+        startIcon={<Delete />}
+        onClick={() => {
+          setDenied(false);
+          setOpen(true);
+        }}
+        aria-haspopup="dialog"
+      >
         Delete photo
       </Button>
-      <Dialog open={open} onClose={cancel} maxWidth="xs" fullWidth>
-        <DialogTitle>Delete this photo?</DialogTitle>
-        <DialogContent>
+      {open && (
+        <ConfirmDialog
+          title="Delete this photo?"
+          confirmLabel="Delete photo"
+          destructive
+          onClose={() => setOpen(false)}
+          onConfirm={remove}
+          errorMessage={
+            denied
+              ? 'You don’t have permission to delete this photo.'
+              : 'Could not delete this photo. Please try again.'
+          }
+        >
           <Box
             component="img"
             alt="Photo to delete"
@@ -81,21 +68,8 @@ export default function DeletePhoto({
             This removes the photo from the catalog for everyone and permanently deletes its stored image and
             thumbnail unless another photo uses them. The plant and its other photos will stay.
           </Typography>
-          {error && (
-            <Alert severity="error" sx={{ mt: 1 }}>
-              {error}
-            </Alert>
-          )}
-        </DialogContent>
-        <DialogActions>
-          <Button autoFocus disabled={busy} onClick={cancel}>
-            Cancel
-          </Button>
-          <Button color="error" variant="contained" disabled={busy} onClick={remove}>
-            {busy ? 'Deleting…' : 'Delete photo'}
-          </Button>
-        </DialogActions>
-      </Dialog>
+        </ConfirmDialog>
+      )}
     </>
   );
 }

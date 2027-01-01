@@ -16,10 +16,11 @@ import type { UserPlantFields } from '../shared/api.ts';
  * BEFORE: ~330 lines with inline fetch calls
  * AFTER: ~120 lines focused on routing/layout
  */
-import { Alert, Button } from './design-system/index.ts';
+import { namesFor } from '../shared/cultivarNames.ts';
+import { Alert, Button, ConfirmDialog } from './design-system/index.ts';
 import { DesignProvider } from './design-system/DesignProvider.tsx';
-import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useParams } from 'react-router-dom';
+import { useEffect, useState } from 'react';
+import { BrowserRouter, Routes, Route, useParams, useLocation } from 'react-router-dom';
 import AuthPage from './components/AuthPage.tsx';
 import LandingPage from './components/LandingPage.tsx';
 import Layout from './components/Layout.tsx';
@@ -66,7 +67,8 @@ export default function App() {
  * can only be called inside their respective providers.
  */
 function AppContent() {
-  const { isAuthenticated, fullCatalog } = useAuth();
+  const { isAuthenticated, fullCatalog, readOnly } = useAuth();
+  const location = useLocation();
 
   // Use our custom hooks - all the API logic is encapsulated here
   const {
@@ -98,6 +100,25 @@ function AppContent() {
   const { findOrCreateUserPlant, createCustomUserPlant, updateUserPlant, getUserPlantForCatalogPlant } =
     useUserPlants();
 
+  const [removal, setRemoval] = useState<{
+    listId: number;
+    userPlantId: number;
+    locationKey: string;
+  } | null>(null);
+  const removalList = lists.find((list) => list.id === removal?.listId);
+  const removalPlant = removalList?.listPlants.find(
+    (entry) => entry.userPlantId === removal?.userPlantId,
+  )?.userPlant;
+
+  // Browser history and access changes must dismiss a stale confirmation.
+  if (removal && (removal.locationKey !== location.key || readOnly || !removalPlant)) {
+    setRemoval(null);
+  }
+
+  const requestRemoval = (listId: number, userPlantId: number) => {
+    setRemoval({ listId, userPlantId, locationKey: location.key });
+  };
+
   const handleAddCatalogPlantToList = async (listId: number, catalogPlantId: number) => {
     const userPlant = await findOrCreateUserPlant(catalogPlantId);
     return userPlant ? addUserPlantToList(listId, userPlant.id) : false;
@@ -117,8 +138,9 @@ function AppContent() {
    * When a plant is deleted, it might be in lists, so we refetch.
    */
   const handleDeletePlant = async (plantId: number) => {
-    await deletePlant(plantId);
-    await refetchLists(); // Lists might have contained this plant
+    if (!(await deletePlant(plantId))) return false;
+    void refetchLists();
+    return true;
   };
 
   // Show loading while any data is being fetched
@@ -142,6 +164,24 @@ function AppContent() {
 
   return (
     <Layout lists={lists}>
+      {removal && removalList && removalPlant && (
+        <ConfirmDialog
+          title="Remove plant?"
+          confirmLabel="Remove"
+          destructive
+          errorMessage="Could not remove the plant. Please try again."
+          onClose={() => setRemoval((current) => (current === removal ? null : current))}
+          onConfirm={() => removeUserPlantFromList(removal.listId, removal.userPlantId)}
+        >
+          Remove{' '}
+          <strong>
+            {removalPlant.catalogPlant
+              ? namesFor(removalPlant.catalogPlant).listing
+              : removalPlant.customName || 'this plant'}
+          </strong>{' '}
+          from <strong>{removalList.name}</strong>? Your notes and plant history will be kept.
+        </ConfirmDialog>
+      )}
       <Routes>
         {/* Catalog - browse all plants */}
         <Route
@@ -157,7 +197,7 @@ function AppContent() {
                 pagination={pagination}
                 onPageChange={fetchCatalogPage}
                 onAddToList={handleAddCatalogPlantToList}
-                onRemoveFromList={removeUserPlantFromList}
+                onRemoveFromList={requestRemoval}
                 getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
               />
             )
@@ -180,7 +220,7 @@ function AppContent() {
                 allPlantsError={allPlantsError}
                 allPlantsLoading={allPlantsLoading}
                 fetchAllPlants={fetchAllPlants}
-                onRemoveFromList={removeUserPlantFromList}
+                onRemoveFromList={requestRemoval}
                 onUpdateUserPlant={updateUserPlant}
                 onAddToList={handleAddCatalogPlantToList}
                 onCreateCustomPlant={handleCreateCustomUserPlantAndAddToList}
@@ -208,7 +248,7 @@ function AppContent() {
               <PlantDetail
                 lists={lists}
                 onAddToList={handleAddCatalogPlantToList}
-                onRemoveFromList={removeUserPlantFromList}
+                onRemoveFromList={requestRemoval}
                 onUpdateUserPlant={updateUserPlant}
                 onDeletePlant={handleDeletePlant}
                 getListsForPlant={getListsForPlant}
