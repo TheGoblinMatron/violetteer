@@ -18,8 +18,9 @@ import type { UserPlantFields } from '../shared/api.ts';
  */
 import { Alert, GlobalStyles, ThemeProvider, useMediaQuery } from '@mui/material';
 import { darkTheme, lightTheme } from './theme.ts';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { BrowserRouter, Routes, Route, useParams, useNavigate } from 'react-router-dom';
+import LandingPage from './components/LandingPage.tsx';
 import Layout from './components/Layout.tsx';
 import PlantCatalog from './components/PlantCatalog.tsx';
 import ListView from './components/ListView.tsx';
@@ -74,6 +75,7 @@ export default function App() {
  * can only be called inside their respective providers.
  */
 function AppContent() {
+  const [authMode, setAuthMode] = useState<'login' | 'register' | null>(null);
   const { isAuthenticated, fullCatalog } = useAuth();
   const navigate = useNavigate();
 
@@ -143,14 +145,14 @@ function AppContent() {
   const signInPrompt = <Alert severity="info">Sign in to search the catalog and manage your plants.</Alert>;
 
   return (
-    <Layout lists={lists} onCreateList={createList}>
+    <Layout authMode={authMode} setAuthMode={setAuthMode} lists={lists} onCreateList={createList}>
       <Routes>
         {/* Catalog - browse all plants */}
         <Route
           path="/"
           element={
             !isAuthenticated ? (
-              signInPrompt
+              <LandingPage onOpenAuth={setAuthMode} />
             ) : (
               <PlantCatalog
                 plants={catalogPlants}

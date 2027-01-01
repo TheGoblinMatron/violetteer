@@ -1,0 +1,124 @@
+.landing {
+  width: min(1160px, 90%);
+  margin: auto;
+}
+
+.landing-hero {
+  display: grid;
+  grid-template-columns: 43% 54%;
+  justify-content: space-between;
+  align-items: center;
+  padding: clamp(32px, 7vh, 90px) 0;
+}
+
+.landing-hero img {
+  width: 100%;
+  height: auto;
+}
+
+.landing h1 {
+  margin: 0;
+  font:
+    bold clamp(3rem, 6.2vw, 5.25rem)/1.04 Georgia,
+    serif;
+  letter-spacing: -0.045em;
+  color: light-dark(#46275f, #ebd8ff);
+}
+
+.landing em {
+  color: var(--plum);
+}
+
+.landing-hero p {
+  font-size: clamp(1.05rem, 1.55vw, 1.25rem);
+  line-height: 1.6;
+  max-width: 39ch;
+  margin: 24px 0 30px;
+}
+
+.landing-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+
+.landing-actions button {
+  padding: 13px 22px;
+  background: transparent;
+  border-color: var(--stroke);
+  color: var(--plum);
+  font-weight: 600;
+}
+
+.landing-actions button:hover {
+  background: var(--wash);
+}
+.landing-actions button:first-child {
+  background: var(--solid);
+  border-color: var(--solid);
+  color: white;
+}
+.landing-actions button:first-child:hover {
+  background: #512f73;
+}
+
+.landing-features {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  border-top: 1px solid var(--rule);
+  padding: 40px 0;
+  margin: 0;
+  list-style: none;
+  text-align: center;
+}
+
+.landing-features li {
+  padding: 0 24px;
+}
+.landing-features li + li {
+  border-left: 1px solid var(--rule);
+}
+.landing-features svg {
+  font-size: 30px;
+  color: var(--plum);
+  background: var(--wash);
+  padding: 12px;
+  border-radius: 50%;
+}
+.landing-features h2 {
+  font:
+    bold 1.4rem Georgia,
+    serif;
+  margin: 10px 0;
+}
+.landing-features p {
+  color: var(--muted);
+  margin: auto;
+  max-width: 32ch;
+}
+
+@media (max-width: 840px) {
+  .landing-hero,
+  .landing-features {
+    grid-template-columns: 1fr;
+    text-align: center;
+    gap: 32px;
+    padding: 24px 0;
+  }
+  .landing-hero p {
+    margin: 18px auto 24px;
+  }
+  .landing-actions {
+    justify-content: center;
+  }
+  .landing-actions button {
+    padding-inline: 14px;
+  }
+  .landing-hero img {
+    max-width: 480px;
+    margin: auto;
+  }
+  .landing-features li + li {
+    border: none;
+  }
+}
