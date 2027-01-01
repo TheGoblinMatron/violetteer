@@ -67,6 +67,7 @@ export const auth = betterAuth({
         user,
         session,
         catalog: await catalogAccess(prisma, user.id),
+        firstClassClaimsEnabled: Boolean(process.env.FIRST_CLASS_POWER_FILE),
       }),
       userOptions,
     ),

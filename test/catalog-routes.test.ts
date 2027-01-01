@@ -2,11 +2,12 @@ import type { Datasets } from '../shared/offline.ts';
 import type { Photo, PlantDetail, PlantList, UserPlant, ReviewItem, Pagination } from '../shared/api.ts';
 import type { CultivarNames } from '../shared/cultivarNames.ts';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync, writeFileSync } from 'node:fs';
 import { isolatedDatabase } from './isolated-database.ts';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
+import { join } from 'node:path';
 import process from 'node:process';
 import test from 'node:test';
 import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -56,7 +57,8 @@ test('grant lookup uses only the account and an active, unrevoked time window', 
 });
 
 test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' }, async (t) => {
-  isolatedDatabase(t);
+  const directory = isolatedDatabase(t);
+  process.env.FIRST_CLASS_POWER_FILE = join(directory, 'synthetic.dat');
   const server = createServer().listen(0, '127.0.0.1');
   t.after(() => {
     server.close();
@@ -89,7 +91,7 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
   const password = randomUUID();
   const hash = await hashPassword(password);
   const cookies: Record<string, string> = {};
-  for (const id of ['free', 'paid', 'expired', 'admin']) {
+  for (const id of ['free', 'paid', 'expired', 'admin', 'claimant']) {
     const email = `${id}@example.invalid`;
     await db.user.create({
       data: {
@@ -412,6 +414,46 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     assert.deepEqual(await request('admin', queue), []);
     await request('admin', path, 404, 'POST', body);
     assert.equal((await request<Page>('free', '/plants?search=Tanets')).total, 0);
+  });
+
+  await t.test('provisional access belongs to the signed-in grower and cannot be restarted', async () => {
+    const path = '/v1/me/first-class';
+    const claim = { password: '  Sample  ' };
+    const fixture = process.env.FIRST_CLASS_POWER_FILE!;
+    const month = new Date().toISOString().slice(2, 7).replace('-', '');
+    await request(null, path, 401, 'POST', claim);
+    await request('claimant', path, 503, 'POST', claim);
+    writeFileSync(fixture, month + 'sample'.padEnd(12) + month + 'second'.padEnd(12));
+    await request('claimant', path, 400, 'POST', { ...claim, userId: 'admin' });
+    await request('claimant', path, 400, 'POST', { password: 'wrong' });
+    assert.deepEqual(await request('claimant', '/plants/1'), identity);
+
+    const redeem = () =>
+      fetch(base + path, {
+        method: 'POST',
+        headers: { cookie: cookies.claimant, 'Content-Type': 'application/json' },
+        body: JSON.stringify(claim),
+      });
+    const responses = await Promise.all([redeem(), redeem()]);
+    assert.deepEqual(responses.map((r) => r.status).sort(), [201, 422]);
+    const rows = await db.catalogGrant.findMany({ where: { source: 'first-class-provisional' } });
+    assert.equal(rows.length, 1);
+    const [row] = rows;
+    assert.equal(row.userId, 'claimant');
+    assert.equal(row.expiresAt.getUTCFullYear(), row.startsAt.getUTCFullYear() + 1);
+    assert.deepEqual(await responses.find((r) => r.status === 201)!.json(), {
+      expiresAt: row.expiresAt.toISOString(),
+    });
+    assert.doesNotMatch(JSON.stringify(row), /sample/i);
+    assert.equal((await request<PlantDetail>('claimant', '/plants/1')).hybridizer, 'Restricted');
+    assert.deepEqual(await request('expired', '/plants/1'), identity);
+    await request('claimant', '/plants/1', 403, 'PUT', {});
+    await request('expired', path, 201, 'POST', claim);
+    await db.catalogGrant.updateMany({ where: { source: row.source }, data: { revokedAt: new Date() } });
+    await request('claimant', path, 422, 'POST', { password: 'second' });
+    assert.deepEqual(await request('claimant', '/plants/1'), identity);
+    for (let i = 0; i < 4; i++) await request('claimant', path, 400, 'POST', { password: 'wrong' });
+    await request('claimant', path, 429, 'POST', claim);
   });
 
   await t.test('expiry preserves personal history, isolates owners and clears nested data', async (t) => {

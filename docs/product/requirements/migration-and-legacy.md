@@ -1,7 +1,7 @@
 # Migration and legacy-system context
 
 Status: **Strategy decided; inventory incomplete**  
-Last reviewed: 2026-08-18
+Last reviewed: 2026-12-31
 
 ## Known legacy ecosystem
 
@@ -19,7 +19,7 @@ The legacy passcode represents an expiration month, not a person or purchase:
 3. The customer receives the shared code for that expiration month.
 4. Multiple customers expiring in the same month receive the same code.
 
-Possession of a code therefore cannot prove customer identity or purchase ownership. Migration eligibility must rely on purchase/customer records, secretary records, receipts, or documented manual attestation.
+Possession of a code therefore cannot prove customer identity or purchase ownership. Verified purchase migration still requires customer records, secretary records, receipts, or documented manual attestation. The [provisional year under ACC-009](access-and-entitlements.md#acc-009--provisional-first-class-access) can be granted separately based on a shared password alone after sign-in. Never import that claim as a verified payment or use it to determine the purchased update period.
 
 ## Recovered source evidence
 

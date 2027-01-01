@@ -3,6 +3,7 @@ import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, readdir } from 'node:fs/promises';
 import sharp from 'sharp';
+import { checkPackage } from './scripts/check-package.ts';
 
 function offlineShell(): import('vite').Plugin {
   return {
@@ -34,8 +35,38 @@ function offlineShell(): import('vite').Plugin {
 }
 
 export default defineConfig({
-  plugins: [react(), offlineShell()],
+  plugins: [
+    react(),
+    offlineShell(),
+    {
+      name: 'protect-first-class-files',
+      configResolved(config) {
+        // Vite serves public/ without applying server.fs.deny and copies it verbatim.
+        if (config.publicDir) checkPackage(config.publicDir);
+      },
+      configureServer(server) {
+        // Also cover a file added to public/ after startup.
+        server.middlewares.use((req, res, next) => {
+          const path = decodeURIComponent((req.url ?? '').split('?')[0]);
+          if (/\/power\.dat/i.test(path)) return res.writeHead(404).end();
+          next();
+        });
+      },
+    },
+  ],
   server: {
+    // Setting deny replaces the Vite defaults, so preserve those too.
+    fs: {
+      deny: [
+        '.env',
+        '.env.*',
+        '*.{crt,pem,key,p12,pfx,cer,der}',
+        '.npmrc',
+        '.yarnrc.yml',
+        '**/.git/**',
+        'power.dat*',
+      ],
+    },
     proxy: { '/api': 'http://127.0.0.1:3001' },
   },
 });

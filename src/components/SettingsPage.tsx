@@ -38,6 +38,7 @@ import {
 import { useAuth } from '../context/useAuth.ts';
 import { useProfile } from '../hooks/useProfile.ts';
 import AvatarUpload from './AvatarUpload.tsx';
+import FirstClassAccess from './FirstClassAccess.tsx';
 
 function profileFields(profile: ReturnType<typeof useProfile>['profile']) {
   return {
@@ -158,6 +159,7 @@ export default function SettingsPage() {
         </Alert>
       )}
 
+      <FirstClassAccess />
       <form onSubmit={handleSubmit}>
         {/* Profile Section */}
         <Paper sx={{ p: 3, mb: 3 }}>
