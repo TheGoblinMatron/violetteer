@@ -1,5 +1,5 @@
 import { useThumbnail } from '../offline/useThumbnail.ts';
-import type { PlantDetail as Detail, CatalogPlant, ListFields } from '../../shared/api.ts';
+import type { PlantDetail as Detail, ListFields } from '../../shared/api.ts';
 import type { ListActions, Lists, Plants, UserPlants } from './props.ts';
 import CultivarNames from './CultivarNames.tsx';
 /**
@@ -14,6 +14,10 @@ import CultivarNames from './CultivarNames.tsx';
  */
 import { useState, useEffect } from 'react';
 import {
+  Dialog,
+  DialogTitle,
+  DialogContent,
+  DialogActions,
   Container,
   Typography,
   Button,
@@ -38,10 +42,10 @@ import {
   Collections,
   CameraAlt,
 } from '../design-system/icons.ts';
-import { useParams, useNavigate } from 'react-router-dom';
+import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.ts';
 import { blossomChip } from '../theme.ts';
-import PlantFormDialog from './PlantFormDialog.tsx';
+import CommunityPhotoUpload from './CommunityPhotoUpload.tsx';
 import CreateListDialog from './CreateListDialog.tsx';
 import ArchiveUploadDialog from './admin/ArchiveUploadDialog.tsx';
 
@@ -50,14 +54,12 @@ export default function PlantDetail({
   onAddToList,
   onRemoveFromList,
   onUpdateUserPlant,
-  onUpdatePlant,
   onDeletePlant,
   onCreateList,
   getListsForPlant,
   getUserPlantForCatalogPlant,
 }: ListActions & {
   onUpdateUserPlant: UserPlants['updateUserPlant'];
-  onUpdatePlant: Plants['updatePlant'];
   onDeletePlant: Plants['deletePlant'];
   onCreateList: Lists['createList'];
   getListsForPlant: Lists['getListsForPlant'];
@@ -65,7 +67,8 @@ export default function PlantDetail({
 }) {
   const { id = '' } = useParams();
   const navigate = useNavigate();
-  const [showEditDialog, setShowEditDialog] = useState(false);
+  const location = useLocation();
+  const [showPhotoDialog, setShowPhotoDialog] = useState(false);
   const [showCreateListDialog, setShowCreateListDialog] = useState(false);
   // A plant can appear in several lists. Keep one draft and open it only in the chosen row.
   const [drafts, setDrafts] = useState<Record<number, { entryId: number; text: string } | undefined>>({});
@@ -157,12 +160,6 @@ export default function PlantDetail({
     }
   };
 
-  const handleUpdate = async (updatedPlant: CatalogPlant) => {
-    await onUpdatePlant(updatedPlant);
-    setRevision((value) => value + 1);
-    setShowEditDialog(false);
-  };
-
   // List toggle handler
   const handleToggleList = async (listId: number) => {
     if (plantListIds.includes(listId)) {
@@ -194,7 +191,7 @@ export default function PlantDetail({
               <IconButton
                 size="small"
                 disabled={readOnly}
-                onClick={() => setShowEditDialog(true)}
+                onClick={() => navigate(`/plant/${plant.id}/edit`, { state: { from: location.pathname } })}
                 title="Edit"
               >
                 <Edit fontSize="small" />
@@ -204,7 +201,7 @@ export default function PlantDetail({
                 size="small"
                 startIcon={<CameraAlt />}
                 disabled={readOnly}
-                onClick={() => setShowEditDialog(true)}
+                onClick={() => setShowPhotoDialog(true)}
               >
                 Add photo
               </Button>
@@ -596,14 +593,15 @@ export default function PlantDetail({
       </Container>
 
       {/* Dialogs */}
-      <PlantFormDialog
-        open={showEditDialog}
-        plant={plant}
-        photoOnly={!isAdmin}
-        onClose={() => setShowEditDialog(false)}
-        onSubmit={handleUpdate}
-        onImageUploaded={handleImageUploaded}
-      />
+      <Dialog open={showPhotoDialog} onClose={() => setShowPhotoDialog(false)} maxWidth="md" fullWidth>
+        <DialogTitle>Add a community photo</DialogTitle>
+        <DialogContent>
+          <CommunityPhotoUpload key={plant.id} plantId={plant.id} onUploaded={handleImageUploaded} />
+        </DialogContent>
+        <DialogActions>
+          <Button onClick={() => setShowPhotoDialog(false)}>Close</Button>
+        </DialogActions>
+      </Dialog>
 
       <CreateListDialog
         open={showCreateListDialog}

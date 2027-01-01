@@ -148,7 +148,10 @@ export function useAuthValue() {
         cache: 'no-store',
         headers: { ...options.headers, 'X-Catalog-Scope': scope },
       });
-      if (response.status === 401 || response.status === 409) {
+      // A rejected name correction leaves the session and the editor draft valid.
+      const scopeConflict =
+        response.status === 409 && response.headers.get('X-Catalog-Conflict') !== 'review';
+      if (response.status === 401 || scopeConflict) {
         await revalidate();
       }
       if (write && response.ok) await sync(true);

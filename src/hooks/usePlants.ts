@@ -139,32 +139,23 @@ export function usePlants() {
     }
   }, [catalogFetch]);
 
-  /**
-   * Update an existing plant
-   *
-   * @param {Object} plantData - Plant fields including id
-   */
-  const updatePlant = async (plantData: CatalogPlant) => {
-    try {
-      const response = await catalogFetch(`${API_URL}/plants/${plantData.id}`, {
-        method: 'PUT',
-        credentials: 'include',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(plantData),
-      });
-
-      if (!response.ok) {
-        throw new Error('Failed to update plant');
-      }
-
-      const updatedPlant: CatalogPlant = await response.json();
-
-      // Update local state
-      setCatalogPlants((prev) => prev.map((p) => (p.id === updatedPlant.id ? updatedPlant : p)));
-      setAllPlants((prev) => prev.map((p) => (p.id === updatedPlant.id ? updatedPlant : p)));
-    } catch (error) {
-      console.error('Error updating plant:', error);
+  const savePlant = async (fields: Omit<CatalogPlant, 'id'>, id?: number) => {
+    const url = id === undefined ? '/plants' : `/plants/${id}`;
+    const response = await catalogFetch(API_URL + url, {
+      method: id === undefined ? 'POST' : 'PUT',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(fields),
+    });
+    if (response.status === 409 && response.headers.get('X-Catalog-Conflict') === 'review') {
+      const { error }: { error: string } = await response.json();
+      return { error };
     }
+    if (!response.ok) throw new Error('Failed to save cultivar');
+    const saved: CatalogPlant = await response.json();
+    // Catalog pages reload on navigation. Invalidate lazy autocomplete as well.
+    allRequest.current = null;
+    setAllPlants([]);
+    return saved;
   };
 
   /**
@@ -225,7 +216,7 @@ export function usePlants() {
     fetchAllPlants, // Call this when you need allPlants data
 
     // CRUD operations
-    updatePlant,
+    savePlant,
     deletePlant,
 
     // Helpers

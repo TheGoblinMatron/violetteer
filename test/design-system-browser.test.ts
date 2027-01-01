@@ -20,7 +20,7 @@ test(
     app.get('/api/auth/get-session', (_req, res) => res.json(session));
     app.post('/api/auth/request-password-reset', (_req, res) => res.json({ status: true }));
     app.use(express.static('dist', { dotfiles: 'allow' }));
-    app.get(['/reset-password', '/plant/1', '/list/1'], (_req, res) =>
+    app.get(['/reset-password', '/plant/1', '/plant/new', '/plant/:id/edit', '/list/1'], (_req, res) =>
       res.sendFile('index.html', { root: 'dist', dotfiles: 'allow' }),
     );
     const server = app.listen(0, '127.0.0.1');
@@ -126,7 +126,7 @@ test(
     await page.getByText('Passwords do not match.').waitFor();
     await focused('confirm');
 
-    await t.test('cultivar creation and shared plant notes focus the selected editor', async () => {
+    await t.test('catalog editor navigation, saves, access and plant note focus', async () => {
       const plant = { id: 1, name: 'Violet', photos: [], plantTags: [] };
       const userPlant = { id: 2, catalogPlantId: plant.id, catalogPlant: plant };
       const lists = ['Collection', 'Favorites'].map((name, index) => ({
@@ -134,11 +134,12 @@ test(
         name,
         listPlants: [{ id: index + 10, userPlantId: userPlant.id, userPlant }],
       }));
-      session = {
+      const admin = {
         catalog: { full: true, expiresAt: new Date(Date.now() + 3600000) },
         session: { id: 'synthetic', expiresAt: new Date(Date.now() + 3600000) },
         user: { isAdmin: true, id: 'collector', name: 'Tester', email: 'test@example.invalid' },
       };
+      session = admin;
       app.get('/api/lists', (_req, res) => res.json(lists));
       app.get('/api/user-plants', (_req, res) => res.json([userPlant]));
       app.get('/api/plants/all', (_req, res) => res.json([plant]));
@@ -147,17 +148,115 @@ test(
       app.get('/api/plants', (_req, res) =>
         res.json({ plants: [plant], total: 1, totalPages: 1, page: 1, limit: 20 }),
       );
-      await page.goto(origin);
+      const catalog = origin + '/?q=violet';
+      await page.goto(catalog);
       const create = page.getByRole('button', { name: 'Add plant' });
+      const cancel = page.getByRole('button', { name: 'Cancel' });
+      const name = page.getByRole('textbox', { name: 'Cultivar Name' });
+      const submit = page.getByRole('button', { name: 'Add to Catalog' });
       await create.press('Enter');
-      await page.getByRole('dialog').locator('input:focus').waitFor();
+      await page.waitForURL(origin + '/plant/new');
+      await page.locator('input:focus').waitFor();
+      assert.ok(await name.evaluate((input: HTMLInputElement) => input === document.activeElement));
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      await page.keyboard.type('   ');
+      assert.ok(await submit.isDisabled());
+      await page.keyboard.press('Tab');
       assert.ok(
         await page
-          .getByLabel('Cultivar Name', { exact: false })
+          .getByLabel('AVSA Registration Number')
           .evaluate((input: HTMLInputElement) => input === document.activeElement),
       );
-      await page.keyboard.press('Escape');
-      await page.getByRole('dialog').waitFor({ state: 'hidden' });
+      await cancel.click();
+      await page.waitForURL(catalog);
+
+      app.use(express.json());
+      let attempts = 0;
+      app.post('/api/plants', (req, res) => {
+        attempts++;
+        if (attempts === 1) return res.sendStatus(500);
+        res.json({ ...req.body, id: 2 });
+      });
+      app.get('/api/plants/2', (_req, res) => res.json({ ...plant, id: 2, name: 'New Violet' }));
+      await create.click();
+      await name.fill('New Violet');
+      await submit.click();
+      await page.getByText(/Could not save changes/).waitFor();
+      assert.equal(await name.inputValue(), 'New Violet');
+      const post = page.waitForRequest('**/api/plants');
+      await submit.click();
+      assert.equal((await post).postDataJSON().name, 'New Violet');
+      await page.waitForURL(origin + '/plant/2');
+      assert.equal(attempts, 2);
+      await page.goBack();
+      await page.waitForURL(catalog);
+
+      app.put('/api/plants/1', (req, res) => {
+        if (req.body.name !== plant.name)
+          return res
+            .set('X-Catalog-Conflict', 'review')
+            .status(409)
+            .json({ error: 'Registry review required.' });
+        res.json({ ...plant, ...req.body });
+      });
+      await page.goto(origin + '/plant/1');
+      const edit = page.getByTitle('Edit', { exact: true });
+      await edit.click();
+      await page.waitForURL(origin + '/plant/1/edit');
+      await page.locator('h1:focus').waitFor();
+      assert.equal(await page.getByRole('dialog').count(), 0);
+      assert.equal(await name.inputValue(), plant.name);
+      await name.fill('Discard');
+      await cancel.click();
+      await edit.click();
+      assert.equal(await name.inputValue(), plant.name);
+      await page.reload();
+      await name.waitFor();
+      for (const width of [320, 1280]) {
+        await page.setViewportSize({ width, height: 820 });
+        await page.emulateMedia({ colorScheme: width === 320 ? 'dark' : 'light' });
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      }
+      await page.setViewportSize({ width: 390, height: 820 });
+      await page.getByLabel('Hybridizer').fill('Test grower');
+      const save = page.getByRole('button', { name: 'Save Changes' });
+      await name.fill('Proposed correction');
+      await save.click();
+      await page.getByText('Registry review required.').waitFor();
+      assert.equal(await page.getByLabel('Hybridizer').inputValue(), 'Test grower');
+      await name.fill(plant.name);
+      const put = page.waitForRequest('**/api/plants/1');
+      await save.click();
+      const update = await put;
+      assert.equal(update.method(), 'PUT');
+      assert.equal(update.postDataJSON().hybridizer, 'Test grower');
+      await page.waitForURL(origin + '/plant/1');
+
+      await page.goto(origin + '/plant/404/edit');
+      await page.getByText('Cultivar not found').waitFor();
+      assert.equal(await save.count(), 0);
+
+      session = { ...admin, catalog: { full: false, expiresAt: null } };
+      await page.goto(origin + '/plant/1/edit');
+      await name.waitFor();
+      assert.equal(await page.getByLabel('Hybridizer').count(), 0);
+      await page.getByLabel('AVSA Registration Number').fill('789');
+      const identity = page.waitForRequest('**/api/plants/1');
+      await save.click();
+      assert.deepEqual((await identity).postDataJSON(), { name: plant.name, regNum: '789' });
+      await page.waitForURL(origin + '/plant/1');
+
+      session = { ...admin, user: { ...admin.user, isAdmin: false } };
+      await page.goto(origin + '/plant/new');
+      await page.waitForURL(origin + '/');
+      assert.equal(await create.count(), 0);
+      await page.goto(origin + '/plant/1/edit');
+      await page.waitForURL(origin + '/plant/1');
+      await page.getByRole('button', { name: 'Add photo' }).click();
+      assert.ok(await page.getByRole('button', { name: 'Upload Photo' }).isDisabled());
+      assert.equal(await name.count(), 0);
+      await page.getByRole('button', { name: 'Close', exact: true }).click();
+      session = admin;
 
       await page.goto(origin + '/list/1');
       await page.getByRole('button', { name: 'Edit plant notes' }).press('Enter');

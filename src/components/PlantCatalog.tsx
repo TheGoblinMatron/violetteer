@@ -2,7 +2,7 @@ import { FieldSelect, SearchInput, FilterCheckbox } from '../design-system/contr
 import type { CatalogPlant, Pagination as PageInfo } from '../../shared/api.ts';
 import type { ListActions, Plants, UserPlants } from './props.ts';
 import { useState, useEffect, useCallback } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Button, Chip, IconButton, Pagination, Tooltip, useMediaQuery } from '../design-system/index.ts';
 import {
   Add,
@@ -15,7 +15,6 @@ import {
   ChevronLeft,
   ChevronRight,
 } from '../design-system/icons.ts';
-import PlantFormDialog from './PlantFormDialog.tsx';
 import PlantCard from './PlantCard.tsx';
 import { useAuth } from '../context/useAuth.ts';
 import { useTags } from '../hooks/useTags.ts';
@@ -37,7 +36,7 @@ export default function PlantCatalog({
   getUserPlantForCatalogPlant: UserPlants['getUserPlantForCatalogPlant'];
 }) {
   const { isAdmin, fullCatalog } = useAuth();
-  const [showAddDialog, setShowAddDialog] = useState(false);
+  const navigate = useNavigate();
 
   // Use URL search params to persist filter state across navigation
   const [searchParams, setSearchParams] = useSearchParams();
@@ -102,10 +101,6 @@ export default function PlantCatalog({
   useEffect(() => {
     onPageChange(currentPage, activeFilters, sortBy, selectedTags, hasPhotosOnly);
   }, [searchParams, onPageChange]); // eslint-disable-line react-hooks/exhaustive-deps
-
-  const handleAddPlant = () => {
-    setShowAddDialog(false);
-  };
 
   // Helper functions for list management
   const isPlantInList = (plantId: number, listId: number) => {
@@ -241,7 +236,7 @@ export default function PlantCatalog({
             className="add-plant"
             type="button"
             startIcon={<Add />}
-            onClick={() => setShowAddDialog(true)}
+            onClick={() => navigate('/plant/new', { state: { from: '/' } })}
           >
             Add plant
           </Button>
@@ -419,12 +414,6 @@ export default function PlantCatalog({
           />
         )}
       </section>
-      <PlantFormDialog
-        open={showAddDialog}
-        plant={null}
-        onClose={() => setShowAddDialog(false)}
-        onSubmit={handleAddPlant}
-      />
     </main>
   );
 }
