@@ -84,6 +84,7 @@ export async function syncPhotos(
   const items = downloadable(inventory);
   const needed = new Set(items.map(keyFor));
   const queue: (typeof items)[number][] = [];
+  const missingKeys: string[] = [];
   let saved = 0;
   for (const request of await cache.keys()) {
     signal.throwIfAborted();
@@ -91,7 +92,7 @@ export async function syncPhotos(
     if (needed.delete(key)) saved++;
     else await cache.delete(request);
   }
-  progress(saved, items.length);
+  progress(saved, items.length - missingKeys.length);
   for (const photo of items) if (needed.has(keyFor(photo))) queue.push(photo);
   const failure = new AbortController();
   const download = thumbnailDownloader(AbortSignal.any([signal, failure.signal]));
@@ -102,10 +103,14 @@ export async function syncPhotos(
       if (!photo) return;
       const response = await download(photo.thumbnailUrl);
       signal.throwIfAborted();
+      if (response === 'missing') {
+        missingKeys.push(keyFor(photo));
+        continue;
+      }
       if (!response) continue;
       await cache.put(keyFor(photo), response);
       saved++;
-      if (saved < 10 || saved % 25 === 0) progress(saved, items.length);
+      if (saved < 10 || saved % 25 === 0) progress(saved, items.length - missingKeys.length);
     }
   }
   // Wait for in-flight cache writes before handing the lock to cleanup.
@@ -121,6 +126,6 @@ export async function syncPhotos(
   );
   signal.throwIfAborted();
   failure.signal.throwIfAborted();
-  progress(saved, items.length);
-  return saved === items.length;
+  progress(saved, items.length - missingKeys.length);
+  return { complete: saved === items.length - missingKeys.length, missingKeys };
 }

@@ -123,6 +123,19 @@ function createVioletTheme(mode: 'light' | 'dark') {
 export const lightTheme = createVioletTheme('light');
 export const darkTheme = createVioletTheme('dark');
 
+export const headerPanel = {
+  position: {
+    anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
+    transformOrigin: { vertical: -8, horizontal: 'right' },
+  },
+  paper: {
+    bgcolor: 'background.inset',
+    border: '1px solid',
+    borderColor: 'divider',
+    boxShadow: 8,
+  },
+} as const;
+
 // CSS layouts and portalled components share the active provider's palette.
 export function themeVariables({ palette }: Theme) {
   const dark = palette.mode === 'dark';

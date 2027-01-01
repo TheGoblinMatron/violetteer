@@ -33,5 +33,5 @@ export type Datasets = {
 };
 export type Records = Omit<Datasets, 'photos'> & {
   photos?: Datasets['photos'];
-  meta: Access & { time: number };
+  meta: Access & { time: number; missingPhotoKeys?: string[] };
 };

@@ -1,7 +1,8 @@
-import { useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import {
   Box,
   Button,
+  Divider,
   FormControlLabel,
   IconButton,
   LinearProgress,
@@ -21,16 +22,16 @@ import {
   CloudOutlined,
   WarningAmber,
 } from '../design-system/icons.ts';
-import { Link } from 'react-router-dom';
+import { headerPanel } from '../theme.ts';
 import { useAuth } from '../context/useAuth.ts';
-import { configure, sync } from '../offline/sync.ts';
+import { configure, getStatus, selectDownloadMode, sync } from '../offline/sync.ts';
 
-export function OfflineSettings() {
+function OfflineControls() {
   const { user, offline, fullCatalog } = useAuth();
   if (!user) return null;
   const enabled = Boolean(offline.preference);
   return (
-    <Paper sx={{ p: 3, mb: 3 }}>
+    <Stack spacing={0.75}>
       <Stack direction="row" sx={{ alignItems: 'center', justifyContent: 'space-between' }}>
         <Typography variant="h6">Offline access</Typography>
         <Switch
@@ -40,28 +41,38 @@ export function OfflineSettings() {
         />
       </Stack>
       <Typography variant="body2" color="text.secondary">
-        Save the catalog and your lists on this device. Turning this off removes downloads.
+        {enabled
+          ? 'Turning off offline access removes downloads from this device.'
+          : 'Save the catalog and your lists on this device for use without a connection.'}
       </Typography>
-      <Typography variant="caption" color="text.secondary">
-        Use a trusted device. Signing out clears your lists and notes but keeps catalog downloads.
-      </Typography>
+      {!enabled && (
+        <Typography variant="caption" color="text.secondary">
+          Use a trusted device. Signing out clears your lists and notes but keeps catalog downloads.
+        </Typography>
+      )}
       {!enabled && ['error', 'storage'].includes(offline.phase) && (
         <Typography role="alert">
           Check browser storage permissions and available space, then try again.
         </Typography>
       )}
-      {enabled && (
+      {enabled && fullCatalog && (
         <RadioGroup
           aria-label="Download options"
-          value={offline.preference?.photos && fullCatalog ? 'photos' : 'data'}
-          onChange={(e) => configure(user.id, e.target.value === 'photos' ? 'photos' : 'data')}
+          value={offline.pendingMode ?? (offline.preference?.photos ? 'photos' : 'data')}
+          onChange={(e) => selectDownloadMode(user.id, e.target.value === 'photos' ? 'photos' : 'data')}
         >
           <FormControlLabel value="data" control={<Radio />} label="Data only" />
-          {fullCatalog && (
-            <FormControlLabel value="photos" control={<Radio />} label="Data and listing photos" />
-          )}
+          <FormControlLabel value="photos" control={<Radio />} label="Data and listing photos" />
         </RadioGroup>
       )}
+    </Stack>
+  );
+}
+
+export function OfflineSettings() {
+  return (
+    <Paper sx={{ p: 3, mb: 3 }}>
+      <OfflineControls />
     </Paper>
   );
 }
@@ -77,12 +88,41 @@ const labels = {
   idle: 'Offline access off',
 };
 
+function photoSummary({ preference, count, total, missing, phase }: ReturnType<typeof getStatus>) {
+  if (!preference?.photos) return 'Off';
+  const saved = total
+    ? `${count} of ${total}`
+    : phase === 'photos' || phase === 'records'
+      ? 'Preparing…'
+      : 'None saved';
+  return missing ? `${saved} · ${missing} missing` : saved;
+}
+
+// Keep the last settled summary for quick refreshes. Sample longer downloads
+// so the counter doesn't repaint for every thumbnail added to the cache.
+function useSyncSummary(offline: ReturnType<typeof getStatus>) {
+  const busy = offline.phase === 'records' || offline.phase === 'photos';
+  const [summary, setSummary] = useState(offline);
+  if (!busy && summary !== offline) setSummary(offline);
+  useEffect(() => {
+    if (!busy) return;
+    const timer = setInterval(() => setSummary(getStatus()), 250);
+    return () => clearInterval(timer);
+  }, [busy]);
+  if (!busy || !offline.meta || summary.meta?.account !== offline.meta.account) return offline;
+  return ['ready', 'records', 'photos'].includes(summary.phase) ? summary : offline;
+}
+
 export function SyncIndicator() {
   const { offline, fullCatalog } = useAuth();
-  const { phase, online, count, total, preference, meta } = offline;
+  const { phase, online, preference } = offline;
+  const summary = useSyncSummary(offline);
+  const { count, total, meta } = summary;
+  const showingProgress = summary.phase === 'records' || summary.phase === 'photos';
   const status = useRef<HTMLElement>(null);
   const [anchor, setAnchor] = useState<HTMLButtonElement | null>(null);
   const busy = phase === 'records' || phase === 'photos';
+  const canSync = online && !busy && !offline.pendingMode;
   const failed = ['storage', 'error', 'incomplete'].includes(phase);
   const Icon = failed
     ? WarningAmber
@@ -100,6 +140,7 @@ export function SyncIndicator() {
         <IconButton
           aria-label={title}
           aria-expanded={Boolean(anchor)}
+          aria-haspopup="dialog"
           onClick={(e) => setAnchor(e.currentTarget)}
           color={failed ? 'warning' : preference ? 'primary' : 'default'}
         >
@@ -108,36 +149,50 @@ export function SyncIndicator() {
       </Tooltip>
       <Popover
         open={Boolean(anchor)}
-        anchorEl={anchor}
+        anchorEl={anchor?.closest('nav') ?? anchor}
+        slotProps={{
+          paper: {
+            role: 'dialog',
+            'aria-label': 'Offline settings',
+            'aria-modal': true,
+            sx: headerPanel.paper,
+          },
+        }}
         onClose={() => setAnchor(null)}
-        anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-        transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+        {...headerPanel.position}
       >
-        <Box sx={{ p: 2.5, width: 310, maxWidth: '85vw' }}>
+        <Box sx={{ p: 2.5, width: 352, maxWidth: 'calc(100vw - 32px)', boxSizing: 'border-box' }}>
           <Stack spacing={1.5}>
-            <Typography variant="h6" role="status" tabIndex={-1} ref={status}>
-              {title}
-            </Typography>
+            <OfflineControls />
             {preference && (
               <>
+                <Box sx={{ height: 4, display: 'grid', alignItems: 'center' }}>
+                  {showingProgress ? (
+                    <LinearProgress
+                      aria-label="Download progress"
+                      variant={summary.phase === 'photos' && total ? 'determinate' : 'indeterminate'}
+                      value={total ? (count * 100) / total : 0}
+                    />
+                  ) : (
+                    <Divider />
+                  )}
+                </Box>
+                <Typography
+                  variant="subtitle1"
+                  sx={{ fontWeight: 600 }}
+                  role="status"
+                  tabIndex={-1}
+                  ref={status}
+                >
+                  {online ? '' : 'Offline · '}
+                  {labels[summary.phase]}
+                </Typography>
                 <Typography variant="body2">
                   {meta ? 'Catalog and lists saved' : 'Records not ready yet'}
                 </Typography>
-                {busy && (
-                  <LinearProgress
-                    aria-label="Download progress"
-                    variant={phase === 'photos' && total ? 'determinate' : 'indeterminate'}
-                    value={total ? (count * 100) / total : 0}
-                  />
-                )}
-                {preference.photos && fullCatalog && total > 0 && (
-                  <Typography variant="body2">
-                    Listing photos · {count} of {total}
-                  </Typography>
-                )}
-                {preference.photos && fullCatalog && offline.missing > 0 && (
-                  <Typography variant="body2">
-                    Catalog photos without offline thumbnails · {offline.missing}
+                {fullCatalog && (
+                  <Typography variant="body2" sx={{ fontVariantNumeric: 'tabular-nums' }}>
+                    Listing photos · {photoSummary(summary)}
                   </Typography>
                 )}
                 {phase === 'incomplete' && (
@@ -159,8 +214,10 @@ export function SyncIndicator() {
                 )}
                 <Button
                   variant="contained"
-                  disabled={!online || busy}
+                  disabled={!online || showingProgress}
+                  aria-disabled={!canSync}
                   onClick={() => {
+                    if (!canSync) return;
                     status.current?.focus();
                     sync();
                   }}
@@ -169,9 +226,6 @@ export function SyncIndicator() {
                 </Button>
               </>
             )}
-            <Button component={Link} to="/settings" onClick={() => setAnchor(null)}>
-              Offline settings
-            </Button>
           </Stack>
         </Box>
       </Popover>

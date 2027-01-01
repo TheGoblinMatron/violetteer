@@ -163,8 +163,8 @@ test('photo refresh skips saved versions, removes withdrawn files and resumes af
   cache.put = async (key) => {
     files.add(key);
   };
-  assert.equal(await run(), true);
-  assert.equal(await run(), true);
+  assert.equal((await run()).complete, true);
+  assert.equal((await run()).complete, true);
   assert.deepEqual(
     fetch.mock.calls.map((call) => call.arguments[0]),
     ['/thumb/b', '/thumb/b'],
@@ -283,7 +283,7 @@ test('missing thumbnails and HTML responses are never cached, and cancellation b
   ];
   const run = () => syncPhotos(items, controller.signal, () => {}, { open: async () => cache });
   const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('<html>login</html>'));
-  assert.equal(await run(), false);
+  assert.equal((await run()).complete, false);
   assert.equal(fetch.mock.callCount(), 1);
   fetch.mock.mockImplementation(async () => {
     controller.abort();
@@ -313,9 +313,9 @@ test('legacy gaps do not block readiness, and transient failures recover automat
     if (attempt === 2) throw new TypeError('connection reset');
     return new Response('photo', { headers: { 'Content-Type': 'image/webp' } });
   });
-  assert.equal(await syncPhotos([missing], signal, progress, store), true);
+  assert.equal((await syncPhotos([missing], signal, progress, store)).complete, true);
   assert.equal(fetch.mock.callCount(), 0);
-  assert.equal(await syncPhotos([missing, photo], signal, progress, store), true);
+  assert.equal((await syncPhotos([missing, photo], signal, progress, store)).complete, true);
   assert.equal(fetch.mock.callCount(), 3);
   assert.equal(put.mock.callCount(), 1);
   assert.deepEqual(progress.mock.calls.at(-1)?.arguments.slice(0, 2), [1, 1]);
@@ -370,7 +370,7 @@ test('hosted downloads share a start budget across all workers, including absolu
     ...photoBatch(4, '/api/media/'),
     { publicId: 'abs', version: 'v1', thumbnailUrl: 'https://example.invalid/api/media/4' },
   ];
-  assert.equal(await runBatch(items, async () => {}), true);
+  assert.equal((await runBatch(items, async () => {})).complete, true);
   assert.equal(starts.length, 5);
   for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 125);
 });
@@ -391,6 +391,26 @@ test('a quota failure cancels a sibling retry and keeps the original storage err
   assert.equal(fetch.mock.callCount(), 2);
 });
 
+test('a 404 skips only this sync and the same thumbnail URL can recover', async (t) => {
+  const items = photoBatch(1);
+  const put = t.mock.fn(async () => {});
+  const progress = t.mock.fn((_saved: number, _total: number) => {});
+  const fetch = t.mock.method(globalThis, 'fetch', async () => imageResponse(404));
+  assert.deepEqual(await runBatch(items, put, progress), {
+    complete: true,
+    missingKeys: ['/offline-photo/0/v1'],
+  });
+  assert.deepEqual(progress.mock.calls.at(-1)?.arguments, [0, 0]);
+  assert.equal(fetch.mock.callCount(), 1);
+  assert.equal(put.mock.callCount(), 0);
+
+  fetch.mock.mockImplementation(async () => imageResponse());
+  assert.deepEqual(await runBatch(items, put, progress), { complete: true, missingKeys: [] });
+  assert.deepEqual(progress.mock.calls.at(-1)?.arguments, [1, 1]);
+  assert.equal(fetch.mock.callCount(), 2);
+  assert.equal(put.mock.callCount(), 1);
+});
+
 test('permanent failures and partial content stay out of cache without blocking other photos', async (t) => {
   const statuses = [401, 403, 404, 206, ...Array<number>(13).fill(200)];
   const fetch = t.mock.method(globalThis, 'fetch', async (url: string) =>
@@ -398,10 +418,10 @@ test('permanent failures and partial content stay out of cache without blocking 
   );
   const put = t.mock.fn(async () => {});
   const progress = t.mock.fn((_saved: number, _total: number) => {});
-  assert.equal(await runBatch(photoBatch(statuses.length), put, progress), false);
+  assert.equal((await runBatch(photoBatch(statuses.length), put, progress)).complete, false);
   assert.equal(put.mock.callCount(), 13);
   assert.equal(fetch.mock.callCount(), 17);
-  assert.deepEqual(progress.mock.calls.at(-1)?.arguments, [13, 17]);
+  assert.deepEqual(progress.mock.calls.at(-1)?.arguments, [13, 16]);
 });
 
 test('repeated throttling and excessive Retry-After values stop the queue', async (t) => {
@@ -416,7 +436,7 @@ test('repeated throttling and excessive Retry-After values stop the queue', asyn
       async () => new Response(null, { status: 429, headers: { 'Retry-After': value } }),
     );
     const put = t.mock.fn(async () => {});
-    assert.equal(await runBatch(photoBatch(8, '/api/media/'), put), false);
+    assert.equal((await runBatch(photoBatch(8, '/api/media/'), put)).complete, false);
     assert.equal(fetch.mock.callCount(), expected);
     assert.equal(put.mock.callCount(), 0);
     fetch.mock.restore();
@@ -430,7 +450,7 @@ test('request timeouts and service outages are retried with a finite budget', as
       'fetch',
       async () => new Response(null, { status, headers: { 'Retry-After': '0' } }),
     );
-    assert.equal(await runBatch(photoBatch(1), async () => {}), false);
+    assert.equal((await runBatch(photoBatch(1), async () => {})).complete, false);
     assert.equal(fetch.mock.callCount(), 3);
     fetch.mock.restore();
   }

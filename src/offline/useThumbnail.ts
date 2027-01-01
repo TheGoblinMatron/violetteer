@@ -11,6 +11,8 @@ export function useThumbnail(photo?: Photo | Thumbnail | null) {
     fullCatalog && offline.preference?.photos && photo && 'version' in photo && photo.thumbnailUrl
       ? keyFor(photo)
       : null;
+  // Never reuse a revoked object URL after switching back to the same photo.
+  if (cached && cached.key !== key) setCached(null);
   useEffect(() => {
     if (!key) return;
     let disposed = false;

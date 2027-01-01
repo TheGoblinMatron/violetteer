@@ -31,6 +31,7 @@ import {
 } from '../design-system/icons.ts';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
 import { authLink } from '../lib/auth-navigation.ts';
+import { headerPanel } from '../theme.ts';
 import { useAuth } from '../context/useAuth.ts';
 import { useProfile } from '../hooks/useProfile.ts';
 import './Catalog.css';
@@ -134,7 +135,12 @@ export default function Layout({ children, lists = [] }: { children: React.React
             ) : isAuthenticated ? (
               <>
                 {/* User Avatar - clickable to open menu */}
-                <IconButton aria-label="Account menu" onClick={handleUserMenuOpen}>
+                <IconButton
+                  aria-label="Account menu"
+                  aria-haspopup="menu"
+                  aria-expanded={Boolean(userMenuAnchor)}
+                  onClick={handleUserMenuOpen}
+                >
                   <Avatar
                     src={profile?.image ?? undefined}
                     sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', width: 36, height: 36 }}
@@ -145,11 +151,11 @@ export default function Layout({ children, lists = [] }: { children: React.React
 
                 {/* User Menu Dropdown */}
                 <Menu
-                  anchorEl={userMenuAnchor}
+                  anchorEl={userMenuAnchor?.closest('nav') ?? userMenuAnchor}
                   open={Boolean(userMenuAnchor)}
                   onClose={handleUserMenuClose}
-                  anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-                  transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+                  {...headerPanel.position}
+                  slotProps={{ paper: { sx: headerPanel.paper } }}
                 >
                   <MenuItem
                     onClick={() => {
