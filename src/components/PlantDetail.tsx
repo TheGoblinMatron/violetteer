@@ -519,6 +519,7 @@ export default function PlantDetail({
                         {editingNotes[listPlant.userPlant.id] ? (
                           <Box>
                             <TextField
+                              autoFocus
                               fullWidth
                               size="small"
                               multiline

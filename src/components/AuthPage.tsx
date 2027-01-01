@@ -74,7 +74,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
               <label htmlFor="name">
                 Display name <span>(optional)</span>
               </label>
-              <FieldInput id="name" name="name" autoComplete="nickname" disabled={loading} />
+              <FieldInput id="name" name="name" autoComplete="nickname" autoFocus disabled={loading} />
             </div>
           )}
           <div>
@@ -84,6 +84,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
               name="email"
               type="email"
               autoComplete="username"
+              autoFocus={!register}
               required
               disabled={loading}
             />

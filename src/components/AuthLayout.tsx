@@ -23,12 +23,14 @@ export function PasswordField({
   name = 'password',
   label = 'Password',
   newPassword = false,
+  autoFocus,
   disabled,
   children,
 }: {
   name?: string;
   label?: string;
   newPassword?: boolean;
+  autoFocus?: boolean;
   disabled: boolean;
   children?: ReactNode;
 }) {
@@ -40,6 +42,7 @@ export function PasswordField({
       <div className="auth-password">
         <FieldInput
           id={name}
+          autoFocus={autoFocus}
           name={name}
           type={visible ? 'text' : 'password'}
           autoComplete={newPassword ? 'new-password' : 'current-password'}

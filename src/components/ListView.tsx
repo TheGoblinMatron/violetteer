@@ -242,6 +242,7 @@ export default function ListView({
                 {editingNotes[listPlant.id] ? (
                   <Box>
                     <TextField
+                      autoFocus
                       fullWidth
                       multiline
                       rows={2}
