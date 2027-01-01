@@ -1,103 +1,112 @@
-import { useState, useRef } from 'react';
-import { FileInput } from '../design-system/FileInput.tsx';
-import type { Photo } from '../../shared/api.ts';
-import { Box, Button, Checkbox, FormControlLabel, Link, Typography, Alert } from '../design-system/index.ts';
+import { useState } from 'react';
+import { Box, Button, Checkbox, FormControlLabel, Typography, Alert } from '../design-system/index.ts';
 import { useAuth } from '../context/useAuth.ts';
+import PhotoPicker from './PhotoPicker.tsx';
+import type { Photo } from '../../shared/api.ts';
 
 export default function CommunityPhotoUpload({
   plantId,
+  compact,
+  removed,
   onUploaded,
   onUploading,
 }: {
   plantId: number;
-  onUploaded?: () => void;
+  compact?: boolean;
+  removed?: ReadonlySet<number>;
+  onUploaded?: (photo: Photo) => void;
   onUploading?: (busy: boolean) => void;
 }) {
   const { catalogFetch } = useAuth();
-  const [failed, setFailed] = useState(false);
+  const [error, setError] = useState('');
   const [uploading, setUploading] = useState(false);
-  const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState('');
-  const [affirmedOwnWork, setAffirmedOwnWork] = useState(false);
-  const fileInputRef = useRef<HTMLInputElement>(null);
+  const [lastUpload, setSaved] = useState<Photo | null>(null);
+  const saved = lastUpload && removed?.has(lastUpload.id) ? null : lastUpload;
+  const [file, setFile] = useState<File | null>(null);
+  const [affirmed, setAffirmed] = useState(false);
 
-  const handleImageUpload = async (event: React.ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    if (!file) return;
+  function select(next: File | null) {
+    setFile(next);
+    setError('');
+    setAffirmed(false);
+    setSaved(null);
+  }
 
-    if (!affirmedOwnWork || uploading) return;
-    setFailed(false);
+  async function upload() {
+    if (!file || !affirmed || uploading) return;
+    setError('');
     onUploading?.(true);
     setUploading(true);
-
     try {
-      const uploadData = new FormData();
-      uploadData.append('photo', file);
-      uploadData.append('affirmedOwnWork', 'true');
-
-      const response = await catalogFetch(`/api/plants/${plantId}/photos/upload`, {
-        method: 'POST',
-        body: uploadData,
-      });
-
+      const body = new FormData();
+      body.append('photo', file);
+      body.append('affirmedOwnWork', 'true');
+      const response = await catalogFetch(`/api/plants/${plantId}/photos/upload`, { method: 'POST', body });
       if (!response.ok) {
-        throw new Error('Upload failed');
+        const result = await response.json().catch(() => null);
+        setError(result?.error || 'Could not upload the photo. Check your connection and try again.');
+        return;
       }
-
-      const result: Photo = await response.json();
-      setUploadedPhotoUrl(result.thumbnailUrl || result.imageUrl);
-      onUploaded?.();
+      const photo: Photo = await response.json();
+      select(null);
+      setSaved(photo);
+      onUploaded?.(photo);
     } catch {
-      setFailed(true);
+      setError('Could not upload the photo. Check your connection and try again.');
     } finally {
       onUploading?.(false);
       setUploading(false);
-      // Reset file input so the same file can be selected again
-      if (fileInputRef.current) {
-        fileInputRef.current.value = '';
-      }
     }
-  };
+  }
 
   return (
-    <Box>
-      <Typography variant="subtitle2" gutterBottom>
-        Violet Photo
-      </Typography>
-      <Box sx={{ display: 'flex', gap: 2, flexWrap: 'wrap', alignItems: 'center', mb: 1 }}>
-        <FileInput ref={fileInputRef} onChange={handleImageUpload} accept="image/*" />
-        <Button
-          variant="outlined"
-          onClick={() => fileInputRef.current?.click()}
-          disabled={uploading || !affirmedOwnWork}
-        >
-          {uploading ? 'Uploading...' : 'Upload Photo'}
-        </Button>
-        {failed && <Alert severity="error">Could not upload photo. Please try again.</Alert>}
-        {uploadedPhotoUrl && (
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5 }}>
+      {saved && (
+        <>
+          {!onUploaded && (
             <Box
               component="img"
-              src={uploadedPhotoUrl}
-              alt="Preview"
-              sx={{ width: 60, height: 60, objectFit: 'cover', borderRadius: 1 }}
+              src={saved.imageUrl}
+              alt="Community photo"
+              sx={{ width: '100%', maxWidth: 480 }}
             />
-            <Typography variant="caption" color="success.main">
-              ✓ Photo uploaded
-            </Typography>
-          </Box>
-        )}
-      </Box>
-      <FormControlLabel
-        control={
-          <Checkbox checked={affirmedOwnWork} onChange={(e) => setAffirmedOwnWork(e.target.checked)} />
-        }
-        label="I took this photo myself and I'm granting Violetteer permission to display it on this site."
-        sx={{ alignItems: 'flex-start', mt: 1 }}
+          )}
+          <Typography variant="caption" role="status">
+            Community photo saved.
+          </Typography>
+        </>
+      )}
+      <PhotoPicker
+        file={file}
+        label="Add community photo"
+        compact={compact || !!saved}
+        disabled={uploading}
+        onChange={select}
+        onError={setError}
       />
-      <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 4 }}>
-        Didn't take this photo yourself? We accept historical and permissioned photos through our curators.
-        Email <Link href="mailto:hello@violetteer.com">hello@violetteer.com</Link> to contribute.
-      </Typography>
+      {error && <Alert severity="error">{error}</Alert>}
+      {file && (
+        <>
+          <FormControlLabel
+            control={
+              <Checkbox
+                disabled={uploading}
+                checked={affirmed}
+                onChange={(e) => setAffirmed(e.target.checked)}
+              />
+            }
+            label="I took this photo and give Violetteer permission to display it on this site."
+          />
+          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+            <Button type="button" variant="contained" disabled={!affirmed || uploading} onClick={upload}>
+              {uploading ? 'Saving…' : 'Share photo'}
+            </Button>
+            <Button type="button" disabled={uploading} onClick={() => select(null)}>
+              Cancel
+            </Button>
+          </Box>
+        </>
+      )}
     </Box>
   );
 }

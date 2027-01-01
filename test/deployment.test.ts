@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 import { generateKeyPair, SignJWT } from 'jose';
-import { S3Client } from '@aws-sdk/client-s3';
+import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
 import sharp from 'sharp';
 import worker from '../deploy/worker.ts';
 import { accessGate, validateRuntime } from '../server/lib/runtime.ts';
@@ -151,6 +151,30 @@ test('R2 uploads stay private, use stable application paths, and allow only know
   assert.equal(storage.validMediaKey('../secret.webp'), false);
   assert.equal(storage.validMediaKey(storage.getKeyFromUrl(urls.main)), true);
   assert.equal(storage.getKeyFromUrl('/api/mediaXavatars/example.webp'), null);
+});
+
+test('a failed R2 write waits for the other size and removes it', async (t) => {
+  Object.assign(process.env, preview);
+  const { uploadImageVersions } = await import('../server/lib/spaces.ts');
+  const image = await sharp({ create: { width: 80, height: 60, channels: 3, background: 'blue' } })
+    .png()
+    .toBuffer();
+  let fail = 'thumb';
+  const objects = new Set<string>();
+  t.mock.method(S3Client.prototype, 'send', async (command: PutObjectCommand | DeleteObjectCommand) => {
+    const key = command.input.Key!;
+    if (command instanceof DeleteObjectCommand) {
+      assert.ok(objects.delete(key));
+      return;
+    }
+    if (key.endsWith(fail + '.webp')) throw new Error('Write failed');
+    await new Promise((resolve) => setImmediate(resolve));
+    objects.add(key);
+  });
+  for (fail of ['thumb', 'main']) {
+    await assert.rejects(uploadImageVersions(image, 'archive-photos/1/abc'), /Write failed/);
+    assert.equal(objects.size, 0);
+  }
 });
 
 test('primary thumbnail backfill checks bucket files and writes only in apply mode', async (t) => {

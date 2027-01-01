@@ -20,11 +20,12 @@ import { prisma } from './lib/prisma.ts';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './lib/auth.ts';
 import { requireAuth, optionalAuth, requireAdmin, requireCatalogEditor } from './middleware/auth.ts';
-import { authenticatedUser, canDeletePhoto, canSetCoverPhoto } from './lib/auth-helpers.ts';
+import { authenticatedUser, canSetCoverPhoto } from './lib/auth-helpers.ts';
 import {
   catalogPhotos,
   catalogReadSelect,
   editableFields,
+  galleryFor,
   listInclude,
   publishedPlant,
   reviewSelect,
@@ -35,14 +36,15 @@ import { accessGate } from './lib/runtime.ts';
 import {
   deleteAvatar,
   localAvatarPath,
-  useLocalAvatars,
+  localPhotoPath,
+  InvalidImageError,
+  useLocalMedia,
   uploadAvatar,
-  uploadImageVersions,
   storageConfigured,
   usesR2,
   validMediaKey,
 } from './lib/spaces.ts';
-import { randomUUID } from 'crypto';
+import { addPlantPhoto, removePlantPhoto } from './lib/plantPhotos.ts';
 import multer from 'multer';
 
 type ReviewInput = Pick<Review, 'content'> & Partial<Pick<Review, 'userName' | 'rating' | 'title'>>;
@@ -118,7 +120,7 @@ app.use(express.json());
 registerNameReviewRoutes(app, prisma, requireAdmin);
 registerSync(app, prisma, requireAuth);
 
-if (useLocalAvatars) {
+if (useLocalMedia) {
   app.get('/api/local-avatars/:userId/:version.webp', requireAuth, async (req, res) => {
     if (typeof req.params.userId !== 'string') return res.sendStatus(404);
     const owner = await prisma.user.findFirst({
@@ -149,7 +151,7 @@ app.post('/api/v1/me/first-class', requireAuth, claimLimit, async (req, res) => 
   res.status(result.status).json(result.body);
 });
 
-if (usesR2) {
+if (usesR2 || useLocalMedia) {
   // The Worker reads the private object only after the same grant and
   // publication checks used by the catalog. Never hand out a bucket URL.
   app.get('/api/media/*path', requireAuth, async (req, res) => {
@@ -173,6 +175,9 @@ if (usesR2) {
           select: { id: true },
         });
     if (!allowed) return res.sendStatus(404);
+    if (useLocalMedia) {
+      return res.sendFile(localPhotoPath(key), { dotfiles: 'allow', cacheControl: false });
+    }
     res.set('X-Violetteer-Media', key).status(204).end();
   });
 }
@@ -352,7 +357,7 @@ app.post('/api/users/me/avatar', requireAuth, allowUpload, upload.single('avatar
       return res.status(400).json({ error: 'No image file provided' });
     }
 
-    if (!storageConfigured && !useLocalAvatars) {
+    if (!storageConfigured && !useLocalMedia) {
       return res.status(500).json({ error: 'Image upload not configured' });
     }
 
@@ -679,7 +684,7 @@ app.get('/api/plants/:id', requireAuth, async (req, res) => {
 
   const plant = await prisma.plant.findUnique({
     where: { id: plantId, ...publishedPlant },
-    select: catalogReadSelect(fullCatalog, true),
+    select: { ...catalogReadSelect(fullCatalog, true), photos: fullCatalog && catalogPhotos(true) },
   });
   if (!plant) return res.status(404).json({ error: 'Plant not found' });
 
@@ -687,7 +692,8 @@ app.get('/api/plants/:id', requireAuth, async (req, res) => {
     const wishlistCount = await prisma.listPlant.count({
       where: { userPlant: { catalogPlantId: plantId }, list: { name: 'Wishlist' } },
     });
-    return res.json(catalogResult({ ...plant, wishlistCount }, true));
+    const photos = galleryFor(authenticatedUser(req), plant.photos ?? []);
+    return res.json(catalogResult({ ...plant, photos, wishlistCount }, true));
   }
   res.json(catalogResult(plant, fullCatalog));
 });
@@ -1188,7 +1194,7 @@ app.get('/api/plants/:plantId/photos', requireAuth, async (req, res) => {
       ...photos,
       where: { ...photos.where, plantId: parseInt(String(req.params.plantId)), plant: publishedPlant },
     });
-    res.json(rows);
+    res.json(galleryFor(authenticatedUser(req), rows));
   } catch {
     res.status(500).json({ error: 'Request failed' });
   }
@@ -1213,7 +1219,9 @@ app.post(
   upload.single('photo'),
   async (req, res) => {
     try {
-      const plantId = parseInt(String(req.params.plantId));
+      const plantId = Number(req.params.plantId);
+      if (!Number.isSafeInteger(plantId) || plantId <= 0)
+        return res.status(400).json({ error: 'Invalid plant ID' });
 
       if (!req.file) {
         return res.status(400).json({ error: 'No image file provided' });
@@ -1227,52 +1235,23 @@ app.post(
       }
 
       // Check if object storage is configured
-      if (!storageConfigured) {
+      if (!storageConfigured && !useLocalMedia) {
         return res.status(500).json({ error: 'Image upload not configured' });
       }
 
-      // Verify plant exists
-      const plant = await prisma.plant.findUnique({
-        where: { id: plantId, ...publishedPlant },
-        select: { primaryPhotoId: true },
+      const actor = authenticatedUser(req);
+      const photo = await addPlantPhoto(prisma, req.file.buffer, {
+        plantId,
+        userId: actor.id,
+        source: 'USER',
+        caption: req.body.caption || null,
       });
-
-      if (!plant) {
-        return res.status(404).json({ error: 'Plant not found' });
-      }
-
-      // Generate unique ID for this photo
-      const photoId = randomUUID();
-      const baseKey = `user-photos/${plantId}/${photoId}`;
-
-      // Upload main and thumbnail versions
-      const urls = await uploadImageVersions(req.file.buffer, baseKey);
-
-      // Create photo record
-      const photo = await prisma.$transaction(async (tx) => {
-        const created = await tx.plantPhoto.create({
-          data: {
-            plantId,
-            userId: authenticatedUser(req).id,
-            imageUrl: urls.main,
-            thumbnailUrl: urls.thumb,
-            caption: req.body.caption || null,
-            source: 'USER',
-          },
-        });
-        // If the plant has no primary yet, point it at this new photo so the
-        // catalog grid has something to render.
-        if (plant.primaryPhotoId === null) {
-          await tx.plant.update({
-            where: { id: plantId },
-            data: { primaryPhotoId: created.id },
-          });
-        }
-        return created;
-      });
-
-      res.json(photo);
+      if (!photo) return res.status(404).json({ error: 'Plant not found' });
+      res.json(galleryFor(actor, [photo])[0]);
     } catch (error) {
+      if (error instanceof InvalidImageError) {
+        return res.status(422).json({ error: 'Try a JPEG, PNG or WebP photo under 50 megapixels.' });
+      }
       console.error('Photo upload error:', error);
       res.status(500).json({ error: 'Failed to upload photo' });
     }
@@ -1306,50 +1285,39 @@ app.post(
         attributionNote?: string;
         caption?: string;
       } = req.body;
-      if (!plantId) return res.status(400).json({ error: 'plantId is required' });
-      if (!photographerName || !photographerName.trim()) {
+      if (
+        typeof plantId !== 'string' ||
+        !Number.isSafeInteger(Number(plantId)) ||
+        Number(plantId) <= 0 ||
+        Number(plantId) > 2147483647
+      )
+        return res.status(400).json({ error: 'plantId is required' });
+      if (typeof photographerName !== 'string' || !photographerName.trim()) {
         return res.status(400).json({ error: 'photographerName is required for archive uploads' });
       }
-      if (!attributionNote || !attributionNote.trim()) {
+      if (typeof attributionNote !== 'string' || !attributionNote.trim()) {
         return res.status(400).json({ error: 'attributionNote is required for archive uploads' });
       }
 
-      if (!storageConfigured) {
+      if (!storageConfigured && !useLocalMedia) {
         return res.status(500).json({ error: 'Image upload not configured' });
       }
 
-      const plantIdInt = parseInt(plantId);
-      const plant = await prisma.plant.findUnique({ where: { id: plantIdInt } });
-      if (!plant) return res.status(404).json({ error: 'Plant not found' });
-
-      const photoId = randomUUID();
-      const baseKey = `archive-photos/${plantIdInt}/${photoId}`;
-      const urls = await uploadImageVersions(req.file.buffer, baseKey);
-
-      const photo = await prisma.$transaction(async (tx) => {
-        const created = await tx.plantPhoto.create({
-          data: {
-            plantId: plantIdInt,
-            userId: authenticatedUser(req).id, // uploader provenance, NOT photographer credit
-            imageUrl: urls.main,
-            thumbnailUrl: urls.thumb,
-            caption: caption || null,
-            source: 'ARCHIVE',
-            photographerName: photographerName.trim(),
-            attributionNote: attributionNote.trim(),
-          },
-        });
-        if (plant.primaryPhotoId === null) {
-          await tx.plant.update({
-            where: { id: plantIdInt },
-            data: { primaryPhotoId: created.id },
-          });
-        }
-        return created;
+      const photo = await addPlantPhoto(prisma, req.file.buffer, {
+        plantId: Number(plantId),
+        userId: authenticatedUser(req).id,
+        source: 'ARCHIVE',
+        caption: caption || null,
+        photographerName: photographerName.trim(),
+        attributionNote: attributionNote.trim(),
       });
-
-      res.json({ id: photo.id });
+      if (!photo) return res.status(404).json({ error: 'Plant not found' });
+      // Archive curation alone does not grant access to official photos.
+      res.json(req.fullCatalog ? galleryFor(authenticatedUser(req), [photo])[0] : { id: photo.id });
     } catch (error) {
+      if (error instanceof InvalidImageError) {
+        return res.status(422).json({ error: 'Try a JPEG, PNG or WebP photo under 50 megapixels.' });
+      }
       console.error('Archive photo upload error:', error);
       res.status(500).json({ error: 'Failed to upload archive photo' });
     }
@@ -1396,16 +1364,12 @@ app.patch('/api/plants/:id/primary-photo', requireAuth, async (req, res) => {
 // DELETE photo
 app.delete('/api/photos/:id', requireAuth, async (req, res) => {
   try {
-    const photoId = parseInt(String(req.params.id));
-    const photo = await prisma.plantPhoto.findUnique({
-      where: { id: photoId },
-      select: { id: true, userId: true, source: true },
-    });
-    if (!photo) return res.status(404).json({ error: 'Photo not found' });
-    if (!canDeletePhoto(authenticatedUser(req), photo)) {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-    await prisma.plantPhoto.delete({ where: { id: photoId } });
+    const photoId = Number(req.params.id);
+    if (!Number.isSafeInteger(photoId) || photoId <= 0)
+      return res.status(400).json({ error: 'Invalid photo ID' });
+    const result = await removePlantPhoto(prisma, authenticatedUser(req), photoId);
+    if (result === 'missing') return res.status(404).json({ error: 'Photo not found' });
+    if (result === 'forbidden') return res.status(403).json({ error: 'Forbidden' });
     res.json({ message: 'Photo deleted' });
   } catch {
     res.status(500).json({ error: 'Request failed' });

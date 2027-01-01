@@ -1,5 +1,5 @@
 import { namesFor } from '../../shared/cultivarNames.ts';
-import { useThumbnail } from '../offline/useThumbnail.ts';
+import PlantGallery from './PlantGallery.tsx';
 import type { PlantDetail as Detail } from '../../shared/api.ts';
 import type { ListActions, Lists, Plants, UserPlants } from './props.ts';
 import CultivarNames from './CultivarNames.tsx';
@@ -16,10 +16,6 @@ import CultivarNames from './CultivarNames.tsx';
 import { useState, useEffect, useRef } from 'react';
 import {
   ConfirmDialog,
-  Dialog,
-  DialogTitle,
-  DialogContent,
-  DialogActions,
   Container,
   Typography,
   Button,
@@ -29,7 +25,6 @@ import {
   Link,
   Chip,
   TextField,
-  Tooltip,
 } from '../design-system/index.ts';
 import {
   ArrowBack,
@@ -39,17 +34,12 @@ import {
   Remove,
   CheckCircle,
   RadioButtonUnchecked,
-  LocalFlorist,
   Favorite,
   Collections,
-  CameraAlt,
 } from '../design-system/icons.ts';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.ts';
 import { blossomChip } from '../theme.ts';
-import CommunityPhotoUpload from './CommunityPhotoUpload.tsx';
-import ArchiveUploadDialog from './admin/ArchiveUploadDialog.tsx';
-
 export default function PlantDetail({
   lists,
   onAddToList,
@@ -69,14 +59,11 @@ export default function PlantDetail({
   const location = useLocation();
   const deleteButton = useRef<HTMLButtonElement>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
-  const [showPhotoDialog, setShowPhotoDialog] = useState(false);
   // A plant can appear in several lists. Keep one draft and open it only in the chosen row.
   const [drafts, setDrafts] = useState<Record<number, { entryId: number; text: string } | undefined>>({});
   const [plantDetails, setPlantDetails] = useState<Detail | null>(null);
   const { isAdmin, fullCatalog, catalogFetch, readOnly, usingSnapshot } = useAuth();
-  const [revision, setRevision] = useState(0);
   const [failure, setFailure] = useState<{ id: string; status: number } | null>(null);
-  const [showArchiveDialog, setShowArchiveDialog] = useState(false);
 
   // Only use the current detail response. An old autocomplete result must
   // never substitute for an unavailable or newly restricted cultivar.
@@ -113,13 +100,9 @@ export default function PlantDetail({
     }
     load();
     return () => controller.abort();
-  }, [catalogFetch, fullCatalog, id, revision, readOnly, usingSnapshot]);
+  }, [catalogFetch, fullCatalog, id, readOnly, usingSnapshot]);
 
-  const handleImageUploaded = () => setRevision((value) => value + 1);
   const plant = plantDetails?.id === Number(id) ? plantDetails : null;
-  const cover = plant?.primaryPhoto || plant?.photos?.[0];
-  const thumbnail = useThumbnail(cover);
-  const coverUrl = cover?.imageUrl || thumbnail;
   const plantListIds = plant ? getListsForPlant(plant.id) : [];
 
   // Check if plant has additional info (excluding alias/engTrans which are shown elsewhere)
@@ -188,7 +171,7 @@ export default function PlantDetail({
             Back to Catalog
           </Button>
           <Box sx={{ display: 'flex', gap: 0.5 }}>
-            {isAdmin ? (
+            {isAdmin && (
               <IconButton
                 size="small"
                 disabled={readOnly}
@@ -197,15 +180,6 @@ export default function PlantDetail({
               >
                 <Edit fontSize="small" />
               </IconButton>
-            ) : (
-              <Button
-                size="small"
-                startIcon={<CameraAlt />}
-                disabled={readOnly}
-                onClick={() => setShowPhotoDialog(true)}
-              >
-                Add photo
-              </Button>
             )}
             {isAdmin && (
               <IconButton
@@ -214,7 +188,7 @@ export default function PlantDetail({
                 disabled={readOnly}
                 ref={deleteButton}
                 onClick={() => setDeleteId(plant.id)}
-                title="Delete"
+                title="Delete plant"
               >
                 <Delete fontSize="small" />
               </IconButton>
@@ -224,108 +198,7 @@ export default function PlantDetail({
 
         <div className="cultivar-detail">
           <CultivarNames plant={plant} />
-          <div className="cultivar-photo">
-            {/* Primary photo (or fallback) */}
-            {cover && coverUrl ? (
-              <Box>
-                <Box
-                  component="img"
-                  src={coverUrl}
-                  alt={plant.name}
-                  sx={{
-                    width: '100%',
-                    height: 'auto',
-                    maxHeight: 400,
-                    objectFit: 'cover',
-                    borderRadius: 1,
-                  }}
-                />
-                {cover.source === 'USER' ? (
-                  <Typography variant="caption">Community photo</Typography>
-                ) : (
-                  <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
-                    {cover.source === 'ARCHIVE' ? 'Archive photo' : 'AVSA photo'}
-                    {cover.photographerName && ` by ${cover.photographerName}`}
-                  </Typography>
-                )}
-              </Box>
-            ) : (
-              <Box
-                sx={{
-                  width: '100%',
-                  height: 300,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                  bgcolor: 'background.placeholder',
-                  borderRadius: 1,
-                }}
-              >
-                <LocalFlorist sx={{ fontSize: 80, color: 'placeholderIcon' }} />
-              </Box>
-            )}
-
-            {/* Thumbnail gallery — all non-primary photos */}
-            {plant.photos && plant.photos.length > 1 && (
-              <Box sx={{ display: 'flex', gap: 1, mt: 1, flexWrap: 'wrap' }}>
-                {plant.photos
-                  .filter((photo) => photo.id !== cover?.id)
-                  .slice(0, 4)
-                  .map((photo) => (
-                    <Box key={photo.id} sx={{ position: 'relative', display: 'inline-block' }}>
-                      <Box
-                        component="img"
-                        src={photo.thumbnailUrl || photo.imageUrl}
-                        alt={photo.source === 'USER' ? 'Community photo' : 'Catalog photo'}
-                        sx={{
-                          width: 60,
-                          height: 60,
-                          objectFit: 'cover',
-                          borderRadius: 0.5,
-                          opacity: 0.8,
-                          '&:hover': { opacity: 1 },
-                        }}
-                      />
-                      {photo.source !== 'USER' && photo.photographerName && (
-                        <Tooltip title={`Photo by ${photo.photographerName}`} arrow>
-                          <CameraAlt
-                            sx={{
-                              position: 'absolute',
-                              bottom: 2,
-                              right: 2,
-                              color: 'common.white',
-                              fontSize: 14,
-                              filter: 'drop-shadow(0 0 2px rgba(0,0,0,0.6))',
-                            }}
-                          />
-                        </Tooltip>
-                      )}
-                    </Box>
-                  ))}
-              </Box>
-            )}
-
-            {/* Admin: Upload archive photo */}
-            {isAdmin && (
-              <>
-                <Button
-                  variant="outlined"
-                  size="small"
-                  disabled={readOnly}
-                  onClick={() => setShowArchiveDialog(true)}
-                  sx={{ mt: 2 }}
-                >
-                  Upload archive photo
-                </Button>
-                <ArchiveUploadDialog
-                  open={showArchiveDialog}
-                  onClose={() => setShowArchiveDialog(false)}
-                  plantId={plant.id}
-                  onUploaded={handleImageUploaded}
-                />
-              </>
-            )}
-          </div>
+          <PlantGallery key={plant.id} plant={plant} onChange={setPlantDetails} />
           <div className="cultivar-facts">
             <Paper sx={{ p: 2.5, mb: 3 }}>
               {fullCatalog && <Typography variant="subtitle2">Catalog description</Typography>}
@@ -598,17 +471,6 @@ export default function PlantDetail({
           </div>
         </div>
       </Container>
-
-      {/* Dialogs */}
-      <Dialog open={showPhotoDialog} onClose={() => setShowPhotoDialog(false)} maxWidth="md" fullWidth>
-        <DialogTitle>Add a community photo</DialogTitle>
-        <DialogContent>
-          <CommunityPhotoUpload key={plant.id} plantId={plant.id} onUploaded={handleImageUploaded} />
-        </DialogContent>
-        <DialogActions>
-          <Button onClick={() => setShowPhotoDialog(false)}>Close</Button>
-        </DialogActions>
-      </Dialog>
     </>
   );
 }
