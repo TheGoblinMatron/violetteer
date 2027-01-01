@@ -22,7 +22,14 @@ export default {
     target.pathname = incoming.pathname;
     target.search = incoming.search;
     const headers = new Headers({ 'X-Violetteer-Access': assertion });
-    for (const name of ['x-catalog-scope', 'accept', 'content-type', 'origin', 'sec-fetch-site']) {
+    for (const name of [
+      'x-catalog-scope',
+      'if-none-match',
+      'accept',
+      'content-type',
+      'origin',
+      'sec-fetch-site',
+    ]) {
       const value = request.headers.get(name);
       if (value) headers.set(name, value);
     }

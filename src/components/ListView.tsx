@@ -30,7 +30,7 @@ export default function ListView({
   onDeleteList: Lists['deleteList'];
   onCreateCustomPlant: CreateCustomPlant;
 }) {
-  const { fullCatalog } = useAuth();
+  const { fullCatalog, readOnly } = useAuth();
   const [editingNotes, setEditingNotes] = useState<Record<number, boolean>>({});
   const [notesValues, setNotesValues] = useState<Record<number, string>>({});
   const [showEditDialog, setShowEditDialog] = useState(false);
@@ -102,7 +102,12 @@ export default function ListView({
                 variant="outlined"
                 color={list.isPublic ? 'primary' : 'default'}
               />
-              <IconButton size="small" onClick={() => setShowEditDialog(true)} title="Edit list settings">
+              <IconButton
+                size="small"
+                disabled={readOnly}
+                onClick={() => setShowEditDialog(true)}
+                title="Edit list settings"
+              >
                 <Settings fontSize="small" />
               </IconButton>
             </Box>
@@ -113,7 +118,13 @@ export default function ListView({
             )}
           </Box>
 
-          <Button variant="contained" color="success" startIcon={<Add />} onClick={handleAddPlantClick}>
+          <Button
+            variant="contained"
+            color="success"
+            startIcon={<Add />}
+            disabled={readOnly}
+            onClick={handleAddPlantClick}
+          >
             Add Plants
           </Button>
         </Box>
@@ -160,7 +171,12 @@ export default function ListView({
               variant="outlined"
               color={list.isPublic ? 'primary' : 'default'}
             />
-            <IconButton size="small" onClick={() => setShowEditDialog(true)} title="Edit list settings">
+            <IconButton
+              size="small"
+              disabled={readOnly}
+              onClick={() => setShowEditDialog(true)}
+              title="Edit list settings"
+            >
               <Settings fontSize="small" />
             </IconButton>
           </Box>
@@ -173,11 +189,22 @@ export default function ListView({
 
         <Box sx={{ display: 'flex', gap: 1 }}>
           {fullCatalog && (
-            <Button variant="outlined" startIcon={<Print />} onClick={() => setShowPrintDialog(true)}>
+            <Button
+              variant="outlined"
+              startIcon={<Print />}
+              disabled={readOnly}
+              onClick={() => setShowPrintDialog(true)}
+            >
               Print Labels
             </Button>
           )}
-          <Button variant="contained" color="success" startIcon={<Add />} onClick={handleAddPlantClick}>
+          <Button
+            variant="contained"
+            color="success"
+            startIcon={<Add />}
+            disabled={readOnly}
+            onClick={handleAddPlantClick}
+          >
             Add Plants
           </Button>
         </Box>
@@ -201,7 +228,16 @@ export default function ListView({
                 onRemove={() => onRemoveFromList(list.id, listPlant.userPlantId)}
               />
 
-              {/* Personal notes section - compact */}
+              {listPlant.userPlant.sourceNotes && (
+                <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
+                  {listPlant.userPlant.sourceNotes}
+                </Typography>
+              )}
+              {listPlant.userPlant.dateAcquired && (
+                <Typography variant="caption">
+                  Acquired {listPlant.userPlant.dateAcquired.slice(0, 10)}
+                </Typography>
+              )}
               <Box sx={{ mt: 1, p: 1, bgcolor: 'background.inset', borderRadius: 1 }}>
                 {editingNotes[listPlant.id] ? (
                   <Box>
@@ -219,6 +255,7 @@ export default function ListView({
                       <Button
                         size="small"
                         variant="contained"
+                        disabled={readOnly}
                         onClick={() => handleSaveNotes(list.id, listPlant.userPlantId, listPlant.id)}
                         sx={{ minWidth: 0, px: 1.5 }}
                       >
@@ -226,6 +263,7 @@ export default function ListView({
                       </Button>
                       <Button
                         size="small"
+                        disabled={readOnly}
                         onClick={() => handleCancelEdit(listPlant.id)}
                         sx={{ minWidth: 0, px: 1 }}
                       >
@@ -244,6 +282,7 @@ export default function ListView({
                     </Typography>
                     <IconButton
                       size="small"
+                      disabled={readOnly}
                       onClick={() => handleStartEditNotes(listPlant.id, customNotes)}
                       sx={{ p: 0.25, ml: 0.5 }}
                     >

@@ -1,3 +1,4 @@
+import { registerSync } from './lib/sync.ts';
 import type { Prisma, Review } from '@prisma/client';
 import type { AdminStats, ListFields, ProfileFields, UserPlantFields } from '../shared/api.ts';
 import { registerNameReviewRoutes } from './lib/nameReviews.ts';
@@ -114,6 +115,7 @@ app.use('/api/auth', authLimiter, toNodeHandler(auth));
 
 app.use(express.json());
 registerNameReviewRoutes(app, prisma, requireAdmin);
+registerSync(app, prisma, requireAuth);
 
 if (useLocalAvatars) {
   app.get('/api/local-avatars/:userId/:version.webp', requireAuth, async (req, res) => {

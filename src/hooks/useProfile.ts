@@ -15,8 +15,8 @@ const API_URL = '/api';
 
 export function useProfile() {
   const [profile, setProfile] = useState<Profile | null>(null);
-  const { isAuthenticated } = useAuth();
-  const [loading, setLoading] = useState(isAuthenticated);
+  const { isAuthenticated, readOnly } = useAuth();
+  const [loading, setLoading] = useState(isAuthenticated && !readOnly);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -24,7 +24,7 @@ export function useProfile() {
    * Fetch current user's profile
    */
   const fetchProfile = useCallback(async () => {
-    if (!isAuthenticated) return;
+    if (!isAuthenticated || readOnly) return;
     return fetch(`${API_URL}/users/me`, {
       credentials: 'include',
     })
@@ -44,7 +44,7 @@ export function useProfile() {
       .finally(() => {
         setLoading(false);
       });
-  }, [isAuthenticated]);
+  }, [isAuthenticated, readOnly]);
 
   // Fetch profile when auth state changes
   useEffect(() => {

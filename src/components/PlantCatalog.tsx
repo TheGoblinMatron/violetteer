@@ -100,7 +100,7 @@ export default function PlantCatalog({
   // Sync URL state with data fetching on mount and when URL changes
   useEffect(() => {
     onPageChange(currentPage, activeFilters, sortBy, selectedTags, hasPhotosOnly);
-  }, [searchParams]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [searchParams, onPageChange]); // eslint-disable-line react-hooks/exhaustive-deps
 
   const handleAddPlant = () => {
     setShowAddDialog(false);

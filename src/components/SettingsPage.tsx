@@ -1,3 +1,4 @@
+import { OfflineSettings } from './OfflineAccess.tsx';
 /**
  * SettingsPage - User profile settings
  *
@@ -58,7 +59,7 @@ function profileFields(profile: ReturnType<typeof useProfile>['profile']) {
 
 export default function SettingsPage() {
   const navigate = useNavigate();
-  const { isAuthenticated } = useAuth();
+  const { isAuthenticated, readOnly } = useAuth();
   const { profile, loading, error, saving, updateProfile, checkUsername, refetch } = useProfile();
 
   const [formData, setFormData] = useState(() => profileFields(profile));
@@ -128,6 +129,14 @@ export default function SettingsPage() {
     }
   };
 
+  if (readOnly && isAuthenticated) {
+    return (
+      <Container maxWidth="sm" sx={{ py: 4 }}>
+        <OfflineSettings />
+        <Alert severity="info">Reconnect to edit your profile.</Alert>
+      </Container>
+    );
+  }
   if (loading) {
     return (
       <Container maxWidth="sm" sx={{ py: 4, textAlign: 'center' }}>
@@ -142,6 +151,7 @@ export default function SettingsPage() {
         Settings
       </Typography>
 
+      {isAuthenticated && <OfflineSettings />}
       {error && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {error}

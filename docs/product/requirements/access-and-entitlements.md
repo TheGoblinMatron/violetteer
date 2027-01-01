@@ -71,4 +71,4 @@ Competition-card and show-document printing belong to the separate later Entries
 
 The current system is a perpetual local catalog snapshot with time-limited updates. The proposed system is active/inactive service access: an expired user retains personal data but loses restricted catalog details. This difference must be disclosed clearly during transition.
 
-An offline client will require a limited, periodically renewed authorization mechanism so downloading a catalog does not accidentally create permanent unrestricted access.
+For [offline collector access](offline-access.md), the last verified subscription end limits access to paid content. Verify changes on reconnect. Time since last connection imposes no additional deadline.

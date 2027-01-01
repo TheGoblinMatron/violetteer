@@ -1,3 +1,4 @@
+import type { Datasets } from '../shared/offline.ts';
 import type { Photo, PlantDetail, PlantList, UserPlant, ReviewItem, Pagination } from '../shared/api.ts';
 import type { CultivarNames } from '../shared/cultivarNames.ts';
 import assert from 'node:assert/strict';
@@ -229,6 +230,38 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     },
   );
 
+  await t.test(
+    'offline snapshots check permissions before validators and track publication changes',
+    async () => {
+      await request(null, '/v1/sync/catalog', 401);
+      await request('free', '/v1/sync/photos', 403);
+      const get = (actor: string, tag = '') =>
+        fetch(base + '/v1/sync/catalog', {
+          headers: { cookie: cookies[actor], 'If-None-Match': tag },
+        });
+      const paid = await get('paid');
+      const tag = paid.headers.get('etag');
+      assert.ok(tag);
+      const data = await paid.json();
+      assert.equal(data.items.length, 2);
+      assert.equal(data.items[0].hybridizer, 'Restricted');
+      assert.equal((await get('paid', tag)).status, 304);
+      const free = await get('free', tag);
+      assert.equal(free.status, 200);
+      const row = (await free.json()).items[0];
+      assert.ok(row.searchKeys.includes('label') && row.searchKeys.includes('translation'));
+      for (const key of ['alias', 'engTrans', 'description', 'primaryPhoto', 'recNum'])
+        assert.ok(!(key in row));
+      const photos = await request<Datasets['photos']>('paid', '/v1/sync/photos');
+      assert.equal(photos.items.length, 1);
+      assert.equal(photos.items[0].cultivar, row.publicId);
+      assert.ok(!('imageUrl' in photos.items[0]));
+      await db.plant.update({ where: { id: 4 }, data: { contributionStatus: 'pending' } });
+      assert.equal((await (await get('paid', tag)).json()).items.length, 1);
+      await db.plant.update({ where: { id: 4 }, data: { contributionStatus: 'approved' } });
+    },
+  );
+
   await t.test('private image reads enforce the current account grant for both sizes', async () => {
     const baseKey = 'archive-photos/1/abc';
     const imageUrl = '/api/media/' + baseKey + '-main.webp';
@@ -382,6 +415,14 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     });
     const addPath = `/lists/${list.id}/user-plants/${linked.id}`;
     await request('paid', addPath, 200, 'POST');
+    const personal = await request<Datasets['collections']>('paid', '/v1/sync/collections');
+    assert.equal(personal.plants.length, 2);
+    assert.equal(
+      personal.items[0].listPlants[0].userPlant.publicId,
+      personal.plants.find((p) => p.id === linked.id)?.publicId,
+    );
+    assert.equal((await request<Datasets['collections']>('free', '/v1/sync/collections')).plants.length, 0);
+    assert.equal(JSON.stringify(personal).includes('Restricted description'), false);
     assert.equal(linked.catalogPlant?.primaryPhoto?.imageUrl, 'AVSA_SEEDED-main');
     assert.equal(
       (await request<PlantList[]>('paid', '/lists'))[0].listPlants[0].userPlant.catalogPlant?.description,

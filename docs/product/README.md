@@ -11,6 +11,7 @@ This directory is the canonical, version-controlled description of the intended 
 - [Collection and wishlist requirements](requirements/collections-and-wishlists.md)
 - [Catalog, identity, and registry requirements](requirements/catalog-and-registry.md)
 - [Access and entitlement requirements](requirements/access-and-entitlements.md)
+- [Offline collector access](requirements/offline-access.md)
 - [Migration and legacy-system context](requirements/migration-and-legacy.md)
 - [Source conversation record](sources/codex-thread-01a010f9.md)
 

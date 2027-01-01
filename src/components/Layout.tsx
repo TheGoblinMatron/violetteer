@@ -1,3 +1,4 @@
+import { SyncIndicator } from './OfflineAccess.tsx';
 import type { PlantList, ListFields } from '../../shared/api.ts';
 import type { Lists } from './props.ts';
 /**
@@ -47,7 +48,7 @@ export default function Layout({
   const [showCreateDialog, setShowCreateDialog] = useState(false);
 
   // Auth state
-  const { user, isAuthenticated, isAdmin, loading, signOut } = useAuth();
+  const { user, isAuthenticated, isAdmin, loading, signOut, readOnly } = useAuth();
   const { profile } = useProfile();
   const [authDialogBanner, setAuthDialogBanner] = useState('');
   const dialogMode = authDialogBanner ? 'login' : authMode;
@@ -148,11 +149,14 @@ export default function Layout({
                   <Tab key={tab.value} label={tab.label} value={tab.value} />
                 ))}
               </Tabs>
-              <IconButton color="primary" onClick={() => setShowCreateDialog(true)} title="Create new list">
-                <Add />
-              </IconButton>
+              {!readOnly && (
+                <IconButton color="primary" onClick={() => setShowCreateDialog(true)} title="Create new list">
+                  <Add />
+                </IconButton>
+              )}
             </Box>
           )}
+          {isAuthenticated && <SyncIndicator />}
           <Box sx={{ ml: 'auto' }}>
             {loading ? (
               <CircularProgress size={24} />

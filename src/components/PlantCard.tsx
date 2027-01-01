@@ -1,3 +1,5 @@
+import { useAuth } from '../context/useAuth.ts';
+import { useThumbnail } from '../offline/useThumbnail.ts';
 import type { PlantDisplay, Photo } from '../../shared/api.ts';
 import { namesFor, nameLabel, searchKey, matchName } from '../../shared/cultivarNames.ts';
 import { useState } from 'react';
@@ -6,7 +8,7 @@ import { IconButton } from '@mui/material';
 import { CheckCircle, AddCircleOutlined, Favorite, FavoriteBorder, Close } from '@mui/icons-material';
 
 function PlantPhoto({ photo }: { photo?: Photo | null }) {
-  const src = photo?.thumbnailUrl || photo?.imageUrl;
+  const src = useThumbnail(photo);
   const [failedSource, setFailedSource] = useState<string | null>(null);
 
   return (
@@ -39,6 +41,7 @@ export default function PlantCard({
   verbose?: boolean;
   searchTerms?: string[];
 }) {
+  const { readOnly } = useAuth();
   const { listing, additional } = namesFor(plant);
   const matches = searchTerms.map((term) => matchName(plant, searchKey(term)));
   const name =
@@ -79,12 +82,17 @@ export default function PlantCard({
       ) : (
         <div className="plant-link">{content}</div>
       )}
-      {onRemove && (
+      {!readOnly && onRemove && (
         <IconButton className="plant-remove" size="small" onClick={onRemove} title="Remove">
           <Close fontSize="small" />
         </IconButton>
       )}
-      {(onToggleOwned || onToggleWishlist) && (
+      {readOnly && (isOwned || isWishlisted) && (
+        <small>
+          {[isOwned && 'In collection', isWishlisted && 'On wishlist'].filter(Boolean).join(' · ')}
+        </small>
+      )}
+      {!readOnly && (onToggleOwned || onToggleWishlist) && (
         <div className="plant-actions">
           {onToggleOwned && (
             <IconButton
