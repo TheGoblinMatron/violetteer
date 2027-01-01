@@ -9,7 +9,14 @@ export async function checkBrowser(app: express.Express, url: string, password: 
   const engine = process.env.OFFLINE_BROWSER!;
   assert.ok(['chromium', 'firefox', 'webkit'].includes(engine));
   const playwright = createRequire(import.meta.url)('playwright-core');
-  app.get('/AVSA_SEEDED-thumb', (_req, res) => res.sendFile('violet-192.png', { root: 'dist' }));
+  let missingOnce = false;
+  app.get('/AVSA_SEEDED-thumb', (_req, res) => {
+    if (missingOnce) {
+      missingOnce = false;
+      return res.sendStatus(404);
+    }
+    res.sendFile('violet-192.png', { root: 'dist' });
+  });
   app.use(express.static('dist', { dotfiles: 'allow' }));
   app.get('/{*path}', (_req, res) => res.sendFile('index.html', { root: 'dist', dotfiles: 'allow' }));
   const browser = await playwright[engine].launch({ headless: true });
@@ -92,6 +99,7 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     await page.getByRole('button', { name: 'Available offline' }).waitFor();
     await page.getByRole('button', { name: 'Available offline' }).click();
     await page.getByText(/Listing photos · 1 of 1/).waitFor();
+    await page.getByText(/Catalog photos without offline thumbnails · 1/).waitFor();
     await page.keyboard.press('Escape');
     assert.equal(requests, 4, 'initial records, retry, photos, retry');
     await page.getByRole('button', { name: 'Available offline' }).click();
@@ -102,7 +110,12 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     await page.getByLabel('Data only').check();
     await page.getByRole('button', { name: 'Available offline' }).waitFor();
     await page.waitForFunction(async () => !(await caches.keys()).includes('violetteer-thumbnails-v1'));
+    missingOnce = true;
     await page.getByLabel('Data and listing photos').check();
+    await page.getByRole('button', { name: 'Photo download incomplete' }).click();
+    await page.getByText(/1 photo failed to download/).waitFor();
+    await page.getByRole('button', { name: 'Retry' }).click();
+    await page.keyboard.press('Escape');
     await page.getByRole('button', { name: 'Available offline' }).waitFor();
     await toggle.uncheck();
     await page.waitForFunction(async () => !(await caches.keys()).includes('violetteer-thumbnails-v1'));
@@ -126,10 +139,23 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     await page.goto(url + '/?q=Label');
     await page.getByText('Test Violet', { exact: false }).first().waitFor();
     await page.locator('.plant-photo img[src^="blob:"]').first().waitFor();
+    await page.getByRole('button', { name: /Available offline/ }).waitFor();
     await page.goto(url + '/plant/1');
     await page.getByText('Test Violet', { exact: false }).first().waitFor();
     await page.goto(url + '/list/1');
     await page.getByText('my history', { exact: false }).first().waitFor();
+    // Force reload to interrupt logout before the cleanup transaction starts.
+    if (engine === 'chromium') {
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            void navigator.locks.request('violetteer-sync', () => {
+              resolve();
+              return new Promise<void>(() => {});
+            });
+          }),
+      );
+    }
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page
       .getByText(/sign out|logout|log out/i)

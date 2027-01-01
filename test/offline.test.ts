@@ -299,3 +299,139 @@ test('obsolete photo inventory cannot attach a withdrawn thumbnail to a new list
   const read = createReader(data, true);
   assert.equal((await read('/api/plants/1')!.json()).primaryPhoto, null);
 });
+
+test('legacy gaps do not block readiness, and transient failures recover automatically', async (t) => {
+  const progress = t.mock.fn();
+  const put = t.mock.fn(async () => {});
+  const store = { open: async () => ({ keys: async () => [], delete: async () => false, put }) };
+  const missing = { publicId: 'legacy', version: 'v1', thumbnailUrl: null };
+  const photo = { publicId: 'new', version: 'v1', thumbnailUrl: '/api/media/thumb.webp' };
+  const signal = new AbortController().signal;
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    const attempt = fetch.mock.callCount() + 1;
+    if (attempt === 1) return new Response(null, { status: 429, headers: { 'Retry-After': '0' } });
+    if (attempt === 2) throw new TypeError('connection reset');
+    return new Response('photo', { headers: { 'Content-Type': 'image/webp' } });
+  });
+  assert.equal(await syncPhotos([missing], signal, progress, store), true);
+  assert.equal(fetch.mock.callCount(), 0);
+  assert.equal(await syncPhotos([missing, photo], signal, progress, store), true);
+  assert.equal(fetch.mock.callCount(), 3);
+  assert.equal(put.mock.callCount(), 1);
+  assert.deepEqual(progress.mock.calls.at(-1)?.arguments.slice(0, 2), [1, 1]);
+});
+
+test('cancellation interrupts a rate limit wait without retrying', async (t) => {
+  const controller = new AbortController();
+  const fetch = t.mock.method(globalThis, 'fetch', async () => {
+    setTimeout(() => controller.abort(), 10);
+    return new Response(null, { status: 429, headers: { 'Retry-After': '60' } });
+  });
+  const items = [{ publicId: 'p', version: 'v1', thumbnailUrl: '/thumb' }];
+  const store = {
+    open: async () => ({ keys: async () => [], delete: async () => false, put: async () => {} }),
+  };
+  await assert.rejects(
+    syncPhotos(items, controller.signal, () => {}, store),
+    { name: 'AbortError' },
+  );
+  assert.equal(fetch.mock.callCount(), 1);
+});
+
+function photoBatch(size: number, prefix = '/thumb/') {
+  return Array.from({ length: size }, (_, index) => ({
+    publicId: String(index),
+    version: 'v1',
+    thumbnailUrl: prefix + index,
+  }));
+}
+
+function imageResponse(status = 200) {
+  return new Response('photo', { status, headers: { 'Content-Type': 'image/webp' } });
+}
+
+function runBatch(
+  items: ReturnType<typeof photoBatch>,
+  put: (path: string, response: Response) => Promise<void>,
+  progress = (_saved: number, _total: number) => {},
+) {
+  return syncPhotos(items, new AbortController().signal, progress, {
+    open: async () => ({ keys: async () => [], delete: async () => false, put }),
+  });
+}
+
+test('hosted downloads share a start budget across all workers, including absolute URLs', async (t) => {
+  const starts: number[] = [];
+  t.mock.method(globalThis, 'fetch', async () => {
+    starts.push(Date.now());
+    return imageResponse();
+  });
+  const items = [
+    ...photoBatch(4, '/api/media/'),
+    { publicId: 'abs', version: 'v1', thumbnailUrl: 'https://example.invalid/api/media/4' },
+  ];
+  assert.equal(await runBatch(items, async () => {}), true);
+  assert.equal(starts.length, 5);
+  for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 125);
+});
+
+test('a quota failure cancels a sibling retry and keeps the original storage error', async (t) => {
+  const fetch = t.mock.method(globalThis, 'fetch', async (url: string) =>
+    url.endsWith('0')
+      ? imageResponse()
+      : new Response(null, { status: 429, headers: { 'Retry-After': '1' } }),
+  );
+  const quota = new DOMException('full', 'QuotaExceededError');
+  await assert.rejects(
+    runBatch(photoBatch(2), async () => {
+      throw quota;
+    }),
+    (error) => error === quota,
+  );
+  assert.equal(fetch.mock.callCount(), 2);
+});
+
+test('permanent failures and partial content stay out of cache without blocking other photos', async (t) => {
+  const statuses = [401, 403, 404, 206, ...Array<number>(13).fill(200)];
+  const fetch = t.mock.method(globalThis, 'fetch', async (url: string) =>
+    imageResponse(statuses[Number(url.split('/').pop())]),
+  );
+  const put = t.mock.fn(async () => {});
+  const progress = t.mock.fn((_saved: number, _total: number) => {});
+  assert.equal(await runBatch(photoBatch(statuses.length), put, progress), false);
+  assert.equal(put.mock.callCount(), 13);
+  assert.equal(fetch.mock.callCount(), 17);
+  assert.deepEqual(progress.mock.calls.at(-1)?.arguments, [13, 17]);
+});
+
+test('repeated throttling and excessive Retry-After values stop the queue', async (t) => {
+  for (const [value, expected] of [
+    ['0', 3],
+    ['9999999999', 1],
+    [new Date(Date.now() + 3600000).toUTCString(), 1],
+  ] as const) {
+    const fetch = t.mock.method(
+      globalThis,
+      'fetch',
+      async () => new Response(null, { status: 429, headers: { 'Retry-After': value } }),
+    );
+    const put = t.mock.fn(async () => {});
+    assert.equal(await runBatch(photoBatch(8, '/api/media/'), put), false);
+    assert.equal(fetch.mock.callCount(), expected);
+    assert.equal(put.mock.callCount(), 0);
+    fetch.mock.restore();
+  }
+});
+
+test('request timeouts and service outages are retried with a finite budget', async (t) => {
+  for (const status of [408, 500, 503]) {
+    const fetch = t.mock.method(
+      globalThis,
+      'fetch',
+      async () => new Response(null, { status, headers: { 'Retry-After': '0' } }),
+    );
+    assert.equal(await runBatch(photoBatch(1), async () => {}), false);
+    assert.equal(fetch.mock.callCount(), 3);
+    fetch.mock.restore();
+  }
+});

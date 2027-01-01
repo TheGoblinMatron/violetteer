@@ -2,7 +2,7 @@ import type { Records } from '../../shared/offline.ts';
 import { refreshRecords, permitted, restorable, type Identity } from './download.ts';
 
 import { createReader } from './reader.ts';
-import { keyFor, photoCache, syncPhotos, transact } from './storage.ts';
+import { downloadable, keyFor, photoCache, syncPhotos, transact } from './storage.ts';
 
 type Mode = 'data' | 'photos';
 type Settings = { account: string; photos: boolean };
@@ -10,6 +10,7 @@ type Status = {
   phase: 'idle' | 'records' | 'photos' | 'ready' | 'storage' | 'error' | 'incomplete' | 'paused';
   count: number;
   total: number;
+  missing: number;
   online: boolean;
   loading: boolean;
   signedOut: boolean;
@@ -42,6 +43,7 @@ const channel = syncChannel();
 let current: Status = {
   count: 0,
   total: 0,
+  missing: 0,
   full: false,
   phase: 'idle',
   online: navigator.onLine,
@@ -95,11 +97,13 @@ async function restore() {
           (await (await caches.open(photoCache)).keys()).map((r) => new URL(r.url).pathname),
         );
         if (version !== generation) return;
-        const items = data.photos?.items || [];
+        const inventory = data.photos?.items || [];
+        const items = downloadable(inventory);
         const count = items.filter((item) => keys.has(keyFor(item))).length;
         publish({
           count,
           total: items.length,
+          missing: inventory.length - items.length,
           phase: data.photos && count === items.length ? 'ready' : 'paused',
         });
       } else publish({ phase: 'ready' });
@@ -110,7 +114,11 @@ async function restore() {
     if (version === generation) publish({ loading: false, preference: preferenceFor() });
   }
 }
-restore();
+
+// A reload can interrupt the IndexedDB transaction after the logout marker
+// is written. Resume the same idempotent cleanup even without a network.
+if (current.signedOut) configure(null, null, 'logout');
+else restore();
 
 function cancel() {
   generation++;
@@ -143,6 +151,7 @@ export async function configure(
     phase: 'idle',
     count: 0,
     total: 0,
+    missing: 0,
     signedOut: signOut || current.signedOut,
     ...(!keep && { read: null, meta: null, full: false }),
   });
@@ -234,9 +243,9 @@ async function refresh(settings: Settings, signal: AbortSignal, user: Identity, 
   onRecords();
   channel?.postMessage('records');
   if (settings.photos && full && data.photos) {
-    const complete = await syncPhotos(data.photos.items, signal, (count, total) => {
-      if (!signal.aborted && (count < 10 || count % 25 === 0 || count === total || total !== current.total))
-        publish({ count, total });
+    const inventory = data.photos.items;
+    const complete = await syncPhotos(inventory, signal, (count, total) => {
+      if (!signal.aborted) publish({ count, total, missing: inventory.length - total });
     });
     signal.throwIfAborted();
     publish({ phase: complete ? 'ready' : 'incomplete' });
