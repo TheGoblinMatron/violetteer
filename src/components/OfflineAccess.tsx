@@ -13,14 +13,14 @@ import {
   Switch,
   Tooltip,
   Typography,
-} from '@mui/material';
+} from '../design-system/index.ts';
 import {
   CloudDoneOutlined,
   CloudOffOutlined,
   CloudSyncOutlined,
   CloudOutlined,
   WarningAmber,
-} from '@mui/icons-material';
+} from '../design-system/icons.ts';
 import { Link } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.ts';
 import { configure, sync } from '../offline/sync.ts';

@@ -87,7 +87,11 @@ function createVioletTheme(mode: 'light' | 'dark') {
           text: { '&.MuiButton-colorPrimary:hover': { backgroundColor: wash } },
         },
       },
-      MuiTab: { styleOverrides: { root: { textTransform: 'none', fontWeight: 600 } } },
+      MuiTab: {
+        styleOverrides: {
+          root: { textTransform: 'none', fontWeight: 600, '&.Mui-focusVisible': { outlineOffset: -4 } },
+        },
+      },
       MuiTabs: { styleOverrides: { indicator: { height: 3 } } },
       MuiOutlinedInput: {
         styleOverrides: { root: { borderRadius: 9 }, notchedOutline: { borderColor: 'var(--stroke)' } },
@@ -133,7 +137,7 @@ export function themeVariables({ palette }: Theme) {
     '--rule': palette.outline,
     '--wash': palette.action.selected,
     '--stroke': dark ? '#8c9f96' : '#90839d',
-    '--highlight': dark ? '#865c14' : '#ffe298',
+    '--highlight': dark ? '#61420c' : '#ffe298',
     '--success': palette.success.main,
     '--success-surface': dark ? '#204037' : '#e9f7f0',
     '--error-surface': dark ? '#562927' : '#ffeded',

@@ -18,6 +18,10 @@ for (const theme of [lightTheme, darkTheme]) {
       }
       assert.ok(getContrastRatio(tokens['--stroke'], surface) >= 3, surface);
     }
+    // Review choices change the inherited text color on hover and selection.
+    for (const ink of [tokens['--plum'], tokens['--ink']]) {
+      assert.ok(getContrastRatio(ink, tokens['--highlight']) >= 4.5);
+    }
     assert.equal(tokens['--plum'], palette.primary.main);
     assert.ok(getContrastRatio(tokens['--success'], tokens['--success-surface']) >= 4.5);
     assert.ok(getContrastRatio(tokens['--ink'], tokens['--error-surface']) >= 4.5);

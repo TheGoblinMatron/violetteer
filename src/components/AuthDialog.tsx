@@ -136,14 +136,14 @@ export default function AuthDialog({
   return (
     <Dialog open={open} onClose={handleClose} maxWidth="xs" fullWidth>
       {/* Tabs for switching between Login and Register */}
-      <DialogTitle sx={{ pb: 0 }}>
+      <DialogTitle sx={{ pb: 0, px: { xs: 1, sm: 3 } }}>
         <Tabs
           value={tab}
           onChange={(e, newValue) => {
             setTab(newValue);
             setError(''); // Clear errors when switching tabs
           }}
-          centered
+          variant="fullWidth"
         >
           <Tab label="Sign In" />
           <Tab label="Create Account" />
