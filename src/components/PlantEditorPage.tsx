@@ -9,6 +9,7 @@ import {
   Paper,
   Button,
   TextField,
+  DateField,
   Box,
   MenuItem,
   Typography,
@@ -33,6 +34,13 @@ const habitOptions = [
 ];
 
 type Props = { onSave: Plants['savePlant'] };
+
+// Imported text that a native date input would hide must stay visible and editable.
+function isLegacyDate(value?: string | null) {
+  if (!value) return false;
+  const date = new Date(value + 'T00:00:00Z');
+  return Number.isNaN(date.getTime()) || date.toISOString().slice(0, 10) !== value;
+}
 
 export default function PlantEditorPage({ onSave }: Props) {
   const { id } = useParams();
@@ -101,6 +109,8 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
   // Admin authority survives expiry. Never submit blanks for fields that the
   // server omitted from an existing record.
   const identityOnly = !!plant && !fullCatalog;
+  const legacyDate = isLegacyDate(plant?.regDate);
+  const RegistrationDate = legacyDate ? TextField : DateField;
   const protectedName =
     !!plant && (!!plant.regNum || !!plant.names?.additional.some((form) => form.kind === 'cyrillic'));
   const converted = !!plant?.alias && plant.alias === plant.name;
@@ -192,12 +202,12 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
             />
 
             {!identityOnly && (
-              <TextField
+              <RegistrationDate
                 label="Registration Date"
                 value={formData.regDate}
                 onChange={handleChange('regDate')}
                 fullWidth
-                helperText="e.g., 1982-08-12"
+                helperText={legacyDate ? 'Existing date as recorded' : 'Type a date or use the calendar.'}
               />
             )}
           </Box>

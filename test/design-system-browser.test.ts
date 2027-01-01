@@ -31,7 +31,7 @@ test(
     await once(server, 'listening');
     const address = server.address();
     assert.ok(address && typeof address !== 'string');
-    const page = await browser.newPage({ reducedMotion: 'reduce', serviceWorkers: 'block' });
+    const page = await browser.newPage({ locale: 'en-US', reducedMotion: 'reduce', serviceWorkers: 'block' });
     page.setDefaultTimeout(6000);
     const origin = `http://127.0.0.1:${address.port}`;
     const focused = (id: string) => page.locator('#' + id + ':focus').waitFor();
@@ -127,7 +127,7 @@ test(
     await focused('confirm');
 
     await t.test('catalog editor navigation, saves, access and plant note focus', async () => {
-      const plant = { id: 1, name: 'Violet', photos: [], plantTags: [] };
+      const plant = { id: 1, name: 'Violet', regDate: '1982-08-12', photos: [], plantTags: [] };
       const userPlant = { id: 2, catalogPlantId: plant.id, catalogPlant: plant };
       const lists = ['Collection', 'Favorites'].map((name, index) => ({
         id: index + 1,
@@ -180,12 +180,32 @@ test(
       app.get('/api/plants/2', (_req, res) => res.json({ ...plant, id: 2, name: 'New Violet' }));
       await create.click();
       await name.fill('New Violet');
+      const registrationDate = page.getByLabel('Registration Date');
+      assert.equal(await registrationDate.getAttribute('type'), 'date');
+      assert.equal(await registrationDate.inputValue(), '');
+      const dateColor = () =>
+        registrationDate.evaluate((input: HTMLInputElement) => getComputedStyle(input).color);
+      const hintColor = await dateColor();
+      if (engine === 'chromium') {
+        await registrationDate.focus();
+        await page.keyboard.type('08121982');
+        assert.equal(await registrationDate.inputValue(), '1982-08-12');
+        await registrationDate.evaluate((input: HTMLInputElement) => input.showPicker());
+        await page.keyboard.press('Escape');
+      } else {
+        await registrationDate.fill('1982-08-12');
+      }
+      await registrationDate.blur();
+      assert.notEqual(await dateColor(), hintColor);
       await submit.click();
       await page.getByText(/Could not save changes/).waitFor();
       assert.equal(await name.inputValue(), 'New Violet');
+      assert.equal(await registrationDate.inputValue(), '1982-08-12');
       const post = page.waitForRequest('**/api/plants');
       await submit.click();
-      assert.equal((await post).postDataJSON().name, 'New Violet');
+      const payload = (await post).postDataJSON();
+      assert.equal(payload.name, 'New Violet');
+      assert.equal(payload.regDate, '1982-08-12');
       await page.waitForURL(origin + '/plant/2');
       assert.equal(attempts, 2);
       await page.goBack();
@@ -212,6 +232,10 @@ test(
       assert.equal(await name.inputValue(), plant.name);
       await page.reload();
       await name.waitFor();
+      assert.equal(await registrationDate.inputValue(), plant.regDate);
+      await registrationDate.fill('');
+      await registrationDate.blur();
+      assert.equal(await dateColor(), hintColor);
       for (const width of [320, 1280]) {
         await page.setViewportSize({ width, height: 820 });
         await page.emulateMedia({ colorScheme: width === 320 ? 'dark' : 'light' });
@@ -229,9 +253,13 @@ test(
       await save.click();
       const update = await put;
       assert.equal(update.method(), 'PUT');
+      assert.equal(update.postDataJSON().regDate, '');
       assert.equal(update.postDataJSON().hybridizer, 'Test grower');
       await page.waitForURL(origin + '/plant/1');
 
+      plant.regDate = '1982';
+      await page.goto(origin + '/plant/1/edit');
+      assert.equal(await registrationDate.inputValue(), '1982');
       await page.goto(origin + '/plant/404/edit');
       await page.getByText('Cultivar not found').waitFor();
       assert.equal(await save.count(), 0);
@@ -240,6 +268,7 @@ test(
       await page.goto(origin + '/plant/1/edit');
       await name.waitFor();
       assert.equal(await page.getByLabel('Hybridizer').count(), 0);
+      assert.equal(await registrationDate.count(), 0);
       await page.getByLabel('AVSA Registration Number').fill('789');
       const identity = page.waitForRequest('**/api/plants/1');
       await save.click();

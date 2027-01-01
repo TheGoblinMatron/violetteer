@@ -1,7 +1,7 @@
 import { MemoryRouter, useLocation } from 'react-router-dom';
 import { useState } from 'react';
 import { DesignProvider } from '../src/design-system/DesignProvider.tsx';
-import { Alert, Box, Button, Chip, TextField } from '../src/design-system/index.ts';
+import { Alert, Box, Button, Chip, DateField, TextField } from '../src/design-system/index.ts';
 import LandingPage from '../src/components/LandingPage.tsx';
 import '../src/index.css';
 
@@ -15,6 +15,7 @@ export default function Preview() {
 
 function Gallery() {
   const [mode, setMode] = useState<'light' | 'dark'>('light');
+  const [date, setDate] = useState('');
   const { pathname } = useLocation();
   const next = mode === 'light' ? 'dark' : 'light';
   return (
@@ -30,6 +31,12 @@ function Gallery() {
           </Button>
           <Chip label="Bloom color" />
           <TextField size="small" label="Cultivar" />
+          <DateField
+            size="small"
+            label="Registration Date"
+            value={date}
+            onChange={(event) => setDate(event.target.value)}
+          />
           <output aria-live="polite">{pathname}</output>
         </Box>
       </Box>
