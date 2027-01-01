@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node --watch --env-file-if-exists=.env scripts/dev.js",
+    "dev:ui": "vite",
     "start": "node server/index.js",
     "db:deploy": "prisma migrate deploy",
     "server": "nodemon --env-file=.env server/index.js",
