@@ -14,9 +14,9 @@ Start with [AGENTS.md](AGENTS.md) for the requirements map, code entry points, d
 
 Set up a local development `.env` and PostgreSQL database in the primary checkout once (steps 2–3 below). Keep live credentials out of that file. Use the **Violetteer** local environment in Codex for new worktrees from a branch containing this setup.
 
-Codex runs `node scripts/setup-worktree.js` on creation. It installs locked dependencies with lifecycle scripts disabled, rebuilds only the Prisma packages used by CI, generates the client and copies the primary checkout's `.env` into the worktree with owner-only permissions. Review dependency changes with the installation skill before using them in automatic setup. Choose **Run** or type `npm run dev`.
+Codex runs `node scripts/setup-worktree.ts` on creation. It installs locked dependencies with lifecycle scripts disabled, rebuilds only the Prisma packages used by CI, generates the client and copies the primary checkout's `.env` into the worktree with owner-only permissions. Review dependency changes with the installation skill before using them in automatic setup. Choose **Run** or type `npm run dev`.
 
-If the primary checkout has no `.env`, setup warns and skips the copy. After creating it, rerun `node scripts/setup-worktree.js` in the linked worktree. Reruns preserve existing `.env` files and skip installation when `node_modules` exists. Copies are independent, so later edits do not sync.
+If the primary checkout has no `.env`, setup warns and skips the copy. After creating it, rerun `node scripts/setup-worktree.ts` in the linked worktree. Reruns preserve existing `.env` files and skip installation when `node_modules` exists. Copies are independent, so later edits do not sync.
 
 For a shared local demo database, keep synthetic catalog images in `demo-photos.local/` at the primary checkout root. Setup links this optional directory into each worktree without replacing existing files. Vite serves these files at `/demo-photos.local/` during development without requiring sign-in. Use only non-sensitive test images here. Git ignores the directory and the production build excludes it.
 
@@ -39,6 +39,12 @@ Leave `RESEND_API_KEY` unset for local development. Verification and password re
 
 The npm overrides select patched versions of `effect` and `mysql2` where Prisma 7.10.1 pins earlier releases. Recheck both overrides on the next Prisma update.
 
+## TypeScript
+
+Node runs the server, tests and maintenance scripts directly from `.ts` files. Use explicit extensions for relative imports, `import type` for types and TypeScript syntax that Node can strip. Vite handles the React `.tsx` files. The shared JSON response types live in `shared/api.ts`.
+
+Some historical scripts target tables and columns removed by later migrations. Their types in `prisma/legacy.ts` describe those earlier schemas. A successful type check does not make those scripts safe to run against the current database. Keep the stale-schema guards in place.
+
 ## Prototype catalog access
 
 Apply the migrations and regenerate the client before starting the API. A signed-in account defaults to free catalog access. Full catalog access requires a server-managed `CatalogGrant` for the account with `startsAt <= now < expiresAt` and no `revokedAt`. The prototype has no billing or grant-management endpoint. The test suite creates temporary grants independently of membership and administrator privileges.
@@ -49,11 +55,12 @@ The API filters both original and thumbnail URLs. Existing public-read objects a
 
 | Command | Coverage |
 | --- | --- |
-| `npm test` | Prisma client generation, Node tests under `test/**/*.test.js` and the authorization helper smoke checks |
+| `npm test` | Prisma client generation, Node tests under `test/**/*.test.ts` and the authorization helper smoke checks |
 | `CATALOG_ROUTE_TESTS=1 npm test` | Also runs HTTP checks with a temporary PostgreSQL cluster. Requires `initdb` and `pg_ctl` on PATH and permission to create local sockets |
-| `node scripts/test-auth-helpers.mjs` | Authorization helpers alone, with no dependency setup |
-| `npm run build` | Vite production build of the frontend |
+| `node scripts/test-auth-helpers.ts` | Authorization helpers alone, with no dependency setup |
+| `npm run typecheck` | Generate the Prisma client and check the whole repository with strict TypeScript |
+| `npm run build` | Run the type check and build the frontend with Vite |
 | `npm run lint` | Repository-wide ESLint checks, including existing violations |
 | `./node_modules/.bin/prisma validate` | Prisma schema validation with `DATABASE_URL` set |
 
-Keep database inspection scripts separate from automated tests. In particular, `test-prisma.js` reads and prints every plant.
+Keep database inspection scripts separate from automated tests. In particular, `test-prisma.ts` reads and prints every plant.

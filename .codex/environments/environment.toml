@@ -2,7 +2,7 @@ version = 1
 name = "Violetteer"
 
 [setup]
-script = "node scripts/setup-worktree.js"
+script = "node scripts/setup-worktree.ts"
 
 [[actions]]
 name = "Run"

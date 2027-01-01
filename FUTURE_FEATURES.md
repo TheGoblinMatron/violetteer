@@ -36,7 +36,7 @@ model User {
    - Migrate existing `isAdmin: true` users to `roles: ["admin"]`
    - Remove `isAdmin` field
 
-2. **Better Auth Configuration** (`server/lib/auth.js`)
+2. **Better Auth Configuration** (`server/lib/auth.ts`)
    ```javascript
    user: {
      additionalFields: {
@@ -48,7 +48,7 @@ model User {
    },
    ```
 
-3. **Auth Context** (`src/context/AuthContext.jsx`)
+3. **Auth Context** (`src/context/AuthContext.tsx`)
    ```javascript
    const value = {
      user: session?.user ?? null,
@@ -63,7 +63,7 @@ model User {
    - Replace `isAdmin` checks with `hasRole('admin')`
    - Add role-specific UI elements (e.g., hybridizer badge on plants they created)
 
-5. **Backend Middleware** (`server/middleware/auth.js`)
+5. **Backend Middleware** (`server/middleware/auth.ts`)
    ```javascript
    export const requireRole = (role) => (req, res, next) => {
      if (!req.user?.roles?.includes(role)) {

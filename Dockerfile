@@ -3,8 +3,8 @@ RUN apt-get update && apt-get install -y --no-install-recommends openssl ca-cert
     && rm -rf /var/lib/apt/lists/*
 WORKDIR /app
 COPY package.json package-lock.json .npmrc ./
-COPY prisma.config.js ./
-COPY prisma/schema.prisma prisma/database-url.js ./prisma/
+COPY prisma.config.ts ./
+COPY prisma/schema.prisma prisma/database-url.ts ./prisma/
 # Keep the repository's install-script denylist. Only rebuild runtime dependencies.
 RUN npm ci --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm rebuild --ignore-scripts=false @prisma/engines prisma \
@@ -18,4 +18,4 @@ COPY deploy/with-db.sh ./deploy/with-db.sh
 ENV NODE_ENV=production PORT=8080
 USER node
 EXPOSE 8080
-CMD ["sh", "deploy/with-db.sh", "node", "server/index.js"]
+CMD ["sh", "deploy/with-db.sh", "node", "server/index.ts"]
