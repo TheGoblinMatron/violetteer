@@ -100,7 +100,7 @@ function AppContent() {
 
   const handleAddCatalogPlantToList = async (listId: number, catalogPlantId: number) => {
     const userPlant = await findOrCreateUserPlant(catalogPlantId);
-    if (userPlant) await addUserPlantToList(listId, userPlant.id);
+    return userPlant ? addUserPlantToList(listId, userPlant.id) : false;
   };
 
   const handleCreateCustomUserPlantAndAddToList = async (

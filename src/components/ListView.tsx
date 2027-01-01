@@ -1,4 +1,4 @@
-import type { PlantList, ListEntry, CatalogPlant, UserPlantFields } from '../../shared/api.ts';
+import type { PlantList, ListEntry, CatalogPlant } from '../../shared/api.ts';
 import type { ListActions, UserPlants, CreateCustomPlant } from './props.ts';
 // ListView.tsx - Display plants in a specific list
 import { Container, Typography, Box, IconButton, TextField, Button, Chip } from '../design-system/index.ts';
@@ -70,14 +70,6 @@ export default function ListView({
     setShowAddPlantDialog(true);
   };
 
-  const handleAddExisting = async (listId: number, catalogPlantId: number) => {
-    await onAddToList(listId, catalogPlantId);
-  };
-
-  const handleCreateNew = async (customData: Partial<UserPlantFields>, listId: number) => {
-    await onCreateCustomPlant(customData, listId);
-  };
-
   if (list.listPlants.length === 0) {
     return (
       <Container maxWidth="lg">
@@ -127,8 +119,8 @@ export default function ListView({
           allPlants={allPlants}
           allPlantsLoading={allPlantsLoading}
           onClose={() => setShowAddPlantDialog(false)}
-          onAddExisting={handleAddExisting}
-          onCreateNew={handleCreateNew}
+          onAddExisting={onAddToList}
+          onCreateNew={onCreateCustomPlant}
         />
       </Container>
     );
@@ -279,8 +271,8 @@ export default function ListView({
         allPlants={allPlants}
         allPlantsLoading={allPlantsLoading}
         onClose={() => setShowAddPlantDialog(false)}
-        onAddExisting={handleAddExisting}
-        onCreateNew={handleCreateNew}
+        onAddExisting={onAddToList}
+        onCreateNew={onCreateCustomPlant}
       />
 
       {/* Print Labels Dialog */}

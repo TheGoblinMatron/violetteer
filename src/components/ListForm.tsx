@@ -4,7 +4,7 @@ import type { Lists, ListActions } from './props.ts';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.ts';
 
-import { useState } from 'react';
+import { useState, useRef } from 'react';
 import {
   Alert,
   Container,
@@ -46,7 +46,7 @@ function ListFieldsForm({
   formData: Fields;
   setFormData: (fields: Fields) => void;
 }) {
-  const handleChange = (field: keyof typeof formData) => (event: { target: { value: string } }) => {
+  const handleChange = (field: 'name' | 'description') => (event: { target: { value: string } }) => {
     setFormData({ ...formData, [field]: event.target.value });
   };
 
@@ -132,6 +132,8 @@ function Editor({
   const { readOnly } = useAuth();
   const navigate = useNavigate();
   const { state } = useLocation();
+  const form = useRef<HTMLFormElement>(null);
+  const [partialList, setPartialList] = useState<number>();
   const [fields, setFields] = useState(() => initialFields(list));
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
@@ -147,7 +149,7 @@ function Editor({
     }
     setSaving(true);
     if (await deleteList(list.id)) {
-      navigate('/', { replace: true });
+      if (form.current) navigate('/', { replace: true });
       return;
     }
     setError('Could not delete the list. Try again.');
@@ -164,7 +166,7 @@ function Editor({
     setConfirmingDelete(false);
     if (list) {
       if (await updateList({ ...fields, name, id: list.id })) {
-        returnToSource();
+        if (form.current) returnToSource();
       } else {
         setError('Could not save changes. Check that the name is unique and try again.');
         setSaving(false);
@@ -178,16 +180,28 @@ function Editor({
       return;
     }
     if (state?.plantId) {
-      await onAddToList(created.id, state.plantId);
-      navigate(-1);
-    } else {
+      const added = await onAddToList(created.id, state.plantId);
+      if (!added) {
+        setPartialList(created.id);
+        return;
+      }
+      if (form.current) navigate(-1);
+    } else if (form.current) {
       navigate('/list/' + created.id, { replace: true });
     }
   }
 
+  if (partialList)
+    return (
+      <Container maxWidth="sm">
+        <Alert severity="warning">List created, but the plant could not be added.</Alert>
+        <Button onClick={() => navigate(`/list/${partialList}`, { replace: true })}>Open List</Button>
+      </Container>
+    );
+
   return (
     <Container maxWidth="sm">
-      <Paper component="form" onSubmit={submit} sx={{ p: { xs: 2, sm: 4 } }}>
+      <Paper component="form" ref={form} onSubmit={submit} sx={{ p: { xs: 2, sm: 4 } }}>
         <Typography component="h1" variant="h4" gutterBottom>
           {list ? 'Edit List' : 'Create New List'}
         </Typography>
@@ -196,7 +210,13 @@ function Editor({
         )}
         {readOnly && <Alert severity="info">Reconnect to {list ? 'edit' : 'create'} a list.</Alert>}
         <Box component="fieldset" disabled={saving || readOnly} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
-          <ListFieldsForm formData={fields} setFormData={setFields} />
+          <ListFieldsForm
+            formData={fields}
+            setFormData={(next) => {
+              setConfirmingDelete(false);
+              setFields(next);
+            }}
+          />
         </Box>
         {error && (
           <Alert severity="error" sx={{ mt: 2 }}>

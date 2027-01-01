@@ -150,9 +150,12 @@ test(
       };
       session = admin;
       let pendingRefresh: Promise<void> | undefined;
+      let staleSnapshot: typeof lists | undefined;
       app.get('/api/lists', async (_req, res) => {
+        const snapshot = staleSnapshot;
+        staleSnapshot = undefined;
         await pendingRefresh;
-        res.json(lists);
+        res.json(snapshot ?? lists);
       });
       app.get('/api/user-plants', (_req, res) => res.json([userPlant]));
       app.get('/api/plants/all', (_req, res) => res.json([plant]));
@@ -327,8 +330,10 @@ test(
           const list = { ...req.body, id: attempts + 1, listPlants: [] };
           lists.push(list);
           // Show the saved list through the pending read before returning the create response.
-          refresh();
-          await tab.waitFor();
+          if (attempts === 2) {
+            refresh();
+            await tab.waitFor();
+          }
           res.json(list);
         });
         // A membership change starts a refresh while the collector creates a new list.
@@ -382,6 +387,39 @@ test(
         await createList.click();
         assert.equal((await addPlant).method(), 'POST');
         await page.waitForURL(origin + '/plant/1');
+
+        app.post('/api/lists/5/user-plants/2', (_req, res) => res.sendStatus(500));
+        await fromPlant.click();
+        await title.fill('New arrivals');
+        await createList.click();
+        await page.getByText(/List created, but the plant could not be added/).waitFor();
+        assert.equal(await createList.count(), 0);
+        await page.getByRole('button', { name: 'Open List' }).click();
+        await page.waitForURL(origin + '/list/5');
+        assert.equal(attempts, 4);
+      });
+
+      await t.test('a stale membership refresh cannot erase a newly saved list', async () => {
+        await page.goto(origin + '/plant/1');
+        const toggle = page.getByRole('button', { name: 'Remove from Collection' });
+        await toggle.waitFor();
+        let release!: () => void;
+        pendingRefresh = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        staleSnapshot = lists.slice();
+        const read = page.waitForRequest('**/api/lists');
+        await toggle.click();
+        await read;
+        await page.getByTitle('Create new list').click();
+        await page.getByRole('textbox', { name: 'List Name' }).fill('Last saved');
+        await page.getByRole('button', { name: 'Create List', exact: true }).click();
+        await page.waitForURL(origin + '/list/6');
+        const retry = page.waitForRequest('**/api/lists');
+        release();
+        await retry;
+        await page.getByRole('tab', { name: 'Last saved', selected: true }).waitFor();
+        await page.getByText(/This list is empty/).waitFor();
       });
 
       await t.test('list settings reuse the full-page form and preserve drafts on errors', async () => {
@@ -437,6 +475,25 @@ test(
         await save.click();
         await page.waitForURL(origin + '/list/9');
         await page.getByRole('tab', { name: 'Summer', selected: true }).waitFor();
+        let deletes = 0;
+        app.delete('/api/lists/9', (_req, res) => {
+          if (++deletes === 1) return res.sendStatus(500);
+          res.json({ message: 'Deleted' });
+        });
+        await settings.click();
+        const confirm = page.getByRole('button', { name: 'Confirm Delete' });
+        await remove.click();
+        await title.fill('Keep this');
+        assert.equal(await confirm.count(), 0);
+        await remove.click();
+        await confirm.click();
+        await page.getByText(/Could not delete/).waitFor();
+        assert.equal(await title.inputValue(), 'Keep this');
+        await remove.click();
+        await confirm.click();
+        await page.waitForURL(origin + '/');
+        assert.equal(await page.getByRole('tab', { name: 'Summer' }).count(), 0);
+        assert.equal(deletes, 2);
         await page.goto(origin + '/list/999/edit');
         await page.getByText('List not found').waitFor();
         assert.equal(await title.count(), 0);

@@ -18,7 +18,9 @@ export function afterAuth({ search, hash }: Pick<Destination, 'search' | 'hash'>
   if (!/^\/(?!\/)/.test(target) || /[\\\r\n\t]/.test(target)) return fallback;
   const url = new URL(target, 'https://local.invalid');
   if (
-    !/^\/(?:plant\/\d+|list\/\d+|user\/[^/]+|settings|admin(?:\/name-reviews)?)?\/?$/.test(url.pathname) ||
+    !/^\/(?:plant\/\d+|list\/(?:new|\d+(?:\/edit)?)|user\/[^/]+|settings|admin(?:\/name-reviews)?)?\/?$/.test(
+      url.pathname,
+    ) ||
     url.pathname.startsWith('//')
   )
     return fallback;

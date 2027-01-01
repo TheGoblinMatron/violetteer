@@ -547,6 +547,31 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     await request('paid', '/plants', 401);
   });
 
+  await t.test('only the owner can edit or delete a personal list', async () => {
+    const created = await request<PlantList>('free', '/lists', 200, 'POST', { name: 'Seedlings' });
+    const path = '/lists/' + created.id;
+    assert.equal(created.isPublic, false);
+    for (const method of ['PUT', 'DELETE']) {
+      await request(null, path, 401, method, { name: 'Other' });
+      await request('admin', path, 404, method, { name: 'Other' });
+    }
+    assert.equal((await request<PlantList>('free', path)).name, 'Seedlings');
+    const fields = { name: 'Show plants', description: 'Spring', color: '#3f51b5', isPublic: false };
+    await request('free', path, 200, 'PUT', fields);
+    const updated = await request<PlantList>('free', path);
+    assert.deepEqual(
+      {
+        name: updated.name,
+        description: updated.description,
+        color: updated.color,
+        isPublic: updated.isPublic,
+      },
+      fields,
+    );
+    await request('free', path, 200, 'DELETE');
+    await request('free', path, 404);
+  });
+
   await t.test(
     'only admins can create and edit a published cultivar, independently of paid access',
     async () => {
