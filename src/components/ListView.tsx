@@ -242,6 +242,8 @@ export default function ListView({
                 {editingNotes[listPlant.id] ? (
                   <Box>
                     <TextField
+                      autoFocus
+                      slotProps={{ htmlInput: { 'aria-label': 'Plant notes' } }}
                       fullWidth
                       multiline
                       rows={2}
@@ -283,6 +285,7 @@ export default function ListView({
                     <IconButton
                       size="small"
                       disabled={readOnly}
+                      aria-label="Edit plant notes"
                       onClick={() => handleStartEditNotes(listPlant.id, customNotes)}
                       sx={{ p: 0.25, ml: 0.5 }}
                     >

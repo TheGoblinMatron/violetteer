@@ -62,7 +62,7 @@ export default function ResetPasswordPage() {
           </h1>
           <p>Use a password you don’t use anywhere else.</p>
           {error && <Alert severity="error">{error}</Alert>}
-          <PasswordField label="New password" newPassword disabled={loading} />
+          <PasswordField label="New password" autoFocus newPassword disabled={loading} />
           <PasswordField name="confirm" label="Confirm new password" newPassword disabled={loading} />
           <Button size="large" variant="contained" type="submit" disabled={loading}>
             {loading ? 'Resetting…' : 'Reset password'}

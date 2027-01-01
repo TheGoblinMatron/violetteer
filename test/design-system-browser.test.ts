@@ -8,7 +8,7 @@ import express from 'express';
 // Like the offline lifecycle suite, use an existing browser installation.
 const engine = process.env.DESIGN_BROWSER;
 test(
-  'home actions retain contrast and navigate to the correct account page across theme changes',
+  'home action contrast and initial focus across account and plant forms',
   { skip: !engine },
   async (t) => {
     assert.ok(engine && ['chromium', 'firefox', 'webkit'].includes(engine));
@@ -16,8 +16,13 @@ test(
     const browser = await playwright[engine].launch();
     t.after(() => browser.close());
     const app = express();
-    app.get('/api/auth/get-session', (_req, res) => res.json(null));
+    let session: object | null = null;
+    app.get('/api/auth/get-session', (_req, res) => res.json(session));
+    app.post('/api/auth/request-password-reset', (_req, res) => res.json({ status: true }));
     app.use(express.static('dist', { dotfiles: 'allow' }));
+    app.get(['/reset-password', '/plant/1', '/list/1'], (_req, res) =>
+      res.sendFile('index.html', { root: 'dist', dotfiles: 'allow' }),
+    );
     const server = app.listen(0, '127.0.0.1');
     t.after(() => {
       server.close();
@@ -28,7 +33,9 @@ test(
     assert.ok(address && typeof address !== 'string');
     const page = await browser.newPage({ reducedMotion: 'reduce', serviceWorkers: 'block' });
     page.setDefaultTimeout(6000);
-    await page.goto(`http://127.0.0.1:${address.port}/?q=violet`);
+    const origin = `http://127.0.0.1:${address.port}`;
+    const focused = (id: string) => page.locator('#' + id + ':focus').waitFor();
+    await page.goto(origin + '/?q=violet');
     const signIn = page.getByRole('link', { name: 'Sign in', exact: true });
     const register = page.getByRole('link', { name: 'Create a free account' });
     await register.waitFor();
@@ -79,7 +86,7 @@ test(
           );
           await page.keyboard.press('Enter');
           await page.waitForURL('**' + expected + '?q=violet');
-          await page.getByLabel('Email', { exact: true }).waitFor();
+          await focused(action === register ? 'name' : 'email');
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
           const password = page.locator('input[name=password]');
           await page.getByRole('button', { name: 'Show password' }).click();
@@ -91,5 +98,81 @@ test(
         }
       }
     }
+
+    await page.setViewportSize({ width: 390, height: 820 });
+    await signIn.first().click();
+    await focused('email');
+    await page.getByText('Create a free account').click();
+    await focused('name');
+    await page.keyboard.press('Tab');
+    await focused('email');
+    await page.getByRole('link', { name: 'Sign in' }).click();
+    await focused('email');
+    await page.getByText('Forgot password?').click();
+    await focused('email');
+    await page.keyboard.type('test@example.invalid');
+    await page.keyboard.press('Enter');
+    await page.getByText('try again').click();
+    await focused('email');
+
+    await page.goto(origin + '/reset-password');
+    await page.getByRole('alert').waitFor();
+    assert.equal(await page.locator('input').count(), 0);
+    await page.goto(origin + '/reset-password?token=synthetic');
+    await focused('password');
+    await page.keyboard.type('first-value');
+    await page.locator('#confirm').fill('other-value');
+    await page.keyboard.press('Enter');
+    await page.getByText('Passwords do not match.').waitFor();
+    await focused('confirm');
+
+    await t.test('cultivar creation and shared plant notes focus the selected editor', async () => {
+      const plant = { id: 1, name: 'Violet', photos: [], plantTags: [] };
+      const userPlant = { id: 2, catalogPlantId: plant.id, catalogPlant: plant };
+      const lists = ['Collection', 'Favorites'].map((name, index) => ({
+        id: index + 1,
+        name,
+        listPlants: [{ id: index + 10, userPlantId: userPlant.id, userPlant }],
+      }));
+      session = {
+        catalog: { full: true, expiresAt: new Date(Date.now() + 3600000) },
+        session: { id: 'synthetic', expiresAt: new Date(Date.now() + 3600000) },
+        user: { isAdmin: true, id: 'collector', name: 'Tester', email: 'test@example.invalid' },
+      };
+      app.get('/api/lists', (_req, res) => res.json(lists));
+      app.get('/api/user-plants', (_req, res) => res.json([userPlant]));
+      app.get('/api/plants/all', (_req, res) => res.json([plant]));
+      app.get('/api/plants/1', (_req, res) => res.json(plant));
+      app.get('/api/tags', (_req, res) => res.json([]));
+      app.get('/api/plants', (_req, res) =>
+        res.json({ plants: [plant], total: 1, totalPages: 1, page: 1, limit: 20 }),
+      );
+      await page.goto(origin);
+      const create = page.getByRole('button', { name: 'Add plant' });
+      await create.press('Enter');
+      await page.getByRole('dialog').locator('input:focus').waitFor();
+      assert.ok(
+        await page
+          .getByLabel('Cultivar Name', { exact: false })
+          .evaluate((input: HTMLInputElement) => input === document.activeElement),
+      );
+      await page.keyboard.press('Escape');
+      await page.getByRole('dialog').waitFor({ state: 'hidden' });
+
+      await page.goto(origin + '/list/1');
+      await page.getByRole('button', { name: 'Edit plant notes' }).press('Enter');
+      await page.locator('textarea:focus').waitFor();
+      await page.goto(origin + '/plant/1');
+      const add = page.getByRole('button', { name: 'Add notes...' });
+      await add.first().press('Enter');
+      await page.locator('textarea[aria-label="Notes in Collection"]:focus').waitFor();
+      assert.equal(await page.locator('textarea:visible').count(), 1);
+      await page.keyboard.type('draft');
+      await add.press('Enter');
+      await page.locator('textarea[aria-label="Notes in Favorites"]:focus').waitFor();
+      assert.equal(await page.locator('textarea:focus').inputValue(), 'draft');
+      await page.getByRole('button', { name: 'Cancel' }).click();
+      assert.equal(await add.count(), 2);
+    });
   },
 );

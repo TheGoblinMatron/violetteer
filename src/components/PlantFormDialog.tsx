@@ -167,6 +167,7 @@ function Form({ open, plant, onClose, onSubmit, onImageUploaded, photoOnly = fal
             <>
               <TextField
                 label="Cultivar Name"
+                autoFocus={!isEditing}
                 value={converted ? plant.names?.listing : formData.name}
                 disabled={protectedName}
                 onChange={handleChange('name')}
