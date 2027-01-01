@@ -1,12 +1,12 @@
-import type { PlantList, ListFields, ListEntry, CatalogPlant, UserPlantFields } from '../../shared/api.ts';
-import type { ListActions, Lists, UserPlants, CreateCustomPlant } from './props.ts';
+import type { PlantList, ListEntry, CatalogPlant } from '../../shared/api.ts';
+import type { ListActions, UserPlants, CreateCustomPlant } from './props.ts';
 // ListView.tsx - Display plants in a specific list
 import { Container, Typography, Box, IconButton, TextField, Button, Chip } from '../design-system/index.ts';
 import { Close, Edit, Save, Cancel, Public, Lock, Settings, Add, Print } from '../design-system/icons.ts';
 import { useAuth } from '../context/useAuth.ts';
 import { useState } from 'react';
 import PlantCard from './PlantCard.tsx';
-import CreateListDialog from './CreateListDialog.tsx';
+import { useNavigate } from 'react-router-dom';
 import AddPlantToListDialog from './AddPlantToListDialog.tsx';
 import PrintLabelsDialog from './PrintLabelsDialog.tsx';
 
@@ -16,8 +16,6 @@ export default function ListView({
   onRemoveFromList,
   onUpdateUserPlant,
   onAddToList,
-  onUpdateList,
-  onDeleteList,
   onCreateCustomPlant,
   lists,
   allPlantsLoading,
@@ -26,14 +24,13 @@ export default function ListView({
   allPlants: CatalogPlant[];
   allPlantsLoading: boolean;
   onUpdateUserPlant: UserPlants['updateUserPlant'];
-  onUpdateList: Lists['updateList'];
-  onDeleteList: Lists['deleteList'];
   onCreateCustomPlant: CreateCustomPlant;
 }) {
   const { fullCatalog, readOnly } = useAuth();
   const [editingNotes, setEditingNotes] = useState<Record<number, boolean>>({});
   const [notesValues, setNotesValues] = useState<Record<number, string>>({});
-  const [showEditDialog, setShowEditDialog] = useState(false);
+  const navigate = useNavigate();
+  const editList = () => navigate(`/list/${list.id}/edit`, { state: { fromApp: true } });
   const [showAddPlantDialog, setShowAddPlantDialog] = useState(false);
   const [showPrintDialog, setShowPrintDialog] = useState(false);
 
@@ -69,21 +66,8 @@ export default function ListView({
     setEditingNotes({ ...editingNotes, [listPlantId]: false });
   };
 
-  const handleUpdateList = async (listData: ListFields & { id: number }) => {
-    await onUpdateList(listData);
-    setShowEditDialog(false);
-  };
-
   const handleAddPlantClick = () => {
     setShowAddPlantDialog(true);
-  };
-
-  const handleAddExisting = async (listId: number, catalogPlantId: number) => {
-    await onAddToList(listId, catalogPlantId);
-  };
-
-  const handleCreateNew = async (customData: Partial<UserPlantFields>, listId: number) => {
-    await onCreateCustomPlant(customData, listId);
   };
 
   if (list.listPlants.length === 0) {
@@ -102,12 +86,7 @@ export default function ListView({
                 variant="outlined"
                 color={list.isPublic ? 'primary' : 'default'}
               />
-              <IconButton
-                size="small"
-                disabled={readOnly}
-                onClick={() => setShowEditDialog(true)}
-                title="Edit list settings"
-              >
+              <IconButton size="small" disabled={readOnly} onClick={editList} title="Edit list settings">
                 <Settings fontSize="small" />
               </IconButton>
             </Box>
@@ -133,15 +112,6 @@ export default function ListView({
           This list is empty. Add some plants to get started!
         </Typography>
 
-        {/* Edit List Dialog */}
-        <CreateListDialog
-          open={showEditDialog}
-          list={list}
-          onClose={() => setShowEditDialog(false)}
-          onSubmit={handleUpdateList}
-          onDelete={onDeleteList}
-        />
-
         {/* Add Plant Dialog */}
         <AddPlantToListDialog
           open={showAddPlantDialog}
@@ -149,8 +119,8 @@ export default function ListView({
           allPlants={allPlants}
           allPlantsLoading={allPlantsLoading}
           onClose={() => setShowAddPlantDialog(false)}
-          onAddExisting={handleAddExisting}
-          onCreateNew={handleCreateNew}
+          onAddExisting={onAddToList}
+          onCreateNew={onCreateCustomPlant}
         />
       </Container>
     );
@@ -171,12 +141,7 @@ export default function ListView({
               variant="outlined"
               color={list.isPublic ? 'primary' : 'default'}
             />
-            <IconButton
-              size="small"
-              disabled={readOnly}
-              onClick={() => setShowEditDialog(true)}
-              title="Edit list settings"
-            >
+            <IconButton size="small" disabled={readOnly} onClick={editList} title="Edit list settings">
               <Settings fontSize="small" />
             </IconButton>
           </Box>
@@ -299,14 +264,6 @@ export default function ListView({
         })}
       </div>
 
-      {/* Edit List Dialog */}
-      <CreateListDialog
-        open={showEditDialog}
-        list={list}
-        onClose={() => setShowEditDialog(false)}
-        onSubmit={handleUpdateList}
-      />
-
       {/* Add Plant Dialog */}
       <AddPlantToListDialog
         open={showAddPlantDialog}
@@ -314,8 +271,8 @@ export default function ListView({
         allPlants={allPlants}
         allPlantsLoading={allPlantsLoading}
         onClose={() => setShowAddPlantDialog(false)}
-        onAddExisting={handleAddExisting}
-        onCreateNew={handleCreateNew}
+        onAddExisting={onAddToList}
+        onCreateNew={onCreateCustomPlant}
       />
 
       {/* Print Labels Dialog */}

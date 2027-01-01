@@ -14,7 +14,7 @@ export type UserPlants = ReturnType<typeof useUserPlants>;
 
 export interface ListActions {
   lists: PlantList[];
-  onAddToList: (listId: number, catalogPlantId: number) => Promise<void>;
+  onAddToList: (listId: number, catalogPlantId: number) => Promise<boolean>;
   onRemoveFromList: Lists['removeUserPlantFromList'];
 }
 

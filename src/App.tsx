@@ -19,11 +19,12 @@ import type { UserPlantFields } from '../shared/api.ts';
 import { Alert, Button } from './design-system/index.ts';
 import { DesignProvider } from './design-system/DesignProvider.tsx';
 import { useEffect } from 'react';
-import { BrowserRouter, Routes, Route, useParams, useNavigate } from 'react-router-dom';
+import { BrowserRouter, Routes, Route, useParams } from 'react-router-dom';
 import AuthPage from './components/AuthPage.tsx';
 import LandingPage from './components/LandingPage.tsx';
 import Layout from './components/Layout.tsx';
 import PlantCatalog from './components/PlantCatalog.tsx';
+import { ListEditorPage } from './components/ListForm.tsx';
 import ListView from './components/ListView.tsx';
 import PlantEditorPage from './components/PlantEditorPage.tsx';
 import PlantDetail from './components/PlantDetail.tsx';
@@ -66,7 +67,6 @@ export default function App() {
  */
 function AppContent() {
   const { isAuthenticated, fullCatalog } = useAuth();
-  const navigate = useNavigate();
 
   // Use our custom hooks - all the API logic is encapsulated here
   const {
@@ -100,7 +100,7 @@ function AppContent() {
 
   const handleAddCatalogPlantToList = async (listId: number, catalogPlantId: number) => {
     const userPlant = await findOrCreateUserPlant(catalogPlantId);
-    if (userPlant) await addUserPlantToList(listId, userPlant.id);
+    return userPlant ? addUserPlantToList(listId, userPlant.id) : false;
   };
 
   const handleCreateCustomUserPlantAndAddToList = async (
@@ -121,11 +121,6 @@ function AppContent() {
     await refetchLists(); // Lists might have contained this plant
   };
 
-  const handleDeleteList = async (listId: number) => {
-    await deleteList(listId);
-    navigate('/');
-  };
-
   // Show loading while any data is being fetched
   if (listsLoading) {
     return <div>Loading...</div>;
@@ -133,8 +128,20 @@ function AppContent() {
 
   const signInPrompt = <Alert severity="info">Sign in to search the catalog and manage your plants.</Alert>;
 
+  const listEditor = isAuthenticated ? (
+    <ListEditorPage
+      lists={lists}
+      createList={createList}
+      updateList={updateList}
+      deleteList={deleteList}
+      onAddToList={handleAddCatalogPlantToList}
+    />
+  ) : (
+    signInPrompt
+  );
+
   return (
-    <Layout lists={lists} onCreateList={createList}>
+    <Layout lists={lists}>
       <Routes>
         {/* Catalog - browse all plants */}
         <Route
@@ -157,6 +164,9 @@ function AppContent() {
           }
         />
 
+        <Route path="/list/new" element={listEditor} />
+        <Route path="/list/:id/edit" element={listEditor} />
+
         {/* List view - uses URL param to find the list */}
         <Route
           path="/list/:id"
@@ -173,8 +183,6 @@ function AppContent() {
                 onRemoveFromList={removeUserPlantFromList}
                 onUpdateUserPlant={updateUserPlant}
                 onAddToList={handleAddCatalogPlantToList}
-                onUpdateList={updateList}
-                onDeleteList={handleDeleteList}
                 onCreateCustomPlant={handleCreateCustomUserPlantAndAddToList}
               />
             )
@@ -203,7 +211,6 @@ function AppContent() {
                 onRemoveFromList={removeUserPlantFromList}
                 onUpdateUserPlant={updateUserPlant}
                 onDeletePlant={handleDeletePlant}
-                onCreateList={createList}
                 getListsForPlant={getListsForPlant}
                 getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
               />
@@ -263,8 +270,6 @@ function ListViewWrapper({
   onRemoveFromList,
   onUpdateUserPlant,
   onAddToList,
-  onUpdateList,
-  onDeleteList,
   onCreateCustomPlant,
 }: Omit<React.ComponentProps<typeof ListView>, 'list'> & {
   allPlantsError: boolean;
@@ -298,8 +303,6 @@ function ListViewWrapper({
         onRemoveFromList={onRemoveFromList}
         onUpdateUserPlant={onUpdateUserPlant}
         onAddToList={onAddToList}
-        onUpdateList={onUpdateList}
-        onDeleteList={onDeleteList}
         onCreateCustomPlant={onCreateCustomPlant}
         lists={lists}
       />

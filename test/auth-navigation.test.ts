@@ -15,7 +15,13 @@ test('preserves catalog filters, repeated parameters and fragments through accou
 });
 
 test('returns to the original plant or list after sign-in', () => {
-  for (const path of ['/plant/42?view=full#photos', '/list/7?q=A%26B', '/user/rose']) {
+  for (const path of [
+    '/plant/42?view=full#photos',
+    '/list/7?q=A%26B',
+    '/list/new',
+    '/list/7/edit',
+    '/user/rose',
+  ]) {
     const login = authLink('login', local(path));
     assert.equal(afterAuth(local(login)), path);
   }

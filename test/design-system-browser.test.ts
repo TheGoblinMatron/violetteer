@@ -20,8 +20,17 @@ test(
     app.get('/api/auth/get-session', (_req, res) => res.json(session));
     app.post('/api/auth/request-password-reset', (_req, res) => res.json({ status: true }));
     app.use(express.static('dist', { dotfiles: 'allow' }));
-    app.get(['/reset-password', '/plant/1', '/plant/new', '/plant/:id/edit', '/list/1'], (_req, res) =>
-      res.sendFile('index.html', { root: 'dist', dotfiles: 'allow' }),
+    app.get(
+      [
+        '/reset-password',
+        '/plant/1',
+        '/plant/new',
+        '/plant/:id/edit',
+        '/list/1',
+        '/list/new',
+        '/list/:id/edit',
+      ],
+      (_req, res) => res.sendFile('index.html', { root: 'dist', dotfiles: 'allow' }),
     );
     const server = app.listen(0, '127.0.0.1');
     t.after(() => {
@@ -126,7 +135,7 @@ test(
     await page.getByText('Passwords do not match.').waitFor();
     await focused('confirm');
 
-    await t.test('catalog editor navigation, saves, access and plant note focus', async () => {
+    await t.test('catalog editor navigation, saves, access and plant note focus', async (t) => {
       const plant = { id: 1, name: 'Violet', regDate: '1982-08-12', photos: [], plantTags: [] };
       const userPlant = { id: 2, catalogPlantId: plant.id, catalogPlant: plant };
       const lists = ['Collection', 'Favorites'].map((name, index) => ({
@@ -140,7 +149,14 @@ test(
         user: { isAdmin: true, id: 'collector', name: 'Tester', email: 'test@example.invalid' },
       };
       session = admin;
-      app.get('/api/lists', (_req, res) => res.json(lists));
+      let pendingRefresh: Promise<void> | undefined;
+      let staleSnapshot: typeof lists | undefined;
+      app.get('/api/lists', async (_req, res) => {
+        const snapshot = staleSnapshot;
+        staleSnapshot = undefined;
+        await pendingRefresh;
+        res.json(snapshot ?? lists);
+      });
       app.get('/api/user-plants', (_req, res) => res.json([userPlant]));
       app.get('/api/plants/all', (_req, res) => res.json([plant]));
       app.get('/api/plants/1', (_req, res) => res.json(plant));
@@ -301,6 +317,187 @@ test(
       assert.equal(await page.locator('textarea:focus').inputValue(), 'draft');
       await page.getByRole('button', { name: 'Cancel' }).click();
       assert.equal(await add.count(), 2);
+
+      await t.test('list creation keeps a single tab when a refresh finishes before the POST', async () => {
+        let refresh!: () => void;
+        pendingRefresh = new Promise<void>((resolve) => {
+          refresh = resolve;
+        });
+        let attempts = 0;
+        const tab = page.getByRole('tab', { name: 'My Plantitos' });
+        app.post('/api/lists', async (req, res) => {
+          if (++attempts === 1) return res.sendStatus(500);
+          const list = { ...req.body, id: attempts + 1, listPlants: [] };
+          lists.push(list);
+          // Show the saved list through the pending read before returning the create response.
+          if (attempts === 2) {
+            refresh();
+            await tab.waitFor();
+          }
+          res.json(list);
+        });
+        // A membership change starts a refresh while the collector creates a new list.
+        app.delete('/api/lists/1/user-plants/2', (_req, res) => res.sendStatus(200));
+        const read = page.waitForRequest('**/api/lists');
+        await page.getByRole('button', { name: 'Remove from Collection' }).click();
+        await read;
+        await page.getByTitle('Create new list').press('Enter');
+        await page.waitForURL(origin + '/list/new');
+        const title = page.getByRole('textbox', { name: 'List Name' });
+        await page.locator('input:focus').waitFor();
+        assert.ok(await title.evaluate((el: HTMLElement) => el === document.activeElement));
+        assert.equal(await page.getByRole('dialog').count(), 0);
+        const createList = page.getByRole('button', { name: 'Create List', exact: true });
+        assert.ok(await createList.isDisabled());
+        await page.keyboard.type('My Plantitos');
+        await page.keyboard.press('Tab');
+        await page.locator('textarea:focus').waitFor();
+        for (const width of [320, 1280]) {
+          await page.setViewportSize({ width, height: 850 });
+          const scheme = width === 320 ? 'dark' : 'light';
+          await page.emulateMedia({ colorScheme: scheme });
+          await page.waitForFunction(
+            (mode: string) => getComputedStyle(document.documentElement).colorScheme === mode,
+            scheme,
+          );
+          assert.equal(
+            await createList.evaluate((el: HTMLElement) => getComputedStyle(el).backgroundColor),
+            await cancel.evaluate((el: HTMLElement) => getComputedStyle(el).color),
+          );
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        }
+        await createList.click();
+        await page.getByText(/Could not create the list/).waitFor();
+        assert.equal(await title.inputValue(), 'My Plantitos');
+        await createList.click();
+        await page.waitForURL(origin + '/list/3');
+        await page.getByText(/This list is empty/).waitFor();
+        assert.equal(await tab.count(), 1);
+        assert.equal(await tab.getAttribute('aria-selected'), 'true');
+        assert.equal(attempts, 2);
+        app.post('/api/lists/4/user-plants/2', (_req, res) => res.sendStatus(200));
+        await page.goto(origin + '/plant/1');
+        const fromPlant = page.getByRole('button', { name: 'Create New List', exact: true });
+        await fromPlant.click();
+        await cancel.click();
+        await page.waitForURL(origin + '/plant/1');
+        await fromPlant.click();
+        await title.fill('Show plants');
+        const addPlant = page.waitForRequest('**/api/lists/4/user-plants/2');
+        await createList.click();
+        assert.equal((await addPlant).method(), 'POST');
+        await page.waitForURL(origin + '/plant/1');
+
+        app.post('/api/lists/5/user-plants/2', (_req, res) => res.sendStatus(500));
+        await fromPlant.click();
+        await title.fill('New arrivals');
+        await createList.click();
+        await page.getByText(/List created, but the plant could not be added/).waitFor();
+        assert.equal(await createList.count(), 0);
+        await page.getByRole('button', { name: 'Open List' }).click();
+        await page.waitForURL(origin + '/list/5');
+        assert.equal(attempts, 4);
+      });
+
+      await t.test('a stale membership refresh cannot erase a newly saved list', async () => {
+        await page.goto(origin + '/plant/1');
+        const toggle = page.getByRole('button', { name: 'Remove from Collection' });
+        await toggle.waitFor();
+        let release!: () => void;
+        pendingRefresh = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        staleSnapshot = lists.slice();
+        const read = page.waitForRequest('**/api/lists');
+        await toggle.click();
+        await read;
+        await page.getByTitle('Create new list').click();
+        await page.getByRole('textbox', { name: 'List Name' }).fill('Last saved');
+        await page.getByRole('button', { name: 'Create List', exact: true }).click();
+        await page.waitForURL(origin + '/list/6');
+        const retry = page.waitForRequest('**/api/lists');
+        release();
+        await retry;
+        await page.getByRole('tab', { name: 'Last saved', selected: true }).waitFor();
+        await page.getByText(/This list is empty/).waitFor();
+      });
+
+      await t.test('list settings reuse the full-page form and preserve drafts on errors', async () => {
+        const settings = page.getByTitle('Edit list settings');
+        const remove = page.getByRole('button', { name: 'Delete List' });
+        const title = page.getByRole('textbox', { name: 'List Name' });
+        await page.goto(origin + '/list/1');
+        await settings.press('Enter');
+        await page.waitForURL(origin + '/list/1/edit');
+        await page.getByRole('heading', { name: 'Edit List' }).waitFor();
+        assert.equal(await page.getByRole('dialog').count(), 0);
+        assert.equal(await remove.count(), 0);
+        assert.equal(await title.inputValue(), 'Collection');
+        assert.ok(await title.evaluate((el: HTMLElement) => el === document.activeElement));
+        await title.fill('Discard');
+        await cancel.click();
+        await page.waitForURL(origin + '/list/1');
+        await page.getByRole('tab', { name: 'Collection' }).waitFor();
+
+        const empty = {
+          id: 9,
+          name: 'Seedlings',
+          description: 'Spring',
+          color: '#3f51b5',
+          isPublic: false,
+          listPlants: [],
+        };
+        lists.push(empty);
+        let updates = 0;
+        app.put('/api/lists/9', (req, res) => {
+          if (++updates === 1) return res.sendStatus(500);
+          Object.assign(empty, req.body);
+          res.json(req.body);
+        });
+        await page.goto(origin + '/list/9/edit');
+        assert.equal(await title.inputValue(), 'Seedlings');
+        assert.equal(await page.getByLabel('Description (Optional)').inputValue(), 'Spring');
+        assert.equal(await page.getByTitle('Indigo').getAttribute('aria-pressed'), 'true');
+        await page.setViewportSize({ width: 320, height: 850 });
+        await page.emulateMedia({ colorScheme: 'dark' });
+        await remove.click();
+        await page.getByRole('button', { name: 'Confirm Delete' }).waitFor();
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+        await cancel.click();
+        await page.waitForURL(origin + '/list/9');
+        await settings.click();
+        await title.fill('Summer');
+        await title.press('Tab');
+        await page.locator('textarea:focus').waitFor();
+        await save.click();
+        await page.getByText(/Could not save changes/).waitFor();
+        assert.equal(await title.inputValue(), 'Summer');
+        await save.click();
+        await page.waitForURL(origin + '/list/9');
+        await page.getByRole('tab', { name: 'Summer', selected: true }).waitFor();
+        let deletes = 0;
+        app.delete('/api/lists/9', (_req, res) => {
+          if (++deletes === 1) return res.sendStatus(500);
+          res.json({ message: 'Deleted' });
+        });
+        await settings.click();
+        const confirm = page.getByRole('button', { name: 'Confirm Delete' });
+        await remove.click();
+        await title.fill('Keep this');
+        assert.equal(await confirm.count(), 0);
+        await remove.click();
+        await confirm.click();
+        await page.getByText(/Could not delete/).waitFor();
+        assert.equal(await title.inputValue(), 'Keep this');
+        await remove.click();
+        await confirm.click();
+        await page.waitForURL(origin + '/');
+        assert.equal(await page.getByRole('tab', { name: 'Summer' }).count(), 0);
+        assert.equal(deletes, 2);
+        await page.goto(origin + '/list/999/edit');
+        await page.getByText('List not found').waitFor();
+        assert.equal(await title.count(), 0);
+      });
     });
   },
 );

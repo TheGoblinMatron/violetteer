@@ -11,7 +11,7 @@ import type { PlantList, ListFields } from '../../shared/api.ts';
  * - getListsForPlant(catalogPlantId) still works but now looks through userPlant.catalogPlantId
  */
 
-import { useState, useEffect, useCallback } from 'react';
+import { useState, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/useAuth.ts';
 
 const API_URL = '/api';
@@ -21,24 +21,26 @@ export function useLists() {
   const { catalogFetch, isAuthenticated, loading: authLoading } = useAuth();
   const [loading, setLoading] = useState(isAuthenticated);
 
+  // A read started before a successful write must not roll back the local result.
+  const revision = useRef(0);
+  const latestRead = useRef(0);
   const fetchLists = useCallback(async () => {
     if (!isAuthenticated) return;
-    return catalogFetch(`${API_URL}/lists`)
-      .then(async (response) => {
-        if (response.ok) {
-          const data: PlantList[] = await response.json();
-          setLists(data);
-        } else {
-          setLists([]);
-        }
+    const request = ++latestRead.current;
+    async function read(): Promise<PlantList[] | undefined> {
+      const startedAt = revision.current;
+      const response = await catalogFetch(`${API_URL}/lists`);
+      const data: PlantList[] = response.ok ? await response.json() : [];
+      if (request !== latestRead.current) return;
+      // Retry an overlapping read so other membership changes are not lost.
+      return startedAt === revision.current ? data : read();
+    }
+    return read()
+      .then((data) => {
+        if (data && request === latestRead.current) setLists(data);
       })
-      .catch((error) => {
-        console.error('Error fetching lists:', error);
-        setLists([]);
-      })
-      .finally(() => {
-        setLoading(false);
-      });
+      .catch((error) => console.error('Error fetching lists:', error))
+      .finally(() => setLoading(false));
   }, [isAuthenticated, catalogFetch]);
 
   useEffect(() => {
@@ -54,7 +56,9 @@ export function useLists() {
       });
       if (!response.ok) throw new Error('Failed to create list');
       const newList: PlantList = await response.json();
-      setLists((prev) => [...prev, newList]);
+      // A post-write snapshot refresh can already have loaded this list.
+      revision.current++;
+      setLists((prev) => (prev.some((list) => list.id === newList.id) ? prev : [...prev, newList]));
       return newList;
     } catch (error) {
       console.error('Error creating list:', error);
@@ -70,9 +74,13 @@ export function useLists() {
         body: JSON.stringify(listData),
       });
       if (!response.ok) throw new Error('Failed to update list');
-      await fetchLists();
+      const updated: ListFields = await response.json();
+      revision.current++;
+      setLists((prev) => prev.map((list) => (list.id === listData.id ? { ...list, ...updated } : list)));
+      return true;
     } catch (error) {
       console.error('Error updating list:', error);
+      return false;
     }
   };
 
@@ -82,9 +90,12 @@ export function useLists() {
         method: 'DELETE',
       });
       if (!response.ok) throw new Error('Failed to delete list');
+      revision.current++;
       setLists((prev) => prev.filter((list) => list.id !== listId));
+      return true;
     } catch (error) {
       console.error('Error deleting list:', error);
+      return false;
     }
   };
 
@@ -95,12 +106,15 @@ export function useLists() {
    */
   const addUserPlantToList = async (listId: number, userPlantId: number) => {
     try {
-      await catalogFetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
+      const response = await catalogFetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
         method: 'POST',
       });
+      if (!response.ok) return false;
       await fetchLists();
+      return true;
     } catch (error) {
       console.error('Error adding UserPlant to list:', error);
+      return false;
     }
   };
 
