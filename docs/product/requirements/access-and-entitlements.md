@@ -1,7 +1,7 @@
 # Access and entitlements
 
 Status: **Initial consumer policy decided**  
-Last reviewed: 2026-08-18
+Last reviewed: 2026-12-31
 
 ## Model
 
@@ -53,7 +53,7 @@ Competition-card and show-document printing belong to the separate later Entries
 
 ### ACC-005 — Transition entitlement
 
-**Decided.** Existing First Class and Entries customers retain access through the end of their purchased update period and then receive a complimentary six-month introductory subscription.
+**Decided.** Existing First Class and Entries customers retain access through the end of their purchased update period. A complimentary 12-month catalog subscription begins immediately afterward.
 
 ### ACC-006 — Manual exceptions
 
