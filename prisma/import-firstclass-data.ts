@@ -128,7 +128,7 @@ function loadPhotoMapping():
       const mapping = JSON.parse(data);
       console.log(`  ✓ Using Spaces photo mapping (${Object.keys(mapping).length} plants)`);
       return { mapping, format: 'spaces' };
-    } catch (error) {
+    } catch {
       console.warn('Warning: Could not parse Spaces mapping file');
     }
   }
@@ -140,7 +140,7 @@ function loadPhotoMapping():
       const mapping = JSON.parse(data);
       console.log(`  ✓ Using Cloudinary photo mapping (${Object.keys(mapping).length} plants)`);
       return { mapping, format: 'cloudinary' };
-    } catch (error) {
+    } catch {
       console.warn('Warning: Could not parse Cloudinary mapping file');
     }
   }

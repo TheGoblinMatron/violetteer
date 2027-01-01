@@ -9,7 +9,7 @@ import {
 } from '@mui/icons-material';
 import PlantFormDialog from './PlantFormDialog.tsx';
 import PlantCard from './PlantCard.tsx';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 import { useTags } from '../hooks/useTags.ts';
 
 export default function PlantCatalog({

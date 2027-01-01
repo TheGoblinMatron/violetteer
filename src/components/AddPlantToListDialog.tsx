@@ -14,7 +14,7 @@ import type { NameMatch } from '../../shared/cultivarNames.ts';
  * their custom plant to the catalog for review.
  */
 import { matchName, nameLabel, namesFor, searchKey } from '../../shared/cultivarNames.ts';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 import { useState, useMemo, useEffect } from 'react';
 import {
   Dialog,

@@ -9,14 +9,14 @@ import type { Profile, ProfileFields, PublicProfile } from '../../shared/api.ts'
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 
 const API_URL = '/api';
 
 export function useProfile() {
-  const { isAuthenticated } = useAuth();
   const [profile, setProfile] = useState<Profile | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { isAuthenticated } = useAuth();
+  const [loading, setLoading] = useState(isAuthenticated);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
@@ -24,32 +24,24 @@ export function useProfile() {
    * Fetch current user's profile
    */
   const fetchProfile = useCallback(async () => {
-    if (!isAuthenticated) {
-      setProfile(null);
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const response = await fetch(`${API_URL}/users/me`, {
+    if (!isAuthenticated) return;
+      return fetch(`${API_URL}/users/me`, {
         credentials: 'include',
-      });
+      }).then(async (response) => {
 
       if (!response.ok) {
         throw new Error('Failed to fetch profile');
       }
 
       const data: Profile = await response.json();
+      setError(null);
       setProfile(data);
-    } catch (err) {
+    }).catch((err) => {
       console.error('Error fetching profile:', err);
       setError(err instanceof Error ? err.message : String(err));
-    } finally {
+    }).finally(() => {
       setLoading(false);
-    }
+    });
   }, [isAuthenticated]);
 
   // Fetch profile when auth state changes
@@ -142,6 +134,9 @@ export function useProfile() {
     updateProfile,
     checkUsername,
     fetchPublicProfile,
-    refetch: fetchProfile,
+    refetch: () => {
+    if (isAuthenticated) setLoading(true);
+    return fetchProfile();
+    },
   };
 }

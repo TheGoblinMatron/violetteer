@@ -326,7 +326,7 @@ app.delete('/api/users/me/avatar', requireAuth, async (req, res) => {
     }
 
     // Update user to remove image URL
-    const user = await prisma.user.update({
+    await prisma.user.update({
       where: { id: userId },
       data: { image: null },
       select: {

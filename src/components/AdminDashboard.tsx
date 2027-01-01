@@ -9,7 +9,7 @@ import type { AdminStats } from '../../shared/api.ts';
  * Protected: Only accessible to users with isAdmin: true
  */
 
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   useTheme,
@@ -43,7 +43,7 @@ import {
   LineChart,
   Line,
 } from 'recharts';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 
 export default function AdminDashboard() {
   const { isAdmin, isAuthenticated, loading: authLoading } = useAuth();
@@ -72,33 +72,31 @@ export default function AdminDashboard() {
     }
   }, [authLoading, isAuthenticated, isAdmin, navigate]);
 
-  // Fetch stats on mount
-  useEffect(() => {
-    if (isAdmin) {
-      fetchStats();
-    }
-  }, [isAdmin]);
-
-  const fetchStats = async () => {
-    try {
-      setLoading(true);
-      setError(null);
-      const response = await fetch('/api/admin/stats', {
+  const fetchStats = useCallback(async () => {
+      return fetch('/api/admin/stats', {
         credentials: 'include',
-      });
+      }).then(async (response) => {
 
       if (!response.ok) {
         throw new Error('Failed to fetch stats');
       }
 
       const data: AdminStats = await response.json();
+      setError(null);
       setStats(data);
-    } catch (err) {
+    }).catch((err) => {
       setError(err instanceof Error ? err.message : String(err));
-    } finally {
+    }).finally(() => {
       setLoading(false);
+    });
+  }, []);
+
+  // Fetch stats on mount
+  useEffect(() => {
+    if (isAdmin) {
+      fetchStats();
     }
-  };
+  }, [isAdmin, fetchStats]);
 
   const handleRefresh = async () => {
     try {
@@ -109,6 +107,8 @@ export default function AdminDashboard() {
         credentials: 'include',
       });
       // Then fetch fresh data
+      setLoading(true);
+      setError(null);
       await fetchStats();
     } finally {
       setRefreshing(false);

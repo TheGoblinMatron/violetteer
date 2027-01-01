@@ -1,7 +1,7 @@
 import type { PlantList, ListFields } from '../../shared/api.ts';
 import type { DialogProps } from './props.ts';
 // CreateListDialog.tsx - Dialog for creating new lists
-import { useState, useEffect } from 'react';
+import { useState } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -26,40 +26,28 @@ const colorOptions = [
   { name: 'Indigo', value: '#3f51b5' },
 ];
 
-export default function CreateListDialog({ open, list, onClose, onSubmit, onDelete }: DialogProps & (
+type Props = DialogProps & (
   | { list: PlantList; onSubmit: (data: ListFields & { id: number }) => void; onDelete?: (id: number) => void }
   | { list?: null; onSubmit: (data: ListFields) => void; onDelete?: undefined }
-)) {
+);
+
+export default function CreateListDialog(props: Props) {
+  if (!props.open) return null;
+  return <Form key={props.list?.id ?? "new"} {...props} />;
+}
+
+function Form({ open, list, onClose, onSubmit, onDelete }: Props) {
   const isEditing = !!list;
   const [confirmingDelete, setConfirmingDelete] = useState(false);
 
-  const [formData, setFormData] = useState({
-    name: '',
-    description: '',
-    color: '#4caf50',
-    isPublic: false
-  });
+  const [formData, setFormData] = useState(() => ({
+        name: list?.name || '',
+        description: list?.description || '',
+        color: list?.color || '#4caf50',
+        isPublic: list?.isPublic || false
+      }));
 
-  useEffect(() => {
-    if (list) {
-      // Editing existing list
-      setFormData({
-        name: list.name || '',
-        description: list.description || '',
-        color: list.color || '#4caf50',
-        isPublic: list.isPublic || false
-      });
-    } else if (!open) {
-      // Reset form when dialog closes
-      setFormData({
-        name: '',
-        description: '',
-        color: '#4caf50',
-        isPublic: false
-      });
-      setConfirmingDelete(false);
-    }
-  }, [open, list]);
+
 
   const handleDelete = () => {
     if (!confirmingDelete) {

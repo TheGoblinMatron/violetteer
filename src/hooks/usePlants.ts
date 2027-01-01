@@ -24,7 +24,7 @@ import type { CultivarNames } from '../../shared/cultivarNames.ts';
 
 import { useState, useRef, useCallback } from 'react';
 
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 
 const API_URL = '/api';
 

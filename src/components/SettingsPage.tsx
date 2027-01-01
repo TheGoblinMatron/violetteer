@@ -34,31 +34,32 @@ import {
   Close,
   Groups,
 } from '@mui/icons-material';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 import { useProfile } from '../hooks/useProfile.ts';
 import AvatarUpload from './AvatarUpload.tsx';
 
+function profileFields(profile: ReturnType<typeof useProfile>['profile']) { return {
+        displayName: profile?.displayName || '',
+        username: profile?.username || '',
+        bio: profile?.bio || '',
+        location: profile?.location || '',
+        website: profile?.website || '',
+        socialInstagram: profile?.socialInstagram || '',
+        socialFacebook: profile?.socialFacebook || '',
+        socialTwitter: profile?.socialTwitter || '',
+        profileIsPublic: profile?.profileIsPublic ?? true,
+        showEmail: profile?.showEmail ?? false,
+        isAvsaMember: profile?.isAvsaMember ?? false,
+        localClub: profile?.localClub || '',
+        otherAffiliation: profile?.otherAffiliation || '',
+      }; }
+
 export default function SettingsPage() {
   const navigate = useNavigate();
-  const { isAuthenticated, user } = useAuth();
+  const { isAuthenticated } = useAuth();
   const { profile, loading, error, saving, updateProfile, checkUsername, refetch } = useProfile();
 
-  // Form state
-  const [formData, setFormData] = useState({
-    displayName: '',
-    username: '',
-    bio: '',
-    location: '',
-    website: '',
-    socialInstagram: '',
-    socialFacebook: '',
-    socialTwitter: '',
-    profileIsPublic: true,
-    showEmail: false,
-    isAvsaMember: false,
-    localClub: '',
-    otherAffiliation: '',
-  });
+  const [formData, setFormData] = useState(() => profileFields(profile));
 
   // Username validation
   const [usernameStatus, setUsernameStatus] = useState<{ checking: boolean; available: boolean | null }>({ checking: false, available: null });
@@ -74,26 +75,11 @@ export default function SettingsPage() {
     }
   }, [isAuthenticated, loading, navigate]);
 
-  // Populate form when profile loads
-  useEffect(() => {
-    if (profile) {
-      setFormData({
-        displayName: profile.displayName || '',
-        username: profile.username || '',
-        bio: profile.bio || '',
-        location: profile.location || '',
-        website: profile.website || '',
-        socialInstagram: profile.socialInstagram || '',
-        socialFacebook: profile.socialFacebook || '',
-        socialTwitter: profile.socialTwitter || '',
-        profileIsPublic: profile.profileIsPublic ?? true,
-        showEmail: profile.showEmail ?? false,
-        isAvsaMember: profile.isAvsaMember ?? false,
-        localClub: profile.localClub || '',
-        otherAffiliation: profile.otherAffiliation || '',
-      });
-    }
-  }, [profile]);
+  const [previousProfile, setPreviousProfile] = useState(profile);
+  if (profile !== previousProfile) {
+    setPreviousProfile(profile);
+    if (profile) setFormData(profileFields(profile));
+  }
 
   // Handle input changes
   const handleChange = (field: keyof typeof formData) => (event: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>) => {
@@ -131,17 +117,6 @@ export default function SettingsPage() {
     if (result) {
       setShowSuccess(true);
     }
-  };
-
-  // Get initials for avatar
-  const getInitials = () => {
-    const name = formData.displayName || profile?.name || user?.email || '';
-    return name
-      .split(' ')
-      .map((n) => n[0])
-      .join('')
-      .toUpperCase()
-      .slice(0, 2) || '?';
   };
 
   if (loading) {

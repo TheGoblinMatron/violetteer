@@ -12,35 +12,30 @@ import type { PlantList, ListFields } from '../../shared/api.ts';
  */
 
 import { useState, useEffect, useCallback } from 'react';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 
 const API_URL = '/api';
 
 export function useLists() {
   const [lists, setLists] = useState<PlantList[]>([]);
-  const [loading, setLoading] = useState(true);
   const { catalogFetch, isAuthenticated, loading: authLoading } = useAuth();
+  const [loading, setLoading] = useState(isAuthenticated);
 
   const fetchLists = useCallback(async () => {
-    if (!isAuthenticated) {
-      setLists([]);
-      setLoading(false);
-      return;
-    }
-    try {
-      const response = await catalogFetch(`${API_URL}/lists`);
+    if (!isAuthenticated) return;
+      return catalogFetch(`${API_URL}/lists`).then(async (response) => {
       if (response.ok) {
         const data: PlantList[] = await response.json();
         setLists(data);
       } else {
         setLists([]);
       }
-    } catch (error) {
+    }).catch((error) => {
       console.error('Error fetching lists:', error);
       setLists([]);
-    } finally {
+    }).finally(() => {
       setLoading(false);
-    }
+    });
   }, [isAuthenticated, catalogFetch]);
 
   useEffect(() => {

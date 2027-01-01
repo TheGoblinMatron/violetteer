@@ -94,7 +94,7 @@ function loadSpacesMapping(): PhotoMapping {
   if (fs.existsSync(SPACES_MAPPING)) {
     try {
       return JSON.parse(fs.readFileSync(SPACES_MAPPING, 'utf-8'));
-    } catch (error) {
+    } catch {
       console.warn('Warning: Could not parse existing Spaces mapping');
     }
   }

@@ -3,7 +3,7 @@ import type { ListActions, Lists, UserPlants, CreateCustomPlant } from './props.
 // ListView.tsx - Display plants in a specific list
 import { Container, Typography, Box, IconButton, TextField, Button, Chip } from '@mui/material';
 import { Close, Edit, Save, Cancel, Public, Lock, Settings, Add, Print } from '@mui/icons-material';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 import { useState } from 'react';
 import PlantCard from './PlantCard.tsx';
 import CreateListDialog from './CreateListDialog.tsx';

@@ -177,7 +177,7 @@ async function main() {
         },
       });
       dbUpdated++;
-    } catch (error) {
+    } catch {
       // Plant might not exist in database
     }
   }

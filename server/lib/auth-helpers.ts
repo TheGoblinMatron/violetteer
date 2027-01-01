@@ -54,7 +54,7 @@ export function canCurateArchive(user: Actor | undefined) {
  * @param {{ isAdmin: boolean, verifiedHybridizerName?: string } | null} user
  * @param {{ hybridizer?: string | null }} plant
  */
-export function canEditCatalogPlant(user: Actor, plant?: Pick<Plant, 'hybridizer'>) {
+export function canEditCatalogPlant(user: Actor, _plant?: Pick<Plant, 'hybridizer'>) {
   if (!user) return false;
   if (user.isAdmin) return true;
   // Future: hybridizer self-curation goes here.

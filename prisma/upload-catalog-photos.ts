@@ -137,7 +137,7 @@ function loadExistingMapping(): PhotoMapping {
     try {
       const data = fs.readFileSync(MAPPING_FILE, 'utf-8');
       return JSON.parse(data);
-    } catch (error) {
+    } catch {
       console.warn('Warning: Could not parse existing mapping file, starting fresh');
     }
   }
@@ -281,7 +281,7 @@ async function main() {
           },
         });
         updated++;
-      } catch (error) {
+      } catch {
         // Plant might not exist in database yet
       }
     }

@@ -37,7 +37,7 @@ import {
   CameraAlt,
 } from '@mui/icons-material';
 import { useParams, useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 import { blossomChip } from '../theme.ts';
 import PlantFormDialog from './PlantFormDialog.tsx';
 import CreateListDialog from './CreateListDialog.tsx';

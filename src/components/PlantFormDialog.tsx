@@ -1,7 +1,7 @@
 import type { CatalogPlant, Photo } from '../../shared/api.ts';
 import type { DialogProps } from './props.ts';
 // PlantFormDialog.tsx - Dialog for adding/editing African violets with expandable fields
-import { useState, useEffect, useRef } from 'react';
+import { useState, useRef } from 'react';
 import {
   Dialog,
   DialogTitle,
@@ -19,7 +19,7 @@ import {
   FormControlLabel,
   Link
 } from '@mui/material';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 import { ExpandMore } from '@mui/icons-material';
 
 const habitOptions = [
@@ -35,13 +35,20 @@ const habitOptions = [
   'Saintpaulia species'
 ];
 
-export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImageUploaded, photoOnly = false }: DialogProps & {
+type Props = DialogProps & {
   photoOnly?: boolean;
   onImageUploaded?: (photo: Photo) => void;
 } & (
   | { plant: CatalogPlant; onSubmit: (plant: CatalogPlant) => void }
   | { plant: null; onSubmit: (data: Omit<CatalogPlant, 'id'>) => void }
-)) {
+);
+
+export default function PlantFormDialog(props: Props) {
+  if (!props.open) return null;
+  return <Form key={props.plant?.id ?? "new"} {...props} />;
+}
+
+function Form({ open, plant, onClose, onSubmit, onImageUploaded, photoOnly = false }: Props) {
   const { catalogFetch, fullCatalog } = useAuth();
   const isEditing = !!plant;
   // Admin authority survives expiry. Never submit blanks for fields that the
@@ -51,60 +58,26 @@ export default function PlantFormDialog({ open, plant, onClose, onSubmit, onImag
   const converted = !!plant?.alias && plant.alias === plant.name;
   const proposedTranslation = /^Possibly:/i.test(plant?.engTrans ?? '');
   
-  const [formData, setFormData] = useState({
-    name: '',
-    regNum: '',
-    regDate: '',
-    hybridizer: '',
-    habit: '',
-    blossom: '',
-    foliage: '',
-    altReg: '',
-    vintage: '',
-    engTrans: '',
-    alias: ''
-  });
+  const [formData, setFormData] = useState(() => ({
+        name: plant?.name || '',
+        regNum: plant?.regNum || '',
+        regDate: plant?.regDate || '',
+        hybridizer: plant?.hybridizer || '',
+        habit: plant?.habit || '',
+        blossom: plant?.blossom || '',
+        foliage: plant?.foliage || '',
+        altReg: plant?.altReg || '',
+        vintage: plant?.vintage || '',
+        engTrans: plant?.engTrans || '',
+        alias: plant?.alias || ''
+      }));
 
   const [uploading, setUploading] = useState(false);
   const [uploadedPhotoUrl, setUploadedPhotoUrl] = useState('');
   const [affirmedOwnWork, setAffirmedOwnWork] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
-  useEffect(() => {
-    if (plant) {
-      setFormData({
-        name: plant.name || '',
-        regNum: plant.regNum || '',
-        regDate: plant.regDate || '',
-        hybridizer: plant.hybridizer || '',
-        habit: plant.habit || '',
-        blossom: plant.blossom || '',
-        foliage: plant.foliage || '',
-        altReg: plant.altReg || '',
-        vintage: plant.vintage || '',
-        engTrans: plant.engTrans || '',
-        alias: plant.alias || ''
-      });
-      setAffirmedOwnWork(false);
-      setUploadedPhotoUrl('');
-    } else {
-      setFormData({
-        name: '',
-        regNum: '',
-        regDate: '',
-        hybridizer: '',
-        habit: '',
-        blossom: '',
-        foliage: '',
-        altReg: '',
-        vintage: '',
-        engTrans: '',
-        alias: ''
-      });
-      setAffirmedOwnWork(false);
-      setUploadedPhotoUrl('');
-    }
-  }, [plant, open]);
+
 
   const handleChange = (field: keyof typeof formData) => (event: { target: { value: string } }) => {
     setFormData({ ...formData, [field]: event.target.value });

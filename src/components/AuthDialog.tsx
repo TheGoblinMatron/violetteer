@@ -29,7 +29,7 @@ import {
   Link,
   Typography,
 } from '@mui/material';
-import { useAuth } from '../context/AuthContext.tsx';
+import { useAuth } from '../context/useAuth.ts';
 
 export default function AuthDialog({ open, onClose, initialBanner = '' }: DialogProps & { initialBanner?: string }) {
   // Tab state: 0 = Login, 1 = Register
