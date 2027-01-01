@@ -1,0 +1,21 @@
+# Offline collector access
+
+## OFF-001 — Opt in on this device
+
+**Decided.** Any account can enable offline access in a browser. Installing the web app is optional. Offer Data only, plus Data and listing photos when permitted. Moving to Data only removes saved thumbnails immediately. Turning offline access off removes all offline downloads. Neither action changes server records.
+
+## OFF-002 — Browse the last complete copy
+
+**Decided.** Keep online browsing available during setup. Download the catalog, personal records, lists and wishlist first. After that, allow startup, search, filters and detail views without a network response. Refresh in the background on open, reconnect or Sync now. An interrupted refresh preserves the previous usable records. Editing requires a connection. Queuing changes for later replay belongs to future work.
+
+Sync existing personal records, private notes and retained history. Keep NOIDs private and out of catalog search. Exclude personal photos. Fields for growing location and additional ownership history can join the versioned contract when available.
+
+## OFF-003 — Show progress and recover
+
+**Decided.** Keep a header status indicator with an expandable panel. Distinguish connectivity from readiness. Download primary listing thumbnails progressively, with placeholders until available. Never substitute full-size files for missing thumbnails in a download. Resume interrupted downloads on reconnection. If storage fills, preserve completed work, show the error and let the user retry.
+
+## OFF-004 — Account access
+
+**Decided.** Enforce [account permissions](access-and-entitlements.md) before downloading or showing data. Normalized aliases and translations may be downloaded for CAT-007 search. Free results display only official names and registration numbers. The last verified subscription end is the offline deadline. On expiry show the free view while preserving personal data. Verify changes when connected.
+
+Explicit sign-out immediately removes personal data and local access, even offline. Keep reusable catalog records and images. Verify the next account online before use. Application checks protect the interface. The browser profile can inspect retained catalog files and search keys because there is no additional encryption.

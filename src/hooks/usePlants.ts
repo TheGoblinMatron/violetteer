@@ -44,7 +44,7 @@ export function usePlants() {
   // All plants for autocomplete (lazy-loaded when needed)
   const [allPlants, setAllPlants] = useState<CatalogPlant[]>([]);
   const [allPlantsLoading, setAllPlantsLoading] = useState(false);
-  const allRequest = useRef<boolean | null>(null);
+  const allRequest = useRef<typeof catalogFetch | null>(null);
   const [allPlantsError, setAllPlantsError] = useState(false);
 
   /**
@@ -119,15 +119,18 @@ export function usePlants() {
    * The data is cached - once fetched, subsequent calls return immediately.
    */
   const fetchAllPlants = useCallback(async () => {
-    if (allRequest.current) return;
-    allRequest.current = true;
+    if (allRequest.current === catalogFetch) return;
+    allRequest.current = catalogFetch;
     setAllPlantsLoading(true);
     try {
       const response = await catalogFetch(`${API_URL}/plants/all`);
       if (!response.ok) throw new Error('Catalog unavailable');
-      setAllPlants(await response.json());
+      const rows = await response.json();
+      if (allRequest.current !== catalogFetch) return;
+      setAllPlants(rows);
       setAllPlantsError(false);
     } catch {
+      if (allRequest.current !== catalogFetch) return;
       allRequest.current = null;
       setAllPlants([]);
       setAllPlantsError(true);

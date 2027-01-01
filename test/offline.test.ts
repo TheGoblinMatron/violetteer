@@ -1,0 +1,301 @@
+import { permitted, refreshRecords, restorable, validateSnapshot } from '../src/offline/download.ts';
+import type { Records } from '../shared/offline.ts';
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createReader } from '../src/offline/reader.ts';
+import { syncPhotos } from '../src/offline/storage.ts';
+
+function fixtures(): Records {
+  const fields = {
+    customName: null,
+    customHybridizer: null,
+    customBlossom: null,
+    customFoliage: null,
+    customHabit: null,
+    customNotes: null,
+    dateAcquired: null,
+    sourceNotes: null,
+    catalogPlant: null,
+  };
+  return {
+    meta: { account: 'first', time: 1, expiresAt: '2031-01-01', full: true },
+    catalog: {
+      schemaVersion: 1,
+      full: true,
+      items: [
+        {
+          id: 1,
+          publicId: 'a',
+          name: 'Violet',
+          regNum: '12',
+          searchKeys: ['violet', 'голубой', 'blue'],
+          hybridizer: 'Restricted',
+          primaryPhoto: { publicId: 'p' },
+          popularityRank: 0,
+          recentRank: 1,
+          plantTags: [
+            {
+              id: 1,
+              source: 'auto',
+              tag: { displayName: 'Blue', color: null, sortOrder: 0, id: 1, name: 'blue', category: 'color' },
+            },
+          ],
+        },
+        {
+          id: 2,
+          publicId: 'b',
+          regNum: null,
+          name: 'Alba',
+          searchKeys: ['alba'],
+          plantTags: [],
+          popularityRank: 1,
+          recentRank: 0,
+        },
+      ],
+    },
+    photos: {
+      schemaVersion: 1,
+      items: [
+        {
+          version: 'v1',
+          publicId: 'p',
+          source: 'ARCHIVE',
+          photographerName: null,
+          cultivar: 'a',
+          thumbnailUrl: 'thumb',
+        },
+      ],
+    },
+    collections: {
+      schemaVersion: 1,
+      items: [],
+      plants: [
+        { ...fields, id: 8, publicId: 'owner', catalogPlant: { publicId: 'a' }, customNotes: 'saved' },
+        { ...fields, id: 9, publicId: 'private', customName: 'Private NOID' },
+      ],
+    },
+    wishlist: {
+      schemaVersion: 1,
+      items: [
+        {
+          id: 1,
+          publicId: 'list',
+          description: null,
+          color: null,
+          isDefault: true,
+          isPublic: false,
+          createdAt: '2026-01-01',
+          name: 'Wishlist',
+          listPlants: [{ id: 2, publicId: 'entry', userPlant: { publicId: 'owner' } }],
+        },
+      ],
+    },
+  };
+}
+
+function reader(paid: boolean) {
+  const local = createReader(fixtures(), paid);
+  return (path: string) => {
+    const result = local(path);
+    assert.ok(result);
+    return result;
+  };
+}
+
+test('free projection matches aliases without leaking saved paid fields through lists or details', async () => {
+  const read = reader(false);
+  const identity = { id: 1, name: 'Violet', regNum: '12' };
+  const page = await read('/api/plants?search=Голубой,bl-ue').json();
+  assert.deepEqual(page.plants, [identity]);
+  assert.deepEqual(await read('/api/plants/1').json(), identity);
+  assert.equal(read('/api/plants?hasPhotos=true').status, 403);
+  const [list] = await read('/api/lists').json();
+  assert.deepEqual(list.listPlants[0].userPlant.catalogPlant, identity);
+  assert.equal(list.listPlants[0].userPlant.customNotes, 'saved');
+  assert.equal((await read('/api/plants?search=NOID').json()).total, 0);
+  assert.equal((await read('/api/user-plants').json())[1].customName, 'Private NOID');
+});
+
+test('local filters, page counts, sort ranks and missing records', async () => {
+  const read = reader(true);
+  const result = await read('/api/plants?sortBy=recent&limit=1').json();
+  assert.equal(result.totalPages, 2);
+  assert.equal(result.plants[0].id, 2);
+  const filtered = await read('/api/plants?tags=blue&hasPhotos=true').json();
+  assert.equal(filtered.total, 1);
+  assert.equal(filtered.plants[0].primaryPhoto.thumbnailUrl, 'thumb');
+  assert.equal(read('/api/plants/3').status, 404);
+  const data = fixtures();
+  data.collections.plants = [];
+  assert.throws(() => createReader(data, true), /Membership/);
+});
+
+test('photo refresh skips saved versions, removes withdrawn files and resumes after quota failure', async (t) => {
+  const files = new Set(['/offline-photo/removed/old', '/offline-photo/a/v1']);
+  const cache = {
+    keys: async () => [...files].map((key) => new Request('https://example.invalid' + key)),
+    delete: async (req: Request) => files.delete(new URL(req.url).pathname),
+    put: async (_key: string): Promise<void> => {
+      throw new DOMException('full', 'QuotaExceededError');
+    },
+  };
+  const fetch = t.mock.method(
+    globalThis,
+    'fetch',
+    async () =>
+      new Response('photo', {
+        headers: { 'Content-Type': 'image/webp' },
+      }),
+  );
+  const run = () =>
+    syncPhotos(
+      ['a', 'b'].map((publicId) => ({
+        publicId,
+        version: 'v1',
+        thumbnailUrl: '/thumb/' + publicId,
+      })),
+      new AbortController().signal,
+      () => {},
+      { open: async () => cache },
+    );
+  await assert.rejects(run(), { name: 'QuotaExceededError' });
+  assert.deepEqual([...files], ['/offline-photo/a/v1']);
+  cache.put = async (key) => {
+    files.add(key);
+  };
+  assert.equal(await run(), true);
+  assert.equal(await run(), true);
+  assert.deepEqual(
+    fetch.mock.calls.map((call) => call.arguments[0]),
+    ['/thumb/b', '/thumb/b'],
+  );
+});
+
+const session = { account: 'first', scope: 'session/true', revalidate() {} };
+
+test('the paid view ends at the exact deadline, including on a restored device', () => {
+  const data = fixtures();
+  const expiry = Date.parse(data.meta.expiresAt!);
+  assert.ok(permitted(data.meta, expiry - 1));
+  assert.ok(!permitted(data.meta, expiry));
+  assert.ok(!permitted({ ...data.meta, expiresAt: null }, expiry - 1));
+  assert.ok(!permitted({ ...data.meta, full: false }, expiry - 1));
+  assert.ok(restorable(data, 'first'));
+  assert.equal(restorable(data, 'another'), false);
+  assert.ok(!restorable({ ...data, collections: undefined }, 'first'));
+  assert.ok(!restorable({ ...data, catalog: { ...data.catalog, full: false } }, 'first'));
+});
+
+test('invalid snapshots cannot replace the last good copy', () => {
+  const data = fixtures();
+  const row = data.catalog.items[0];
+  for (const items of [[row, row], [{ ...row, searchKeys: [null] }], [null]]) {
+    assert.throws(() => validateSnapshot('catalog', { schemaVersion: 1, items }));
+  }
+  assert.throws(() => validateSnapshot('collections', { schemaVersion: 1, items: [] }));
+  assert.throws(() => validateSnapshot('photos', { schemaVersion: 2, items: [] }));
+  assert.throws(() =>
+    validateSnapshot('wishlist', { schemaVersion: 1, items: [{ publicId: 'a', listPlants: [{}] }] }),
+  );
+});
+
+test('reuse only complete same-scope copies and repair a broken local dataset on refresh', async (t) => {
+  const data = fixtures();
+  const signal = new AbortController().signal;
+  const validators = new Map<string, string | null>();
+  t.mock.method(globalThis, 'fetch', async (url: string, { headers }: { headers: Headers }) => {
+    assert.equal(headers.get('X-Catalog-Scope'), session.scope);
+    const name = url.split('/').pop()!;
+    if (name === 'access') return Response.json(data.meta);
+    const etag = headers.get('If-None-Match');
+    validators.set(name, etag);
+    if (etag) {
+      assert.equal(etag, '"' + name + '"');
+      return new Response(null, { status: 304 });
+    }
+    return Response.json(data[name as keyof Records], { headers: { etag: '"' + name + '"' } });
+  });
+  const first = await refreshRecords({}, signal, session);
+  assert.deepEqual([...validators.values()], [null, null, null, null]);
+  const next = await refreshRecords(first, signal, session);
+  for (const key of ['catalog', 'photos', 'collections', 'wishlist'] as const)
+    assert.equal(next[key], first[key]);
+  next.catalog.items.push(next.catalog.items[0]);
+  assert.equal(restorable(next, session.account), false);
+  const repaired = await refreshRecords(next, signal, session);
+  assert.equal(validators.get('catalog'), null);
+  assert.equal(repaired.catalog.items.length, 2);
+  assert.equal(repaired.wishlist, next.wishlist);
+});
+
+test('a different free account cannot reuse validators for paid or personal data', async (t) => {
+  const old = fixtures();
+  for (const key of ['catalog', 'collections', 'wishlist'] as const) old[key].etag = '"private"';
+  const account = 'second';
+  t.mock.method(globalThis, 'fetch', async (url: string, { headers }: { headers: Headers }) => {
+    assert.equal(headers.has('If-None-Match'), false);
+    assert.ok(!url.endsWith('/photos'));
+    if (url.endsWith('/access')) return Response.json({ account, full: false, expiresAt: null });
+    return Response.json({ schemaVersion: 1, items: [], plants: [] });
+  });
+  const result = await refreshRecords(old, new AbortController().signal, {
+    ...session,
+    account,
+    scope: 'next/false',
+  });
+  assert.equal(result.catalog.full, false);
+  assert.equal(result.photos, undefined);
+  assert.deepEqual(result.collections.plants, []);
+  assert.equal(result.meta.account, account);
+});
+
+test('unexpected validators, scope changes and late responses fail closed', async (t) => {
+  let response: Response;
+  const revalidate = t.mock.fn();
+  const controller = new AbortController();
+  const run = () => refreshRecords({}, controller.signal, { ...session, revalidate });
+  t.mock.method(globalThis, 'fetch', async () => response);
+  for (const status of [401, 403, 409]) {
+    response = new Response(null, { status });
+    await assert.rejects(run(), /Sync failed/);
+  }
+  response = Response.json({ ...fixtures().meta, account: 'other' });
+  await assert.rejects(run(), /Access changed/);
+  assert.equal(revalidate.mock.callCount(), 4);
+  response = new Response(null, { status: 304 });
+  await assert.rejects(run(), /Sync failed/);
+  response = new Response('<html>sign in</html>');
+  await assert.rejects(run(), SyntaxError);
+  response = new Response(null, { status: 401 });
+  const pending = run();
+  controller.abort();
+  await assert.rejects(pending, { name: 'AbortError' });
+  assert.equal(revalidate.mock.callCount(), 4);
+});
+
+test('missing thumbnails and HTML responses are never cached, and cancellation blocks late writes', async (t) => {
+  const controller = new AbortController();
+  const put = t.mock.fn(async () => {});
+  const cache = { keys: async () => [], delete: async () => false, put };
+  const items = [
+    { publicId: 'missing', version: 'v1', thumbnailUrl: null },
+    { publicId: 'p', version: 'v2', thumbnailUrl: '/thumb/p' },
+  ];
+  const run = () => syncPhotos(items, controller.signal, () => {}, { open: async () => cache });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => new Response('<html>login</html>'));
+  assert.equal(await run(), false);
+  assert.equal(fetch.mock.callCount(), 1);
+  fetch.mock.mockImplementation(async () => {
+    controller.abort();
+    return new Response('photo', { headers: { 'Content-Type': 'image/webp' } });
+  });
+  await assert.rejects(run(), { name: 'AbortError' });
+  assert.equal(put.mock.callCount(), 0);
+});
+
+test('obsolete photo inventory cannot attach a withdrawn thumbnail to a new listing', async () => {
+  const data = fixtures();
+  data.catalog.items[0].primaryPhoto = { publicId: 'replacement' };
+  const read = createReader(data, true);
+  assert.equal((await read('/api/plants/1')!.json()).primaryPhoto, null);
+});

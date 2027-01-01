@@ -1,0 +1,25 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "title": "Violetteer sync v1 snapshot",
+  "type": "object",
+  "required": ["schemaVersion", "items"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "items": { "type": "array", "items": { "$ref": "#/$defs/record" } },
+    "plants": { "type": "array", "items": { "$ref": "#/$defs/record" } }
+  },
+  "$defs": {
+    "record": {
+      "type": "object",
+      "required": ["publicId"],
+      "properties": {
+        "publicId": { "type": "string", "format": "uuid" },
+        "searchKeys": { "type": "array", "items": { "type": "string" } },
+        "listPlants": { "type": "array", "items": { "$ref": "#/$defs/record" } },
+        "cultivar": { "type": "string", "format": "uuid" },
+        "version": { "type": "string" },
+        "thumbnailUrl": { "type": ["string", "null"] }
+      }
+    }
+  }
+}

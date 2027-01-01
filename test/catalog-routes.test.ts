@@ -1,3 +1,4 @@
+import type { Datasets } from '../shared/offline.ts';
 import type { Photo, PlantDetail, PlantList, UserPlant, ReviewItem, Pagination } from '../shared/api.ts';
 import type { CultivarNames } from '../shared/cultivarNames.ts';
 import assert from 'node:assert/strict';
@@ -5,6 +6,7 @@ import { readFileSync } from 'node:fs';
 import { isolatedDatabase } from './isolated-database.ts';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
+import { createServer } from 'node:http';
 import process from 'node:process';
 import test from 'node:test';
 import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
@@ -55,10 +57,18 @@ test('grant lookup uses only the account and an active, unrevoked time window', 
 
 test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' }, async (t) => {
   isolatedDatabase(t);
+  const server = createServer().listen(0, '127.0.0.1');
+  t.after(() => {
+    server.close();
+  });
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address !== 'string');
+  const origin = `http://127.0.0.1:${address.port}`;
   Object.assign(process.env, {
     BETTER_AUTH_SECRET: randomUUID(),
-    BETTER_AUTH_URL: 'http://localhost:3001',
-    FRONTEND_URL: 'http://localhost:5173',
+    BETTER_AUTH_URL: origin,
+    FRONTEND_URL: origin,
     RESEND_API_KEY: '',
     DO_SPACES_BUCKET: '',
     R2_BUCKET: 'test-preview',
@@ -71,15 +81,11 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
   });
   const { prisma: db } = await import('../server/lib/prisma.ts');
   const { app } = await import('../server/index.ts');
-  const server = app.listen(0, '127.0.0.1');
-  await once(server, 'listening');
+  server.on('request', app);
   t.after(async () => {
-    server.close();
     await db.$disconnect();
   });
-  const address = server.address();
-  assert.ok(address && typeof address !== 'string');
-  const base = `http://127.0.0.1:${address.port}/api`;
+  const base = origin + '/api';
   const password = randomUUID();
   const hash = await hashPassword(password);
   const cookies: Record<string, string> = {};
@@ -229,6 +235,49 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     },
   );
 
+  await t.test(
+    'offline snapshots check permissions before validators and track publication changes',
+    async () => {
+      await request(null, '/v1/sync/catalog', 401);
+      await request('free', '/v1/sync/photos', 403);
+      const get = (actor: string, tag = '') =>
+        fetch(base + '/v1/sync/catalog', {
+          headers: { cookie: cookies[actor], 'If-None-Match': tag },
+        });
+      const paid = await get('paid');
+      const tag = paid.headers.get('etag');
+      assert.ok(tag);
+      const data = await paid.json();
+      assert.equal(data.items.length, 2);
+      assert.equal(data.items[0].hybridizer, 'Restricted');
+      assert.equal((await get('paid', tag)).status, 304);
+      const free = await get('free', tag);
+      assert.equal(free.status, 200);
+      const row = (await free.json()).items[0];
+      assert.ok(row.searchKeys.includes('label') && row.searchKeys.includes('translation'));
+      for (const key of ['alias', 'engTrans', 'description', 'primaryPhoto', 'recNum'])
+        assert.ok(!(key in row));
+      const photos = await request<Datasets['photos']>('paid', '/v1/sync/photos');
+      assert.equal(photos.items.length, 1);
+      assert.equal(photos.items[0].cultivar, row.publicId);
+      assert.ok(!('imageUrl' in photos.items[0]));
+      const first = photos.items[0];
+      const where = { publicId: first.publicId };
+      await db.plantPhoto.update({ where, data: { thumbnailUrl: '/replacement.webp' } });
+      const changed = await request<Datasets['photos']>('paid', '/v1/sync/photos');
+      assert.notEqual(changed.items[0].version, first.version);
+      assert.equal((await get('paid', tag)).status, 304);
+      await db.plantPhoto.update({ where, data: { thumbnailUrl: 'AVSA_SEEDED-main' } });
+      const missing = await request<Datasets['photos']>('paid', '/v1/sync/photos');
+      assert.equal(missing.items[0].thumbnailUrl, null);
+      assert.ok(!JSON.stringify(missing).includes('AVSA_SEEDED-main'));
+      await db.plantPhoto.update({ where, data: { thumbnailUrl: first.thumbnailUrl } });
+      await db.plant.update({ where: { id: 4 }, data: { contributionStatus: 'pending' } });
+      assert.equal((await (await get('paid', tag)).json()).items.length, 1);
+      await db.plant.update({ where: { id: 4 }, data: { contributionStatus: 'approved' } });
+    },
+  );
+
   await t.test('private image reads enforce the current account grant for both sizes', async () => {
     const baseKey = 'archive-photos/1/abc';
     const imageUrl = '/api/media/' + baseKey + '-main.webp';
@@ -365,7 +414,7 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     assert.equal((await request<Page>('free', '/plants?search=Tanets')).total, 0);
   });
 
-  await t.test('expiry preserves personal history, isolates owners and clears nested data', async () => {
+  await t.test('expiry preserves personal history, isolates owners and clears nested data', async (t) => {
     const session = await request<Session>('paid', '/auth/get-session');
     assert.equal(session.catalog.full, true);
     await request('free', '/lists', 409, 'GET', undefined, {
@@ -382,6 +431,14 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     });
     const addPath = `/lists/${list.id}/user-plants/${linked.id}`;
     await request('paid', addPath, 200, 'POST');
+    const personal = await request<Datasets['collections']>('paid', '/v1/sync/collections');
+    assert.equal(personal.plants.length, 2);
+    assert.equal(
+      personal.items[0].listPlants[0].userPlant.publicId,
+      personal.plants.find((p) => p.id === linked.id)?.publicId,
+    );
+    assert.equal((await request<Datasets['collections']>('free', '/v1/sync/collections')).plants.length, 0);
+    assert.equal(JSON.stringify(personal).includes('Restricted description'), false);
     assert.equal(linked.catalogPlant?.primaryPhoto?.imageUrl, 'AVSA_SEEDED-main');
     assert.equal(
       (await request<PlantList[]>('paid', '/lists'))[0].listPlants[0].userPlant.catalogPlant?.description,
@@ -393,6 +450,12 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     assert.deepEqual(await request<UserPlant[]>('free', '/user-plants'), []);
     assert.equal((await request<Page>('paid', '/plants?search=NOID')).total, 0);
 
+    if (process.env.OFFLINE_BROWSER) {
+      await t.test('offline browser lifecycle', async () => {
+        const { checkBrowser } = await import('./offline-browser.ts');
+        await checkBrowser(app, origin, password, server);
+      });
+    }
     await db.catalogGrant.updateMany({ where: { userId: 'paid' }, data: { expiresAt: new Date() } });
     await request('paid', '/plants', 409, 'GET', undefined, {
       'X-Catalog-Scope': session.session.id + '/true',

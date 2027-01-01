@@ -97,6 +97,7 @@ test('Worker preserves API paths, form data, cookies and manual redirects', asyn
   const headers = {
     'Cf-Access-Jwt-Assertion': 'assertion',
     'X-Violetteer-Access': 'untrusted',
+    'If-None-Match': 'W/"catalog"',
     'X-Catalog-Scope': 'id/false',
     'X-Forwarded-For': 'untrusted',
     cookie: 'CF_Authorization=private; __Secure-better-auth.session_token=example',
@@ -110,6 +111,7 @@ test('Worker preserves API paths, form data, cookies and manual redirects', asyn
       assert.equal(target.href, env.API_ORIGIN + '/api/plants/2/photos/upload?x=1');
       assert.equal(init.headers.get('x-violetteer-access'), 'assertion');
       assert.equal(init.headers.get('cookie'), '__Secure-better-auth.session_token=example');
+      assert.equal(init.headers.get('if-none-match'), 'W/"catalog"');
       assert.equal(init.headers.get('x-catalog-scope'), 'id/false');
       assert.equal(init.headers.get('origin'), preview.FRONTEND_URL);
       assert.equal(init.headers.has('x-forwarded-for'), false);
@@ -148,6 +150,31 @@ test('R2 uploads stay private, use stable application paths, and allow only know
   assert.equal(put.mock.callCount(), 3);
   assert.equal(storage.validMediaKey('../secret.webp'), false);
   assert.equal(storage.validMediaKey(storage.getKeyFromUrl(urls.main)), true);
+  assert.equal(storage.getKeyFromUrl('/api/mediaXavatars/example.webp'), null);
+});
+
+test('primary thumbnail backfill checks bucket files and writes only in apply mode', async (t) => {
+  Object.assign(process.env, preview);
+  const { checkThumbnail } = await import('../server/lib/spaces.ts');
+  const image = await sharp({ create: { width: 500, height: 400, channels: 3, background: 'purple' } })
+    .png()
+    .toBuffer();
+  let writes = 0;
+  t.mock.method(S3Client.prototype, 'send', async (command: { input: { Body?: Buffer } }) => {
+    if (command.input.Body) {
+      writes++;
+      const { width, height, format } = await sharp(command.input.Body).metadata();
+      assert.deepEqual([width, height, format], [300, 300, 'webp']);
+    }
+    return { Body: { transformToByteArray: async () => image } };
+  });
+  const photo = { plantId: 1, source: 'ARCHIVE', imageUrl: '/api/media/archive-photos/1/abc-main.webp' };
+  assert.equal((await checkThumbnail(photo, false)).status, 'missing');
+  assert.equal(writes, 0);
+  const result = await checkThumbnail(photo, true);
+  assert.equal(result.status, 'generated');
+  assert.equal((await checkThumbnail({ ...photo, thumbnailUrl: result.url }, true)).status, 'ready');
+  assert.equal(writes, 1);
 });
 
 test('Worker reads only the exact private object authorized by the API', async (t) => {

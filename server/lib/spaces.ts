@@ -1,10 +1,17 @@
 // Hosted previews use a dedicated private R2 bucket. Keep the legacy Spaces
 // path for local development only. Never store expiring signed URLs in Postgres.
-import { S3Client, PutObjectCommand, DeleteObjectCommand } from '@aws-sdk/client-s3';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { join } from 'node:path';
+import {
+  S3Client,
+  S3ServiceException,
+  PutObjectCommand,
+  DeleteObjectCommand,
+  GetObjectCommand,
+  HeadObjectCommand,
+} from '@aws-sdk/client-s3';
 import process from 'node:process';
 import sharp, { type ResizeOptions } from 'sharp';
 import { databaseUrl } from '../../prisma/database-url.ts';
@@ -206,8 +213,47 @@ export async function deleteImageVersions(baseKey: string) {
 export function getKeyFromUrl(url: string) {
   if (!url) return null;
   const cdnUrl = usesR2 ? '/api/media' : process.env.DO_SPACES_CDN_URL;
-  if (cdnUrl && url.startsWith(cdnUrl)) {
+  if (cdnUrl && url.startsWith(cdnUrl + '/')) {
     return url.slice(cdnUrl.length + 1); // +1 for the trailing slash
   }
   return null;
+}
+
+// Backfill only objects in the configured bucket. Never fetch a URL from a row.
+export async function checkThumbnail(
+  photo: { imageUrl: string; thumbnailUrl?: string | null; source: string; plantId: number },
+  apply: boolean,
+): Promise<
+  { status: 'ready' | 'missing' | 'unavailable'; url?: never } | { status: 'generated'; url: string }
+> {
+  const original = getKeyFromUrl(photo.imageUrl);
+  const thumbnail = photo.thumbnailUrl && getKeyFromUrl(photo.thumbnailUrl);
+  const allowed = (key: string) =>
+    key &&
+    !key.includes('..') &&
+    (usesR2 ? validMediaKey(key) && !key.startsWith('avatars/') : /^[\w/-]+\.(webp|jpe?g|png)$/i.test(key));
+  const exists = async (key: string) => {
+    if (!allowed(key)) return false;
+    try {
+      await s3Client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
+      return true;
+    } catch (error) {
+      if (error instanceof S3ServiceException && error.$metadata.httpStatusCode === 404) return false;
+      throw error;
+    }
+  };
+  if (thumbnail && thumbnail !== original && (await exists(thumbnail))) return { status: 'ready' };
+  if (!original || !(await exists(original))) return { status: 'unavailable' };
+  if (!apply) return { status: 'missing' };
+  const { Body } = await s3Client.send(new GetObjectCommand({ Bucket: bucket, Key: original }));
+  const prefix = photo.source === 'USER' ? 'user-photos' : 'archive-photos';
+  const key = prefix + '/' + photo.plantId + '/' + randomUUID() + '-thumb.webp';
+  if (!Body) throw new Error('Empty source object');
+  const url = await uploadSingleImage(Buffer.from(await Body.transformToByteArray()), key, {
+    width: 300,
+    height: 300,
+    fit: 'cover',
+    quality: 70,
+  });
+  return { status: 'generated', url };
 }

@@ -1,3 +1,4 @@
+import { useThumbnail } from '../offline/useThumbnail.ts';
 import type { PlantDetail as Detail, CatalogPlant, ListFields } from '../../shared/api.ts';
 import type { ListActions, Lists, Plants, UserPlants } from './props.ts';
 import CultivarNames from './CultivarNames.tsx';
@@ -68,7 +69,7 @@ export default function PlantDetail({
   const [editingNotes, setEditingNotes] = useState<Record<number, boolean>>({});
   const [notesValues, setNotesValues] = useState<Record<number, string>>({});
   const [plantDetails, setPlantDetails] = useState<Detail | null>(null);
-  const { isAdmin, fullCatalog, catalogFetch } = useAuth();
+  const { isAdmin, fullCatalog, catalogFetch, readOnly, usingSnapshot } = useAuth();
   const [revision, setRevision] = useState(0);
   const [failure, setFailure] = useState<{ id: string; status: number } | null>(null);
   const [showArchiveDialog, setShowArchiveDialog] = useState(false);
@@ -79,6 +80,7 @@ export default function PlantDetail({
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
+      let displayed = false;
       const url = `/api/plants/${encodeURIComponent(id)}`;
       try {
         const response = await catalogFetch(url, { signal });
@@ -86,25 +88,34 @@ export default function PlantDetail({
           if (!signal.aborted) setFailure({ id, status: response.status });
           return;
         }
-        const data: Detail = await response.json();
-        if (!fullCatalog) {
-          const photos = await catalogFetch(url + '/photos', { signal });
-          if (photos.ok) data.photos = await photos.json();
-        }
-        if (!signal.aborted) {
-          setFailure(null);
-          setPlantDetails(data);
+        const data = await response.json();
+        if (signal.aborted) return;
+        setFailure(null);
+        setPlantDetails(data);
+        displayed = true;
+        // The snapshot has only the listing photo. Load galleries on demand
+        // without blocking the saved detail or storing full-size images.
+        if (readOnly || (fullCatalog && !usingSnapshot)) return;
+        const extra = await catalogFetch(fullCatalog ? url : url + '/photos', { signal }, true);
+        if (extra.ok) {
+          const result = await extra.json();
+          if (!signal.aborted) setPlantDetails(fullCatalog ? result : { ...data, photos: result });
+        } else if (extra.status === 404 && !signal.aborted) {
+          setFailure({ id, status: 404 });
         }
       } catch {
-        if (!signal.aborted) setFailure({ id, status: 500 });
+        if (!displayed && !signal.aborted) setFailure({ id, status: 500 });
       }
     }
     load();
     return () => controller.abort();
-  }, [catalogFetch, fullCatalog, id, revision]);
+  }, [catalogFetch, fullCatalog, id, revision, readOnly, usingSnapshot]);
 
   const handleImageUploaded = () => setRevision((value) => value + 1);
   const plant = plantDetails?.id === Number(id) ? plantDetails : null;
+  const cover = plant?.primaryPhoto || plant?.photos?.[0];
+  const thumbnail = useThumbnail(cover);
+  const coverUrl = cover?.imageUrl || thumbnail;
   const plantListIds = plant ? getListsForPlant(plant.id) : [];
 
   // Check if plant has additional info (excluding alias/engTrans which are shown elsewhere)
@@ -176,8 +187,6 @@ export default function PlantDetail({
     }
   };
 
-  const cover = plant.primaryPhoto || plant.photos?.[0];
-
   return (
     <>
       <Container maxWidth="lg">
@@ -188,16 +197,32 @@ export default function PlantDetail({
           </Button>
           <Box sx={{ display: 'flex', gap: 0.5 }}>
             {isAdmin ? (
-              <IconButton size="small" onClick={() => setShowEditDialog(true)} title="Edit">
+              <IconButton
+                size="small"
+                disabled={readOnly}
+                onClick={() => setShowEditDialog(true)}
+                title="Edit"
+              >
                 <Edit fontSize="small" />
               </IconButton>
             ) : (
-              <Button size="small" startIcon={<CameraAlt />} onClick={() => setShowEditDialog(true)}>
+              <Button
+                size="small"
+                startIcon={<CameraAlt />}
+                disabled={readOnly}
+                onClick={() => setShowEditDialog(true)}
+              >
                 Add photo
               </Button>
             )}
             {isAdmin && (
-              <IconButton size="small" color="error" onClick={handleDelete} title="Delete">
+              <IconButton
+                size="small"
+                color="error"
+                disabled={readOnly}
+                onClick={handleDelete}
+                title="Delete"
+              >
                 <Delete fontSize="small" />
               </IconButton>
             )}
@@ -208,11 +233,11 @@ export default function PlantDetail({
           <CultivarNames plant={plant} />
           <div className="cultivar-photo">
             {/* Primary photo (or fallback) */}
-            {cover ? (
+            {cover && coverUrl ? (
               <Box>
                 <Box
                   component="img"
-                  src={cover.imageUrl}
+                  src={coverUrl}
                   alt={plant.name}
                   sx={{
                     width: '100%',
@@ -293,6 +318,7 @@ export default function PlantDetail({
                 <Button
                   variant="outlined"
                   size="small"
+                  disabled={readOnly}
                   onClick={() => setShowArchiveDialog(true)}
                   sx={{ mt: 2 }}
                 >
@@ -429,7 +455,7 @@ export default function PlantDetail({
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
                   <Favorite sx={{ color: 'error.main', fontSize: 20 }} />
                   <Typography variant="h6" sx={{ lineHeight: 1 }}>
-                    {plant.wishlistCount || 0}
+                    {plant.wishlistCount ?? '—'}
                   </Typography>
                   <Typography variant="body2" color="text.secondary">
                     Wishlisted
@@ -477,7 +503,12 @@ export default function PlantDetail({
                           {list.name}
                         </Typography>
                       </Box>
-                      <IconButton size="small" onClick={() => handleToggleList(list.id)} sx={{ p: 0.5 }}>
+                      <IconButton
+                        size="small"
+                        disabled={readOnly}
+                        onClick={() => handleToggleList(list.id)}
+                        sx={{ p: 0.5 }}
+                      >
                         {isInList ? <Remove fontSize="small" /> : <Add fontSize="small" />}
                       </IconButton>
                     </Box>
@@ -506,6 +537,7 @@ export default function PlantDetail({
                               <Button
                                 size="small"
                                 variant="contained"
+                                disabled={readOnly}
                                 onClick={() => handleSaveNotes(list.id, plant.id, listPlant.userPlant.id)}
                                 sx={{ minWidth: 0, px: 1.5 }}
                               >
@@ -513,6 +545,7 @@ export default function PlantDetail({
                               </Button>
                               <Button
                                 size="small"
+                                disabled={readOnly}
                                 onClick={() => handleCancelEdit(listPlant.userPlant.id)}
                                 sx={{ minWidth: 0, px: 1 }}
                               >
@@ -529,8 +562,14 @@ export default function PlantDetail({
                               fontStyle: listPlant.userPlant?.customNotes ? 'normal' : 'italic',
                               '&:hover': { textDecoration: 'underline' },
                             }}
-                            onClick={() =>
-                              handleStartEditNotes(listPlant.userPlant.id, listPlant.userPlant?.customNotes)
+                            onClick={
+                              readOnly
+                                ? undefined
+                                : () =>
+                                    handleStartEditNotes(
+                                      listPlant.userPlant.id,
+                                      listPlant.userPlant?.customNotes,
+                                    )
                             }
                           >
                             {listPlant.userPlant?.customNotes || 'Add notes...'}
@@ -545,6 +584,7 @@ export default function PlantDetail({
               <Button
                 size="small"
                 startIcon={<Add />}
+                disabled={readOnly}
                 onClick={() => setShowCreateListDialog(true)}
                 sx={{ mt: 2 }}
               >

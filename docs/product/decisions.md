@@ -31,10 +31,11 @@ Last reviewed: 2026-12-31
 | PD-025 | Decided | The new platform owns a shared account and sign-in system for members and nonmembers; the existing AVSA member area is only a possible membership-verification integration. | Authentication and collection ownership must not depend on an external system that may not provide a usable or reliable integration. |
 | PD-026 | Decided | Preserve the published listing and offer available Cyrillic and English forms for search, identification and personal labels. | Handwritten labels can use different scripts or the translated meaning of the same name. |
 | PD-027 | Decided | Administrators can approve or correct conflicting Cyrillic spellings and proposed translations independently as grower names. | Growers need reliable supplemental names while official corrections remain subject to AVSA review. |
+| PD-028 | Decided | Offer opt-in read-only [offline collector access](requirements/offline-access.md) through the verified subscription end. | Collectors need reliable lookup where connectivity is poor. Optional thumbnails keep storage under user control. Server verification on return preserves account boundaries. |
 
 ## Open decisions
 
-- Exact subscription price, renewal behavior, and offline authorization duration
+- Exact subscription price and renewal behavior
 - Initial public/member/paid visibility choices for collections and wishlists
 - Whether printing is entirely paid or includes a limited free option
 - Detailed registry correction and publication workflow

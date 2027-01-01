@@ -148,6 +148,7 @@ model Verification {
 // ============================================
 
 model Plant {
+  publicId String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   id                    Int       @id @default(autoincrement())
   recNum                Int?
   name                  String
@@ -190,6 +191,7 @@ model Plant {
 }
 
 model List {
+  publicId String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   id          Int      @id @default(autoincrement())
   userId      String   // Required - every list belongs to a user
   name        String
@@ -208,6 +210,7 @@ model List {
 }
 
 model ListPlant {
+  publicId String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   id            Int       @id @default(autoincrement())
   listId        Int
   userPlantId   Int
@@ -232,6 +235,7 @@ model ListPlant {
  * Notes and personal data live here, not on ListPlant.
  */
 model UserPlant {
+  publicId String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   id               Int       @id @default(autoincrement())
   userId           String    // Always owned by a specific user
 
@@ -263,6 +267,7 @@ model UserPlant {
 }
 
 model PlantPhoto {
+  publicId String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   id           Int      @id @default(autoincrement())
   plantId      Int
   userId       String?  // Who uploaded it (null for AVSA_SEEDED rows)
@@ -370,4 +375,10 @@ model GrowerNameReview {
 enum GrowerNameKind {
   cyrillic
   english
+}
+
+// Invalidates the server's cached shared snapshots, never personal data.
+model SyncRevision {
+  id Int @id
+  revision String @db.Uuid
 }
