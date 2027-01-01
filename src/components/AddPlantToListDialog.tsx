@@ -152,7 +152,13 @@ export default function AddPlantToListDialog({
   };
 
   return (
-    <Dialog open={open} onClose={closeDialog} maxWidth="sm" fullWidth>
+    <Dialog
+      open={open}
+      onClose={closeDialog}
+      maxWidth="sm"
+      fullWidth
+      slotProps={{ paper: { sx: { height: 600 } } }}
+    >
       <DialogTitle sx={{ pb: 1 }}>Add Plant to List</DialogTitle>
       <DialogContent sx={{ pb: 2 }}>
         <TextField

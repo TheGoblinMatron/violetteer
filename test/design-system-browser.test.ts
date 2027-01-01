@@ -27,6 +27,7 @@ test(
         '/plant/new',
         '/plant/:id/edit',
         '/list/1',
+        '/list/2',
         '/list/new',
         '/list/:id/edit',
       ],
@@ -340,6 +341,7 @@ test(
         app.delete('/api/lists/1/user-plants/2', (_req, res) => res.sendStatus(200));
         const read = page.waitForRequest('**/api/lists');
         await page.getByRole('button', { name: 'Remove from Collection' }).click();
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
         await read;
         await page.getByTitle('Create new list').press('Enter');
         await page.waitForURL(origin + '/list/new');
@@ -410,6 +412,7 @@ test(
         staleSnapshot = lists.slice();
         const read = page.waitForRequest('**/api/lists');
         await toggle.click();
+        await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
         await read;
         await page.getByTitle('Create new list').click();
         await page.getByRole('textbox', { name: 'List Name' }).fill('Last saved');
@@ -461,8 +464,10 @@ test(
         await page.setViewportSize({ width: 320, height: 850 });
         await page.emulateMedia({ colorScheme: 'dark' });
         await remove.click();
-        await page.getByRole('button', { name: 'Confirm Delete' }).waitFor();
+        const dialog = page.getByRole('alertdialog', { name: 'Delete list?' });
+        await dialog.getByText('Seedlings', { exact: true }).waitFor();
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), 320);
+        await dialog.getByRole('button', { name: 'Cancel' }).click();
         await cancel.click();
         await page.waitForURL(origin + '/list/9');
         await settings.click();
@@ -481,15 +486,16 @@ test(
           res.json({ message: 'Deleted' });
         });
         await settings.click();
-        const confirm = page.getByRole('button', { name: 'Confirm Delete' });
-        await remove.click();
+        const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
         await title.fill('Keep this');
-        assert.equal(await confirm.count(), 0);
+        await remove.click();
+        await dialog.getByText('Summer', { exact: true }).waitFor();
+        await page.keyboard.press('Escape');
+        assert.equal(await title.inputValue(), 'Keep this');
+        assert.equal(deletes, 0);
         await remove.click();
         await confirm.click();
-        await page.getByText(/Could not delete/).waitFor();
-        assert.equal(await title.inputValue(), 'Keep this');
-        await remove.click();
+        await dialog.getByRole('alert').waitFor();
         await confirm.click();
         await page.waitForURL(origin + '/');
         assert.equal(await page.getByRole('tab', { name: 'Summer' }).count(), 0);
@@ -497,6 +503,101 @@ test(
         await page.goto(origin + '/list/999/edit');
         await page.getByText('List not found').waitFor();
         assert.equal(await title.count(), 0);
+      });
+
+      await t.test('catalog deletion requires confirmation and allows retry', async () => {
+        let attempts = 0;
+        app.delete('/api/plants/1', (_req, res) => res.sendStatus(++attempts === 1 ? 500 : 204));
+        await page.emulateMedia({ colorScheme: 'light' });
+        await page.goto(origin + '/plant/1');
+        const trigger = page.getByTitle('Delete', { exact: true });
+        const dialog = page.getByRole('alertdialog', { name: 'Delete catalog plant?' });
+        await trigger.click();
+        await dialog.getByText('Violet', { exact: true }).waitFor();
+        await page.keyboard.press('Escape');
+        await dialog.waitFor({ state: 'hidden' });
+        assert.equal(attempts, 0);
+        await trigger.click();
+        const confirm = dialog.getByRole('button', { name: 'Delete', exact: true });
+        await confirm.click();
+        await dialog.getByRole('alert').waitFor();
+        assert.equal(attempts, 1);
+        await confirm.click();
+        await page.waitForURL(origin + '/');
+        assert.equal(attempts, 2);
+      });
+
+      await t.test('add plant keeps a stable height within the viewport', async () => {
+        await page.goto(origin + '/list/2');
+        for (const height of [850, 420]) {
+          await page.setViewportSize({ width: height === 420 ? 360 : 1100, height });
+          await page.getByRole('button', { name: 'Add Plants' }).click();
+          const dialog = page.getByRole('dialog', { name: 'Add Plant to List' });
+          const field = dialog.getByRole('textbox', { name: 'Plant Name' });
+          await field.waitFor();
+          const bounds = await dialog.boundingBox();
+          assert.equal(bounds.height, Math.min(600, height - 64));
+          assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= height);
+          await field.fill('Viol');
+          await dialog.getByText('1 match').waitFor();
+          assert.deepEqual(await dialog.boundingBox(), bounds);
+          await field.fill('Unlisted');
+          await dialog.getByText('No matches found').waitFor();
+          assert.deepEqual(await dialog.boundingBox(), bounds);
+          await page.keyboard.press('Escape');
+          await dialog.waitFor({ state: 'hidden' });
+        }
+      });
+
+      await t.test('list removal requires confirmation and allows retry', async () => {
+        let removals = 0;
+        let release!: () => void;
+        const pending = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        app.delete('/api/lists/2/user-plants/2', async (_req, res) => {
+          await pending;
+          if (++removals === 1) return res.sendStatus(500);
+          lists[1].listPlants = [];
+          res.sendStatus(204);
+        });
+        await page.goto(origin + '/list/2');
+        const remove = page.getByTitle('Remove', { exact: true });
+        const dialog = page.getByRole('alertdialog', { name: 'Remove plant?' });
+        for (const colorScheme of ['light', 'dark']) {
+          await page.emulateMedia({ colorScheme });
+          await page.setViewportSize({ width: colorScheme === 'light' ? 1280 : 320, height: 600 });
+          await remove.press('Enter');
+          await dialog.waitFor();
+          assert.match(await dialog.innerText(), /Remove Violet from Favorites/);
+          assert.equal(await dialog.locator('button:focus').innerText(), 'Cancel');
+          if (colorScheme === 'light') await page.keyboard.press('Escape');
+          else await dialog.getByRole('button', { name: 'Cancel' }).click();
+          await dialog.waitFor({ state: 'hidden' });
+          assert.equal(removals, 0);
+        }
+        await page
+          .getByRole('link', { name: /Violet\b/ })
+          .first()
+          .click();
+        await page.waitForURL(origin + '/plant/1');
+        await page.getByRole('button', { name: 'Remove from Favorites' }).click();
+        await dialog.waitFor();
+        await page.goBack();
+        await dialog.waitFor({ state: 'hidden' });
+        await remove.click();
+        const confirm = dialog.getByRole('button', { name: 'Remove' });
+        await confirm.click();
+        assert.ok(await confirm.isDisabled());
+        await page.keyboard.press('Escape');
+        assert.ok(await dialog.isVisible());
+        release();
+        await dialog.getByRole('alert').waitFor();
+        assert.equal(removals, 1);
+        await confirm.click();
+        await page.getByText('This list is empty', { exact: false }).waitFor();
+        assert.equal(removals, 2);
+        assert.equal(await dialog.count(), 0);
       });
     });
   },

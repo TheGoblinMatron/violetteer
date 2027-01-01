@@ -11,6 +11,7 @@ export { default as CardContent } from '@mui/material/CardContent';
 export { default as Checkbox } from '@mui/material/Checkbox';
 export { default as Chip } from '@mui/material/Chip';
 export { default as CircularProgress } from '@mui/material/CircularProgress';
+export { ConfirmDialog } from './ConfirmDialog.tsx';
 export { default as Container } from '@mui/material/Container';
 export { DateField } from './DateField.tsx';
 export { default as Dialog } from '@mui/material/Dialog';

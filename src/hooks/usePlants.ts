@@ -177,8 +177,10 @@ export function usePlants() {
       // Remove from local state
       setCatalogPlants((prev) => prev.filter((p) => p.id !== plantId));
       setAllPlants((prev) => prev.filter((p) => p.id !== plantId));
+      return true;
     } catch (error) {
       console.error('Error deleting plant:', error);
+      return false;
     }
   };
 

@@ -111,7 +111,7 @@ export default function PlantCatalog({
   const handleToggleList = async (plantId: number, listId: number) => {
     if (isPlantInList(plantId, listId)) {
       const userPlant = getUserPlantForCatalogPlant(plantId);
-      if (userPlant) await onRemoveFromList(listId, userPlant.id);
+      if (userPlant) onRemoveFromList(listId, userPlant.id);
     } else {
       await onAddToList(listId, plantId);
     }

@@ -15,7 +15,7 @@ export type UserPlants = ReturnType<typeof useUserPlants>;
 export interface ListActions {
   lists: PlantList[];
   onAddToList: (listId: number, catalogPlantId: number) => Promise<boolean>;
-  onRemoveFromList: Lists['removeUserPlantFromList'];
+  onRemoveFromList: (listId: number, userPlantId: number) => void;
 }
 
 export type CreateCustomPlant = (data: Partial<UserPlantFields>, listId: number) => Promise<void>;
