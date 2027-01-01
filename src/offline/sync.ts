@@ -114,7 +114,11 @@ async function restore() {
     if (version === generation) publish({ loading: false, preference: preferenceFor() });
   }
 }
-restore();
+
+// A reload can interrupt the IndexedDB transaction after the logout marker
+// is written. Resume the same idempotent cleanup even without a network.
+if (current.signedOut) configure(null, null, 'logout');
+else restore();
 
 function cancel() {
   generation++;

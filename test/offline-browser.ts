@@ -144,6 +144,18 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     await page.getByText('Test Violet', { exact: false }).first().waitFor();
     await page.goto(url + '/list/1');
     await page.getByText('my history', { exact: false }).first().waitFor();
+    // Force reload to interrupt logout before the cleanup transaction starts.
+    if (engine === 'chromium') {
+      await page.evaluate(
+        () =>
+          new Promise<void>((resolve) => {
+            void navigator.locks.request('violetteer-sync', () => {
+              resolve();
+              return new Promise<void>(() => {});
+            });
+          }),
+      );
+    }
     await page.getByRole('button', { name: 'Account menu' }).click();
     await page
       .getByText(/sign out|logout|log out/i)
