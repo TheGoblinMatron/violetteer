@@ -10,7 +10,7 @@
 !prisma/migrations/**
 !deploy/
 !deploy/with-db.sh
-!prisma.config.js
-!prisma/database-url.js
+!prisma.config.ts
+!prisma/database-url.ts
 !shared/
 !shared/**

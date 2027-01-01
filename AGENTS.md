@@ -20,8 +20,8 @@ Before changing behavior, data models, permissions or user-facing UI, read [the 
 
 ## Working in the prototype
 
-- **Frontend** — Start at `src/main.jsx` and `src/App.jsx`. Follow the affected component into `src/hooks/` for API calls. Use `src/theme.js` for shared Material UI tokens. Check both color modes, keyboard focus and narrow screens.
-- **API** — Trace requests through `server/index.js`, `server/middleware/auth.js` and `server/lib/auth-helpers.js`. Centralize authorization in server helpers. Enforce ownership, field visibility, publication and entitlements before sending data. Keep identity, roles, AVSA membership and paid access independent. Existing public catalog routes diverge from the access matrix.
+- **Frontend** — Start at `src/main.tsx` and `src/App.tsx`. Follow the affected component into `src/hooks/` for API calls. Use `src/theme.ts` for shared Material UI tokens. Check both color modes, keyboard focus and narrow screens.
+- **API** — Trace requests through `server/index.ts`, `server/middleware/auth.ts` and `server/lib/auth-helpers.ts`. Centralize authorization in server helpers. Enforce ownership, field visibility, publication and entitlements before sending data. Keep identity, roles, AVSA membership and paid access independent. Existing public catalog routes diverge from the access matrix.
 - **Data** — In `prisma/schema.prisma`, `ListPlant.userPlantId` points to a personal `UserPlant`, whose optional `catalogPlantId` links to a catalog `Plant`. Keep unidentified plants (NOIDs) private and out of global search. Preserve personal history when ownership or paid access ends.
 - **Authority** — Keep official AVSA records, hybridizer material, community contributions and private data distinct in storage, API responses and the UI. Preserve published names pending approved corrections. Legacy `RecNum` is provenance only.
 
@@ -30,7 +30,7 @@ Before changing behavior, data models, permissions or user-facing UI, read [the 
 - Run npm commands from the repository root. See [setup](README.md) for prerequisites, local services and ports. Worktrees may lack `node_modules` and `.env`. Use existing dependencies when available.
 - Before installing, updating, rebuilding or enabling dependencies or plugins, use [$secure-installer](.agents/skills/secure-installer/SKILL.md). Read the file directly if the skill is unavailable. Preserve `.npmrc` and the `install:safe` rebuild allowlist. Avoid implicit downloads.
 - Keep secrets, verification and reset links, private records and local environment files out of commits and reports. Use synthetic fixtures and an isolated PostgreSQL database. Preserve original CSVs, legacy import sources and applied migrations.
-- Check the target and scope before writes. Require explicit authorization for destructive operations or live email, database and storage changes. `prisma/seed.js` deletes existing records. Never bypass the stale-schema guards in `generate-all`, `generate-test-users` or `import-real-data`.
+- Check the target and scope before writes. Require explicit authorization for destructive operations or live email, database and storage changes. `prisma/seed.ts` deletes existing records. Never bypass the stale-schema guards in `generate-all`, `generate-test-users` or `import-real-data`.
 
 ## Verification
 
@@ -39,9 +39,9 @@ Choose checks that exercise the change. Add a focused regression test for change
 | Change | Checks |
 | --- | --- |
 | Docs or instructions | Verify paths, links and commands against the checkout. Run `git diff --check` and inspect new files. |
-| JavaScript or JSX | Run `npm test` and `npm run lint`. Compare lint failures with the baseline. Avoid unrelated cleanup. |
+| TypeScript or TSX | Run `npm run typecheck`, `npm test` and `npm run lint`. Compare lint failures with the baseline. Avoid unrelated cleanup. |
 | Frontend | Also run `npm run build` and exercise the affected flow in the browser, including empty and error states. |
-| Auth or API | Check allowed and denied cases, including another account's data and restricted fields. `node scripts/test-auth-helpers.mjs` runs without dependencies and covers helper logic only. |
+| Auth or API | Check allowed and denied cases, including another account's data and restricted fields. `node scripts/test-auth-helpers.ts` runs without dependencies and covers helper logic only. |
 | Prisma | Run `./node_modules/.bin/prisma validate` and regenerate the client after schema edits. Review migration SQL and test changes on disposable data. |
 
-Use `npm test` for scoped discovery. Bare `node --test` can run `test-prisma.js`, which queries and prints catalog records. Report what changed, checks run, failures or skipped checks, and any outstanding product decisions.
+Use `npm test` for scoped discovery. Bare `node --test` can run `test-prisma.ts`, which queries and prints catalog records. Report what changed, checks run, failures or skipped checks, and any outstanding product decisions.

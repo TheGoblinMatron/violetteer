@@ -1,6 +1,6 @@
 {
   "name": "violetteer-preview",
-  "main": "deploy/worker.js",
+  "main": "deploy/worker.ts",
   "compatibility_date": "2026-06-01",
   "workers_dev": true,
   "preview_urls": false,
