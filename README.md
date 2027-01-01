@@ -12,7 +12,7 @@ Start with [AGENTS.md](AGENTS.md) for the requirements map, code entry points, d
 
 ### Codex worktrees
 
-Set up a local development `.env` and PostgreSQL database in the primary checkout once (steps 2–3 below). Keep live credentials out of that file. Use the **Violetteer** local environment in Codex for new worktrees from a branch containing this setup.
+Set up a local development `.env` and PostgreSQL database in the primary checkout once (step 2 below). Keep live credentials out of that file. Use the **Violetteer** local environment in Codex for new worktrees from a branch containing this setup.
 
 Codex runs `node scripts/setup-worktree.ts` on creation. It installs locked dependencies with lifecycle scripts disabled, rebuilds only the Prisma packages used by CI, generates the client and copies the primary checkout's `.env` into the worktree with owner-only permissions. Review dependency changes with the installation skill before using them in automatic setup. Choose **Run** or type `npm run dev`.
 
@@ -25,15 +25,16 @@ For a shared local demo database, keep synthetic catalog images in `demo-photos.
 Use npm with Node.js 26.x (`nvm use` from the repository root). The API uses PostgreSQL. The frontend build and automated tests work without a database or credentials.
 
 1. Review dependencies with the installation skill before running `npm run install:safe` from the repository root. The project blocks lifecycle scripts by default in `.npmrc`. The setup command runs `npm install`, rebuilds only the allowlisted packages and generates the Prisma client. For a locked install, use `npm ci`. Review any lockfile changes.
-2. For the API, copy `.env.example` to `.env` if absent. Point `DATABASE_URL` at a dedicated local PostgreSQL database. Check for a shell override before applying migrations. Keep credentials local.
-3. Run `./node_modules/.bin/prisma migrate deploy` against the dedicated development database before starting the API. This applies pending migrations, including the nullable `Account.idToken` column required by Better Auth. Skip seeding for normal setup. The seed script deletes existing data.
-4. Run `npm run dev` and open the **Local** URL it prints. The command generates Prisma Client before starting Vite and the API, even after a plain `npm install` with lifecycle scripts disabled. Ctrl+C stops both servers.
+2. For the API, copy `.env.example` to `.env` if absent. Create a dedicated local PostgreSQL database and point `DATABASE_URL` at it. Check for a shell override, which takes precedence over `.env`. Keep credentials local.
+3. Run `npm run dev` and open the **Local** URL it prints. Startup checks the database connection, applies pending Prisma migrations, generates the client and starts Vite and the API. Ctrl+C stops both servers. Restart after pulling new migrations. Startup never resets or seeds the database.
+
+Use a direct PostgreSQL connection to `localhost`, `127.0.0.1` or `[::1]` with an explicit database name. The only supported query options are `schema` and `host` for an absolute Unix socket directory such as `?host=/tmp`. Startup stops before serving requests if it cannot verify a direct local connection or apply migrations. Check that PostgreSQL is running and that your URL points to the intended database. Tunnels, connection poolers and container port forwarding can fail the direct connection check. Never point development at a proxy to a live database.
 
 Run the same command in each configured worktree. Vite starts at port 5173 and tries the next available port. The API tries 3001 and falls back to an OS-assigned loopback port. Each Vite server proxies `/api` to its own API. The launcher sets the frontend and auth URLs for that process and gives each worktree its own sign-in cookies. No port edits are needed in `.env`.
 
-Worktrees using the same `DATABASE_URL` share records. Use a separate local database per worktree when testing schema changes. Neither setup nor the launcher creates databases or runs migrations.
+Worktrees using the same `DATABASE_URL` share records. Use a separate local database per worktree when testing schema changes. Worktree setup alone leaves the database untouched. Starting any worktree with `npm run dev` applies its migrations to the shared database.
 
-For separate terminals, `npm run server` and `npm run dev:ui -- --strictPort` retain the original API and UI defaults (3001 and 5173).
+For separate terminals, first verify the target and run `npm run db:deploy` and `./node_modules/.bin/prisma generate` manually. The explicit deploy command has no local-only guard. Then `npm run server` and `npm run dev:ui -- --strictPort` retain the original API and UI defaults (3001 and 5173).
 
 Leave `RESEND_API_KEY` unset for local development. Verification and password reset links appear in the server console and should stay private. Leave `DO_SPACES_BUCKET` unset unless testing uploads with an isolated DigitalOcean Space. With both buckets unset, local development saves profile pictures under `~/.violetteer/avatars/` on this machine. Worktrees pointing at the same PostgreSQL host, port, database and schema share those pictures. Plant photo uploads still require object storage. The legacy local Spaces path uploads public objects. Hosted previews use private R2.
 

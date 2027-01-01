@@ -7,7 +7,7 @@ import test from 'node:test';
 
 // Opt in with CATALOG_ROUTE_TESTS=1 npm test. Never use the caller's database,
 // credentials, email, or storage. Only the new private directory is removed.
-export function isolatedDatabase(t: test.TestContext) {
+export function isolatedDatabase(t: test.TestContext, { migrate = true } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'violet-'));
   const db = join(dir, 'db');
   t.after(() => {
@@ -26,6 +26,6 @@ export function isolatedDatabase(t: test.TestContext) {
   ]);
   execFileSync('pg_ctl', ['-D', db, '-l', join(dir, 'pg.log'), '-o', `-F -h '' -k '${dir}'`, '-w', 'start']);
   process.env.DATABASE_URL = `postgresql://violet@localhost/postgres?host=${encodeURIComponent(dir)}`;
-  execFileSync('./node_modules/.bin/prisma', ['migrate', 'deploy']);
+  if (migrate) execFileSync('./node_modules/.bin/prisma', ['migrate', 'deploy']);
   return dir;
 }
