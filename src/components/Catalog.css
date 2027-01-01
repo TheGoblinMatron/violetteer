@@ -1,5 +1,6 @@
 /* Leave room for complete columns, including on the last page of results. */
 .site-header,
+.landing,
 .catalog,
 .personal-grid,
 .name-review {
@@ -113,6 +114,7 @@
 .catalog :is(input, button, select) {
   font-family: inherit;
 }
+.landing :focus-visible,
 .catalog :focus-visible,
 .site-header :focus-visible,
 .plant-link:focus-visible {

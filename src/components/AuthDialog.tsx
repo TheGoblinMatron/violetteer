@@ -35,9 +35,10 @@ export default function AuthDialog({
   open,
   onClose,
   initialBanner = '',
-}: DialogProps & { initialBanner?: string }) {
+  initialMode = 'login',
+}: DialogProps & { initialBanner?: string; initialMode?: 'login' | 'register' }) {
   // Tab state: 0 = Login, 1 = Register
-  const [tab, setTab] = useState(0);
+  const [tab, setTab] = useState(initialMode === 'register' ? 1 : 0);
 
   // Form field state
   const [email, setEmail] = useState('');

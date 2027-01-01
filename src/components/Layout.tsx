@@ -33,8 +33,12 @@ export default function Layout({
   children,
   lists = [],
   onCreateList,
+  authMode,
+  setAuthMode,
 }: {
   children: React.ReactNode;
+  authMode: 'login' | 'register' | null;
+  setAuthMode: (mode: 'login' | 'register' | null) => void;
   lists?: PlantList[];
   onCreateList: Lists['createList'];
 }) {
@@ -45,8 +49,8 @@ export default function Layout({
   // Auth state
   const { user, isAuthenticated, isAdmin, loading, signOut } = useAuth();
   const { profile } = useProfile();
-  const [showAuthDialog, setShowAuthDialog] = useState(false);
   const [authDialogBanner, setAuthDialogBanner] = useState('');
+  const dialogMode = authDialogBanner ? 'login' : authMode;
   const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null);
 
   // Detect post-reset arrival: ?passwordReset=success means the user just
@@ -59,7 +63,6 @@ export default function Layout({
     setPreviousReset(resetComplete);
     if (resetComplete) {
       setAuthDialogBanner('Password reset! Sign in with your new password.');
-      setShowAuthDialog(true);
     }
   }
   useEffect(() => {
@@ -132,25 +135,24 @@ export default function Layout({
             Violetteer
           </Link>
           {/* Navigation Tabs */}
-          <Box className="site-tabs">
-            <Tabs
-              value={currentTabValue}
-              onChange={handleTabChange}
-              variant="scrollable"
-              scrollButtons="auto"
-              sx={{ flex: 1 }}
-            >
-              {tabs.map((tab) => (
-                <Tab key={tab.value} label={tab.label} value={tab.value} />
-              ))}
-            </Tabs>
-            {/* Only show create list button when authenticated */}
-            {isAuthenticated && (
+          {isAuthenticated && (
+            <Box className="site-tabs">
+              <Tabs
+                value={currentTabValue}
+                onChange={handleTabChange}
+                variant="scrollable"
+                scrollButtons="auto"
+                sx={{ flex: 1 }}
+              >
+                {tabs.map((tab) => (
+                  <Tab key={tab.value} label={tab.label} value={tab.value} />
+                ))}
+              </Tabs>
               <IconButton color="primary" onClick={() => setShowCreateDialog(true)} title="Create new list">
                 <Add />
               </IconButton>
-            )}
-          </Box>
+            </Box>
+          )}
           <Box sx={{ ml: 'auto' }}>
             {loading ? (
               <CircularProgress size={24} />
@@ -248,7 +250,7 @@ export default function Layout({
                   color: 'var(--plum)',
                   borderColor: 'var(--stroke)',
                 }}
-                onClick={() => setShowAuthDialog(true)}
+                onClick={() => setAuthMode('login')}
               >
                 Sign in
               </Button>
@@ -269,9 +271,11 @@ export default function Layout({
 
       {/* Auth Dialog (Login/Register) */}
       <AuthDialog
-        open={showAuthDialog}
+        key={dialogMode ?? 'closed'}
+        open={dialogMode !== null}
+        initialMode={dialogMode ?? 'login'}
         onClose={() => {
-          setShowAuthDialog(false);
+          setAuthMode(null);
           setAuthDialogBanner('');
         }}
         initialBanner={authDialogBanner}
