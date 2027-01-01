@@ -494,6 +494,10 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
 
     if (process.env.OFFLINE_BROWSER) {
       await t.test('offline browser lifecycle', async () => {
+        const legacy = await db.plantPhoto.create({
+          data: { plantId: 4, source: 'AVSA_SEEDED', imageUrl: '/legacy-main.webp' },
+        });
+        await db.plant.update({ where: { id: 4 }, data: { primaryPhotoId: legacy.id } });
         const { checkBrowser } = await import('./offline-browser.ts');
         await checkBrowser(app, origin, password, server);
       });

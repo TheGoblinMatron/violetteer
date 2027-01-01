@@ -73,7 +73,7 @@ const labels = {
   ready: 'Available offline',
   storage: 'Offline storage full',
   error: 'Sync failed',
-  incomplete: 'Some photos unavailable',
+  incomplete: 'Photo download incomplete',
   idle: 'Offline access off',
 };
 
@@ -133,6 +133,17 @@ export function SyncIndicator() {
                 {preference.photos && fullCatalog && total > 0 && (
                   <Typography variant="body2">
                     Listing photos · {count} of {total}
+                  </Typography>
+                )}
+                {preference.photos && fullCatalog && offline.missing > 0 && (
+                  <Typography variant="body2">
+                    Catalog photos without offline thumbnails · {offline.missing}
+                  </Typography>
+                )}
+                {phase === 'incomplete' && (
+                  <Typography role="alert">
+                    {total - count} {total - count === 1 ? 'photo failed' : 'photos failed'} to download.
+                    Retry to save the remaining photos.
                   </Typography>
                 )}
                 {meta && (

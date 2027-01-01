@@ -1,3 +1,4 @@
+import { thumbnailDownloader } from './thumbnailDownload.ts';
 import type { PhotoKey, Records } from '../../shared/offline.ts';
 export const photoCache = 'violetteer-thumbnails-v1';
 export const keyFor = (photo: PhotoKey) => '/offline-photo/' + photo.publicId + '/' + photo.version;
@@ -61,8 +62,14 @@ export async function transact(changes?: { [K in keyof Records]?: Records[K] | n
   });
 }
 
+type ListingPhoto = PhotoKey & { thumbnailUrl: string | null };
+
+export function downloadable(items: ListingPhoto[]) {
+  return items.filter((item): item is ListingPhoto & { thumbnailUrl: string } => Boolean(item.thumbnailUrl));
+}
+
 export async function syncPhotos(
-  items: (PhotoKey & { thumbnailUrl: string | null })[],
+  inventory: ListingPhoto[],
   signal: AbortSignal,
   progress: (saved: number, total: number) => void,
   store: {
@@ -74,7 +81,8 @@ export async function syncPhotos(
   } = caches,
 ) {
   const cache = await store.open(photoCache);
-  const needed = new Set(items.filter((p) => p.thumbnailUrl).map(keyFor));
+  const items = downloadable(inventory);
+  const needed = new Set(items.map(keyFor));
   const queue: (typeof items)[number][] = [];
   let saved = 0;
   for (const request of await cache.keys()) {
@@ -85,41 +93,34 @@ export async function syncPhotos(
   }
   progress(saved, items.length);
   for (const photo of items) if (needed.has(keyFor(photo))) queue.push(photo);
+  const failure = new AbortController();
+  const download = thumbnailDownloader(AbortSignal.any([signal, failure.signal]));
   async function worker() {
     while (queue.length) {
       signal.throwIfAborted();
       const photo = queue.pop();
-      if (!photo?.thumbnailUrl) continue;
-      for (let attempt = 0; attempt < 3; attempt++) {
-        const response = await fetch(photo.thumbnailUrl, {
-          signal,
-          cache: 'no-store',
-          credentials: 'same-origin',
-        });
-        if (response.ok && response.headers.get('content-type')?.startsWith('image/')) {
-          signal.throwIfAborted();
-          await cache.put(keyFor(photo), response);
-          progress(++saved, items.length);
-          break;
-        }
-        if (response.status < 500 || attempt === 2) break;
-        await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
-      }
+      if (!photo) return;
+      const response = await download(photo.thumbnailUrl);
+      signal.throwIfAborted();
+      if (!response) continue;
+      await cache.put(keyFor(photo), response);
+      saved++;
+      if (saved < 10 || saved % 25 === 0) progress(saved, items.length);
     }
   }
   // Wait for in-flight cache writes before handing the lock to cleanup.
-  let failed;
   await Promise.all(
     Array.from({ length: 4 }, async () => {
       try {
         await worker();
       } catch (error) {
-        failed ??= error;
+        failure.abort(error);
         queue.length = 0;
       }
     }),
   );
-  if (failed) throw failed;
+  signal.throwIfAborted();
+  failure.signal.throwIfAborted();
   progress(saved, items.length);
   return saved === items.length;
 }
