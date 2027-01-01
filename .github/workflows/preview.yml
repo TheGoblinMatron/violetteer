@@ -48,18 +48,23 @@ jobs:
           npm run format:check
       - name: Smoke test npm run dev before Prisma setup
         if: matrix.check == 'tests'
-        env:
-          DATABASE_URL: postgresql://127.0.0.1:1/dev_smoke
         run: |
+          db=$(mktemp -d)
+          initdb -D "$db/data" -U violet --auth-local=trust --auth-host=reject
+          pg_ctl -D "$db/data" -l "$db/log" -o "-h '' -k '$db'" -w start
+          export DATABASE_URL="postgresql://violet@localhost/postgres?host=$db"
           # Stop the whole process group, including Node's watch children.
           setsid npm run dev -- --port 5179 --strictPort &
           dev=$!
-          trap 'kill -- -"$dev" 2>/dev/null || true' EXIT
+          trap 'kill -- -"$dev" 2>/dev/null || true; pg_ctl -D "$db/data" -m fast -w stop' EXIT
           # Watch mode stays alive even when the API import fails.
-          for attempt in {1..30}; do
+          for _ in {1..30}; do
             kill -0 "$dev"
             status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://localhost:5179/api/users/me || true)
-            if [ "$status" = 401 ]; then exit 0; fi
+            if [ "$status" = 401 ]; then
+              psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT revision FROM "SyncRevision" WHERE id = 1' >/dev/null
+              exit 0
+            fi
             sleep 1
           done
           echo "Expected 401 from the proxied API, got $status"

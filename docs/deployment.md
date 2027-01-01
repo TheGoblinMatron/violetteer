@@ -7,7 +7,7 @@ This setup is for invited testers using synthetic data. Keep the preview separat
 [GitHub Actions](../.github/workflows/preview.yml) tests pull requests into `main` and every push to `main`. Four checks run in parallel without hosting credentials.
 
 - **quality** runs repository-wide ESLint and Prettier checks.
-- **tests** starts `npm run dev` immediately after the locked install and checks that the proxied API rejects an anonymous request. It then exercises the catalog and migrations on disposable PostgreSQL.
+- **tests** starts `npm run dev` against an empty disposable PostgreSQL database after the locked install and checks the sync schema and anonymous API rejection. It then exercises the catalog and migrations on disposable PostgreSQL.
 - **build** runs strict TypeScript checks, builds the frontend and validates the Worker with a dry run.
 - **container** tests the actual release image with TLS.
 
@@ -64,7 +64,7 @@ sh deploy/test-container.sh
 
 The test builds the real image, runs migrations against disposable PostgreSQL 16 with TLS, checks readiness and direct-origin denials, and removes its containers and database volume on exit. It pulls base images and packages during setup. Runtime containers share an isolated loopback network and publish no ports.
 
-For normal development, copy `.env.example` to `.env`, set a local PostgreSQL URL, and leave R2, Spaces and mail credentials empty unless specifically testing them. Apply `npm run db:deploy` only to the intended development database. Run `npm run server` and `npm run dev` in two terminals. Use http://localhost:5173 with the default API port 3001. Vite proxies the same API paths to loopback. Development bypasses Access and can log test email links. Never run development mode on a public host.
+For normal development, copy `.env.example` to `.env`, set a local PostgreSQL URL, and leave R2, Spaces and mail credentials empty unless specifically testing them. Run `npm run dev` to verify the local connection, apply pending migrations and start both servers. See [local setup](../README.md#local-setup) for supported connections. Open the URL printed by Vite. Vite proxies the same API paths to loopback. Development bypasses Access and can log test email links. Never run development mode on a public host.
 
 ## Connect the preview once
 
