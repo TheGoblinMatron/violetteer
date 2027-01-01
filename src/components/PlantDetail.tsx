@@ -1,3 +1,4 @@
+import { namesFor } from '../../shared/cultivarNames.ts';
 import { useThumbnail } from '../offline/useThumbnail.ts';
 import type { PlantDetail as Detail } from '../../shared/api.ts';
 import type { ListActions, Lists, Plants, UserPlants } from './props.ts';
@@ -14,6 +15,7 @@ import CultivarNames from './CultivarNames.tsx';
  */
 import { useState, useEffect } from 'react';
 import {
+  ConfirmDialog,
   Dialog,
   DialogTitle,
   DialogContent,
@@ -65,6 +67,7 @@ export default function PlantDetail({
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
+  const [deleteId, setDeleteId] = useState<number | null>(null);
   const [showPhotoDialog, setShowPhotoDialog] = useState(false);
   // A plant can appear in several lists. Keep one draft and open it only in the chosen row.
   const [drafts, setDrafts] = useState<Record<number, { entryId: number; text: string } | undefined>>({});
@@ -148,19 +151,11 @@ export default function PlantDetail({
     if (saved) closeNotes(userPlantId);
   };
 
-  // Plant CRUD handlers
-  const handleDelete = () => {
-    if (window.confirm(`Are you sure you want to delete ${plant.name}?`)) {
-      onDeletePlant(plant.id);
-      navigate('/');
-    }
-  };
-
   // List toggle handler
   const handleToggleList = async (listId: number) => {
     if (plantListIds.includes(listId)) {
       const userPlant = getUserPlantForCatalogPlant(plant.id);
-      if (userPlant) await onRemoveFromList(listId, userPlant.id);
+      if (userPlant) onRemoveFromList(listId, userPlant.id);
     } else {
       await onAddToList(listId, plant.id);
     }
@@ -168,6 +163,19 @@ export default function PlantDetail({
 
   return (
     <>
+      {isAdmin && !readOnly && deleteId === plant.id && (
+        <ConfirmDialog
+          title="Delete catalog plant?"
+          confirmLabel="Delete"
+          destructive
+          errorMessage="Could not delete the catalog plant. Please try again."
+          onClose={() => setDeleteId(null)}
+          onConfirm={() => onDeletePlant(plant.id)}
+        >
+          Delete <strong>{namesFor(plant).listing}</strong> from the catalog for everyone? This cannot be
+          undone.
+        </ConfirmDialog>
+      )}
       <Container maxWidth="lg">
         {/* Header with back button and actions */}
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
@@ -199,7 +207,7 @@ export default function PlantDetail({
                 size="small"
                 color="error"
                 disabled={readOnly}
-                onClick={handleDelete}
+                onClick={() => setDeleteId(plant.id)}
                 title="Delete"
               >
                 <Delete fontSize="small" />

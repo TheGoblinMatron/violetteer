@@ -7,6 +7,7 @@ import { useAuth } from '../context/useAuth.ts';
 import { useState, useRef } from 'react';
 import {
   Alert,
+  ConfirmDialog,
   Container,
   Paper,
   Button,
@@ -141,21 +142,7 @@ function Editor({
   const returnToSource = () =>
     state?.fromApp ? navigate(-1) : navigate(list ? `/list/${list.id}` : '/', { replace: true });
 
-  async function remove() {
-    if (!list || readOnly || saving) return;
-    if (!confirmingDelete) {
-      setConfirmingDelete(true);
-      return;
-    }
-    setSaving(true);
-    if (await deleteList(list.id)) {
-      if (form.current) navigate('/', { replace: true });
-      return;
-    }
-    setError('Could not delete the list. Try again.');
-    setConfirmingDelete(false);
-    setSaving(false);
-  }
+  const canDelete = list && !list.isDefault && list.listPlants.length === 0;
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -163,7 +150,6 @@ function Editor({
     if (!name || saving || readOnly) return;
     setSaving(true);
     setError('');
-    setConfirmingDelete(false);
     if (list) {
       if (await updateList({ ...fields, name, id: list.id })) {
         if (form.current) returnToSource();
@@ -210,13 +196,7 @@ function Editor({
         )}
         {readOnly && <Alert severity="info">Reconnect to {list ? 'edit' : 'create'} a list.</Alert>}
         <Box component="fieldset" disabled={saving || readOnly} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
-          <ListFieldsForm
-            formData={fields}
-            setFormData={(next) => {
-              setConfirmingDelete(false);
-              setFields(next);
-            }}
-          />
+          <ListFieldsForm formData={fields} setFormData={setFields} />
         </Box>
         {error && (
           <Alert severity="error" sx={{ mt: 2 }}>
@@ -224,16 +204,15 @@ function Editor({
           </Alert>
         )}
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 1, mt: 3 }}>
-          {list && !list.isDefault && list.listPlants.length === 0 && (
+          {canDelete && (
             <Button
               type="button"
               color="error"
               disabled={saving || readOnly}
-              onClick={remove}
-              variant={confirmingDelete ? 'contained' : 'text'}
+              onClick={() => setConfirmingDelete(true)}
               sx={{ mr: 'auto' }}
             >
-              {confirmingDelete ? 'Confirm Delete' : 'Delete List'}
+              Delete List
             </Button>
           )}
           <Button type="button" onClick={returnToSource} disabled={saving}>
@@ -244,6 +223,22 @@ function Editor({
           </Button>
         </Box>
       </Paper>
+      {canDelete && confirmingDelete && !readOnly && (
+        <ConfirmDialog
+          title="Delete list?"
+          confirmLabel="Delete"
+          destructive
+          errorMessage="Could not delete the list. Please try again."
+          onClose={() => setConfirmingDelete(false)}
+          onConfirm={async () => {
+            const deleted = await deleteList(list.id);
+            if (deleted && form.current) navigate('/', { replace: true });
+            return deleted;
+          }}
+        >
+          Delete <strong>{list.name}</strong>? This cannot be undone.
+        </ConfirmDialog>
+      )}
     </Container>
   );
 }

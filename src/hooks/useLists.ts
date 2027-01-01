@@ -126,12 +126,16 @@ export function useLists() {
    */
   const removeUserPlantFromList = async (listId: number, userPlantId: number) => {
     try {
-      await catalogFetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
+      const response = await catalogFetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
         method: 'DELETE',
       });
-      await fetchLists();
+      if (!response.ok) return false;
+      // The DELETE is complete. Keep navigation available while the list refreshes.
+      void fetchLists();
+      return true;
     } catch (error) {
       console.error('Error removing UserPlant from list:', error);
+      return false;
     }
   };
 
