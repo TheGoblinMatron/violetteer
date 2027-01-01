@@ -38,10 +38,11 @@ import {
   LineChart,
   Line,
 } from 'recharts';
+import PreviewAccountReset from './PreviewAccountReset.tsx';
 import { useAuth } from '../context/useAuth.ts';
 
 export default function AdminDashboard() {
-  const { isAdmin, isAuthenticated, loading: authLoading } = useAuth();
+  const { isAdmin, isAuthenticated, canResetPreviewAccounts, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { palette } = useTheme();
   const tooltipProps = {
@@ -133,6 +134,7 @@ export default function AdminDashboard() {
         <Typography variant="h4" component="h1" sx={{ mr: 'auto' }}>
           Admin Dashboard
         </Typography>
+        {canResetPreviewAccounts && <PreviewAccountReset onReset={fetchStats} />}
         <Button variant="contained" onClick={() => navigate('/admin/name-reviews')}>
           Review grower names
         </Button>

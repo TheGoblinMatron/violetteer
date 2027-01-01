@@ -59,12 +59,27 @@ test(
     const callbackURL = emailCallback('email-verified', new URL('/register' + query, origin));
     const signup = await post('/sign-up/email', { name: 'Rose', email, password, callbackURL });
     assert.ok(signup.ok);
-    assert.equal((await post('/sign-in/email', { email, password })).status, 403);
+    const signIn = await post('/sign-in/email', { email, password });
+    assert.equal(signIn.status, 403);
+    assert.equal((await signIn.json()).code, 'EMAIL_NOT_VERIFIED');
+    assert.equal(mail.length, 1);
+    mail.shift(); // Simulate losing the first email.
+    async function resend(address: string) {
+      const response = await post('/send-verification-email', { email: address, callbackURL });
+      assert.equal(response.status, 200);
+      assert.deepEqual(await response.json(), { status: true });
+    }
+    await resend('unknown@example.invalid');
+    assert.equal(mail.length, 0);
+    await resend(email);
+    assert.equal(mail.length, 1);
     const verified = await followEmail();
     assert.equal(verified.location.pathname, '/email-verified');
     assert.ok(verified.response.headers.has('set-cookie'));
     assert.ok((await post('/sign-in/email', { email, password })).ok);
 
+    await resend(email);
+    assert.equal(mail.length, 0);
     const redirectTo = emailCallback('reset-password', new URL('/forgot-password' + query, origin));
     assert.ok((await post('/request-password-reset', { email: 'other@example.invalid', redirectTo })).ok);
     assert.equal(mail.length, 0);

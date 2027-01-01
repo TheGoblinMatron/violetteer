@@ -1,6 +1,6 @@
 # Product decision log
 
-Last reviewed: 2026-12-31
+Last reviewed: 2027-01-01
 
 | ID | Status | Decision | Rationale |
 |---|---|---|---|
@@ -34,6 +34,7 @@ Last reviewed: 2026-12-31
 | PD-028 | Decided | Offer opt-in read-only [offline collector access](requirements/offline-access.md) through the verified subscription end. | Collectors need reliable lookup where connectivity is poor. Optional thumbnails keep storage under user control. Server verification on return preserves account boundaries. |
 | PD-029 | Decided | Grant one provisional year per account from redemption of a First Class password expiring within 24 months on either side of the current month (ACC-009). | Customers expected to keep their local catalog indefinitely. The FTP outage has disrupted updates during the move to subscription access. Recent and upcoming expirations give growers a way to continue while purchase records are reconciled. |
 | PD-030 | Decided | Track missing catalog thumbnails separately from failed offline downloads (OFF-003). | Retrying a download cannot generate a missing thumbnail. Collectors need to know which failures they can resolve. |
+| PD-031 | Decided | Offer verification retries and restrict preview resets to administrator-confirmed, empty, unverified test sign-ups (ACC-010). | Lost links should be recoverable. A bounced test registration can block repeated sign-up testing, while a verified account can carry history and subscription rights. |
 
 ## Open decisions
 

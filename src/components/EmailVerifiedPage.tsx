@@ -31,6 +31,11 @@ export default function EmailVerifiedPage() {
               Violetteer.
             </p>
           )}
+          {failed && (
+            <Link replace to={emailDestination(params, 'register')} state={{ checkEmail: true }}>
+              Request another verification email
+            </Link>
+          )}
           <Button component={Link} variant="contained" size="large" replace to={login}>
             Sign in
           </Button>

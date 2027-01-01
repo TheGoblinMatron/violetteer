@@ -19,7 +19,7 @@
  */
 
 import { customSession } from 'better-auth/plugins';
-import { catalogAccess } from './auth-helpers.ts';
+import { canResetPreviewAccounts, catalogAccess } from './auth-helpers.ts';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { createAuthMiddleware } from 'better-auth/api';
@@ -67,6 +67,7 @@ export const auth = betterAuth({
         user,
         session,
         catalog: await catalogAccess(prisma, user.id),
+        canResetPreviewAccounts: canResetPreviewAccounts(user),
         firstClassClaimsEnabled: Boolean(process.env.FIRST_CLASS_POWER_FILE),
       }),
       userOptions,

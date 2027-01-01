@@ -149,6 +149,7 @@ The first collection release needs only:
 
 ## Privacy and lifecycle rules
 
+- [ACC-010](requirements/access-and-entitlements.md#acc-010--verification-and-disposable-preview-sign-ups) covers verification retries and the narrow exception for disposable preview sign-ups.
 - Login email is private account data and is not automatically a public profile field.
 - Product display name is not proof of legal identity or AVSA membership.
 - Disabling an account prevents sign-in without silently deleting official audit history.

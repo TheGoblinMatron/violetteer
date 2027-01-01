@@ -1,7 +1,7 @@
 # Access and entitlements
 
 Status: **Initial consumer policy decided**  
-Last reviewed: 2026-12-31
+Last reviewed: 2027-01-01
 
 ## Model
 
@@ -72,6 +72,12 @@ Competition-card and show-document printing belong to the separate later Entries
 **Decided.** A signed-in grower may claim one provisional year of full catalog access with a First Class update password whose expiration month falls within 24 months before or after the current month, inclusive. The year begins when the account redeems the password. Multiple growers may use the same password. Repeated claims cannot extend or reinstate the grant.
 
 The grant is separate from verified purchases and the ACC-005 transition. It does not establish membership, change roles, or subtract time from a verified subscription. ACC-003 applies when the last active grant expires.
+
+### ACC-010 — Verification and disposable preview sign-ups
+
+**Decided.** A person waiting for email verification can request another link after signing up, after entering the correct credentials or from a failed verification link. Preserve the intended destination. A resend request must give no indication of whether the address is registered or verified.
+
+Only a verified administrator in private preview may reset a disposable sign-up. Require an explicitly approved address, an empty, unverified account and confirmation of the exact account. Preserve verified accounts, privileges, membership, grants, private data and contributions. A reset allows a fresh registration. General account deletion and retention policy remains open.
 
 ## Legacy distinction
 

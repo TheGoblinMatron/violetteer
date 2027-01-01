@@ -1,3 +1,4 @@
+import { registerPreviewAccounts } from './lib/previewAccounts.ts';
 import { registerSync } from './lib/sync.ts';
 import type { Prisma, Review } from '@prisma/client';
 import type { AdminStats, ListFields, ProfileFields, UserPlantFields } from '../shared/api.ts';
@@ -114,9 +115,13 @@ app.use(
   }),
 );
 const authLimiter = requestLimit(100, 15 * 60_000);
+app.post('/api/auth/send-verification-email', requestLimit(5, 15 * 60_000));
 app.use('/api/auth', authLimiter, toNodeHandler(auth));
 
 app.use(express.json());
+registerPreviewAccounts(app, prisma, requireAdmin, () => {
+  adminStatsCache.data = null;
+});
 registerNameReviewRoutes(app, prisma, requireAdmin);
 registerSync(app, prisma, requireAuth);
 
