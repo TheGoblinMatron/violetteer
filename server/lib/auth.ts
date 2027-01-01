@@ -51,6 +51,9 @@ export const auth = betterAuth({
   // build absolute reset/verify links in emails. Required for prod
   // deployments — better-auth warns if absent.
   baseURL: BASE_URL,
+  ...(process.env.NODE_ENV !== "production" && process.env.DEV_COOKIE_PREFIX && {
+    advanced: { cookiePrefix: process.env.DEV_COOKIE_PREFIX },
+  }),
 
   // Database configuration - uses your existing Prisma setup
   database: prismaAdapter(prisma, {

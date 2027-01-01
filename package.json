@@ -4,7 +4,8 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
+    "dev": "node --watch --env-file-if-exists=.env scripts/dev.ts",
+    "dev:ui": "vite",
     "start": "node server/index.ts",
     "db:deploy": "prisma migrate deploy",
     "server": "nodemon --ext ts,json --exec node --env-file=.env server/index.ts",
