@@ -4,7 +4,7 @@
   "version": "0.0.0",
   "type": "module",
   "scripts": {
-    "dev": "node scripts/dev-database.ts && prisma generate && node --watch --env-file-if-exists=.env scripts/dev.ts",
+    "dev": "node scripts/dev-database.ts && prisma generate && nodemon --watch server --watch shared --watch scripts/dev.ts --watch prisma/database-url.ts --ext ts,json --exec node --env-file-if-exists=.env scripts/dev.ts",
     "dev:ui": "vite",
     "start": "node server/index.ts",
     "db:deploy": "prisma migrate deploy",
