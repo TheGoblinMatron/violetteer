@@ -48,6 +48,7 @@ function ExistingPlant({ id, onSave }: Props & { id: string }) {
   const navigate = useNavigate();
 
   useEffect(() => {
+    if (plant) return;
     const controller = new AbortController();
     const { signal } = controller;
     async function load() {
@@ -68,7 +69,7 @@ function ExistingPlant({ id, onSave }: Props & { id: string }) {
     }
     load();
     return () => controller.abort();
-  }, [id, catalogFetch]);
+  }, [id, catalogFetch, plant]);
 
   if (error)
     return (
@@ -95,7 +96,7 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
   }, [plant]);
 
   const [saving, setSaving] = useState(false);
-  const [saveFailed, setSaveFailed] = useState(false);
+  const [saveError, setSaveError] = useState('');
   const { fullCatalog } = useAuth();
   // Admin authority survives expiry. Never submit blanks for fields that the
   // server omitted from an existing record.
@@ -129,15 +130,20 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
     if (saving || uploading || !formData.name.trim()) return;
     const changes = identityOnly ? { name: formData.name, regNum: formData.regNum } : formData;
     setSaving(true);
-    setSaveFailed(false);
+    setSaveError('');
     try {
       const saved = await onSave(changes, plant?.id);
       // Don't redirect if the user left during the save.
       if (!heading.current) return;
+      if ('error' in saved) {
+        setSaveError(saved.error);
+        setSaving(false);
+        return;
+      }
       if (plant) back();
       else navigate(`/plant/${saved.id}`, { replace: true });
     } catch {
-      setSaveFailed(true);
+      setSaveError('Could not save changes. Please try again.');
       setSaving(false);
     }
   };
@@ -300,9 +306,9 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
           )}
           {plant && <CommunityPhotoUpload plantId={plant.id} onUploading={setUploading} />}
         </Box>
-        {saveFailed && (
+        {saveError && (
           <Alert severity="error" sx={{ mt: 2 }}>
-            Could not save changes. Please try again.
+            {saveError}
           </Alert>
         )}
         <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 3 }}>

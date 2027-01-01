@@ -725,14 +725,20 @@ app.put('/api/plants/:id', ...requireCatalogEditor, async (req, res) => {
     // The identity-only editor sees the projected listing, never the raw conversion.
     if (updateData.name === listing) delete updateData.name;
     if (changesListing(currentPlant, updateData)) {
-      return res.status(409).json({ error: 'A catalog name correction requires registry review.' });
+      return res
+        .set('X-Catalog-Conflict', 'review')
+        .status(409)
+        .json({ error: 'A catalog name correction requires registry review.' });
     }
     if (
       /^Possibly:/i.test(currentPlant.engTrans ?? '') &&
       'engTrans' in updateData &&
       updateData.engTrans !== currentPlant.engTrans
     ) {
-      return res.status(409).json({ error: 'Use Review grower names to correct this translation.' });
+      return res
+        .set('X-Catalog-Conflict', 'review')
+        .status(409)
+        .json({ error: 'Use Review grower names to correct this translation.' });
     }
     const mergedData = { ...currentPlant, ...updateData };
     const generatedDescription = generateDescription({ ...mergedData, name: updateData.name ?? listing });

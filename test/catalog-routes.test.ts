@@ -500,4 +500,24 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     await request('paid', '/lists', 401);
     await request('paid', '/plants', 401);
   });
+
+  await t.test(
+    'only admins can create and edit a published cultivar, independently of paid access',
+    async () => {
+      const fields = { name: 'New Violet', regNum: '', hybridizer: 'Test grower' };
+      await request(null, '/plants', 401, 'POST', fields);
+      await request('free', '/plants', 403, 'POST', fields);
+      const created = await request<PlantDetail>('admin', '/plants', 200, 'POST', fields);
+      assert.equal(created.name, fields.name);
+      assert.equal(created.hybridizer, undefined);
+      const path = '/plants/' + created.id;
+      await request('free', path, 403, 'PUT', { name: 'Other' });
+      await request('admin', path, 200, 'PUT', { name: fields.name, regNum: '789' });
+      assert.deepEqual(await request('admin', path), { id: created.id, name: fields.name, regNum: '789' });
+      assert.equal(
+        (await db.plant.findUniqueOrThrow({ where: { id: created.id } })).hybridizer,
+        fields.hybridizer,
+      );
+    },
+  );
 });

@@ -146,6 +146,10 @@ export function usePlants() {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(fields),
     });
+    if (response.status === 409 && response.headers.get('X-Catalog-Conflict') === 'review') {
+      const { error }: { error: string } = await response.json();
+      return { error };
+    }
     if (!response.ok) throw new Error('Failed to save cultivar');
     const saved: CatalogPlant = await response.json();
     // Catalog pages reload on navigation. Invalidate lazy autocomplete as well.
