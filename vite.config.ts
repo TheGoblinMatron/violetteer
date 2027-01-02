@@ -24,13 +24,15 @@ function offlineShell(): import('vite').Plugin {
           ) && !name.endsWith('.map'),
       );
       const worker = stripTypeScriptTypes(await readFile('src/offline/worker.ts', 'utf8'));
-      const hash = createHash('sha256').update(worker);
-      for (const name of files.sort()) hash.update(name).update(await readFile(dir + '/' + name));
-      const version = 'violetteer-shell-' + hash.digest('hex').slice(0, 16);
-      await writeFile(
-        dir + '/sw.js',
-        `const SHELL = "${version}", FILES = ${JSON.stringify(files.map((f) => '/' + f))};\n${worker}`,
-      );
+      const integrity: Record<string, string> = {};
+      for (const name of files.sort()) {
+        const bytes = await readFile(dir + '/' + name);
+        integrity['/' + name] = 'sha256-' + createHash('sha256').update(bytes).digest('base64');
+      }
+      const manifest = JSON.stringify(integrity);
+      const version =
+        'violetteer-shell-' + createHash('sha256').update(worker).update(manifest).digest('hex').slice(0, 16);
+      await writeFile(dir + '/sw.js', `const SHELL = "${version}", FILES = ${manifest};\n${worker}`);
     },
   };
 }

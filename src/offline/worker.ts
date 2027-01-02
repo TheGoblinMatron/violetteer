@@ -1,6 +1,6 @@
 // The build injects the version and exact list of static assets.
 declare const SHELL: string;
-declare const FILES: string[];
+declare const FILES: Record<string, string>;
 declare const self: ServiceWorkerGlobalScope;
 
 self.addEventListener('install', (event) => {
@@ -9,7 +9,11 @@ self.addEventListener('install', (event) => {
   event.waitUntil(
     (async () => {
       const cache = await caches.open(SHELL);
-      await cache.addAll(FILES.map((path) => new Request(path, { redirect: 'error', cache: 'reload' })));
+      // A login page or a different release can also arrive with HTTP 200.
+      const requests = Object.entries(FILES).map(
+        ([path, integrity]) => new Request(path, { integrity, redirect: 'error', cache: 'reload' }),
+      );
+      await cache.addAll(requests);
       await self.skipWaiting();
     })(),
   );
@@ -30,6 +34,6 @@ self.addEventListener('fetch', (event) => {
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
   const route = /^\/(?:collections|settings|list\/\d+|plant\/\d+)?\/?$/.test(url.pathname);
   const key = request.mode === 'navigate' && route ? '/index.html' : url.pathname;
-  if (!FILES.includes(key)) return;
+  if (!Object.hasOwn(FILES, key)) return;
   event.respondWith(caches.open(SHELL).then(async (cache) => (await cache.match(key)) || fetch(request)));
 });

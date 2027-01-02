@@ -1,7 +1,7 @@
 // Exercise the built app with a local Entra signing key. No cloud or database calls.
 import assert from 'node:assert/strict';
 import { once } from 'node:events';
-import { randomUUID } from 'node:crypto';
+import { createHash, randomUUID } from 'node:crypto';
 import { test } from 'node:test';
 import { Script } from 'node:vm';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
@@ -76,11 +76,57 @@ test('Azure preview protects the shell, deep links and API independently of app 
   assert.equal(worker.status, 200);
   assert.match(worker.headers.get('content-type') ?? '', /javascript/);
   // register('/sw.js') loads a classic script. Type annotations and module syntax must be gone.
-  const events = new Set<string>();
+  type Listener = (event: { waitUntil(work: Promise<void>): void }) => void;
+  const events = new Map<string, Listener>();
+  let activated = false;
+  let interrupted = true;
+  async function addAll(files: Request[]) {
+    if (interrupted) throw new Error('Incomplete shell');
+    const paths = files.map((file) => new URL(file.url).pathname);
+    assert.ok(paths.includes('/index.html'));
+    for (const [, path] of html.matchAll(/(?:src|href)="(\/assets\/[^"]+)"/g))
+      assert.ok(paths.includes(path));
+    for (const file of files) {
+      assert.equal(file.redirect, 'error');
+      assert.equal(file.cache, 'reload');
+      assert.equal(new URL(file.url).origin, base);
+      const resource = await get(file.url, { headers, redirect: 'error' });
+      assert.equal(resource.status, 200);
+      const bytes = Buffer.from(await resource.arrayBuffer());
+      assert.equal(file.integrity, 'sha256-' + createHash('sha256').update(bytes).digest('base64'));
+    }
+    assert.equal(activated, false);
+  }
   new Script(await worker.text(), { filename: 'sw.js' }).runInNewContext({
-    self: { addEventListener: (name: string) => events.add(name) },
+    self: {
+      addEventListener: (name: string, listener: Listener) => events.set(name, listener),
+      skipWaiting: () => {
+        activated = true;
+      },
+    },
+    caches: { open: async () => ({ addAll }) },
+    Request: class extends Request {
+      constructor(path: string, init: RequestInit) {
+        super(new URL(path, base), init);
+      }
+    },
   });
-  assert.deepEqual(events, new Set(['install', 'activate', 'fetch']));
+  assert.deepEqual([...events.keys()], ['install', 'activate', 'fetch']);
+  function install() {
+    let pending: Promise<void> | undefined;
+    events.get('install')!({
+      waitUntil(work) {
+        pending = work;
+      },
+    });
+    assert.ok(pending);
+    return pending;
+  }
+  await assert.rejects(install(), /Incomplete shell/);
+  assert.equal(activated, false);
+  interrupted = false;
+  await install();
+  assert.equal(activated, true);
   assert.equal((await get(base + '/api/users/me', { headers })).status, 401);
   assert.equal((await get(base + '/api/nonexistent', { headers })).status, 404);
 });
