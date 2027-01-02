@@ -371,7 +371,9 @@ export default function PrintLabelsDialog({
       </DialogContent>
 
       <DialogActions>
-        <Button onClick={onClose}>{previewOnly ? 'Done' : 'Cancel'}</Button>
+        <Button className={previewOnly ? undefined : 'neutral-action'} onClick={onClose}>
+          {previewOnly ? 'Done' : 'Cancel'}
+        </Button>
         {!previewOnly && (
           <>
             <Button variant="outlined" startIcon={<Download />} onClick={handleDownloadCSV}>

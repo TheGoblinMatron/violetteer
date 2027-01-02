@@ -53,6 +53,8 @@ test(
     page.setDefaultTimeout(6000);
     const origin = `http://127.0.0.1:${address.port}`;
     const focused = (id: string) => page.locator('#' + id + ':focus').waitFor();
+    const neutral = { dark: 'rgb(188, 197, 192)', light: 'rgb(98, 89, 108)' };
+    const textColor = (el: HTMLElement) => getComputedStyle(el).color;
     await page.goto(origin + '/?source=violet');
     const signIn = page.getByRole('link', { name: 'Sign in', exact: true });
     const register = page.getByRole('link', { name: 'Create a free account' });
@@ -117,6 +119,7 @@ test(
       }
     }
 
+    await page.emulateMedia({ colorScheme: 'dark' });
     await page.setViewportSize({ width: 390, height: 820 });
     await signIn.first().click();
     await focused('email');
@@ -128,6 +131,7 @@ test(
     await focused('email');
     await page.getByText('Forgot password?').click();
     await focused('email');
+    assert.equal(await page.getByRole('link', { name: 'Back to sign in' }).evaluate(textColor), neutral.dark);
     await page.keyboard.type('test@example.invalid');
     await page.keyboard.press('Enter');
     await page.getByText('try again').click();
@@ -291,6 +295,10 @@ test(
       });
       await page.goto(origin + '/plant/1');
       const edit = page.getByTitle('Edit', { exact: true });
+      assert.equal(
+        await page.getByRole('button', { name: 'Back to Catalog' }).evaluate(textColor),
+        neutral.dark,
+      );
       await edit.click();
       await page.waitForURL(origin + '/plant/1/edit');
       await page.locator('h1:focus').waitFor();
@@ -311,7 +319,9 @@ test(
       assert.equal(await unsaved.count(), 0);
       await name.fill('Discard');
       await cancel.click();
-      await page.getByRole('button', { name: 'Keep editing' }).click();
+      const keepEditing = page.getByRole('button', { name: 'Keep editing' });
+      assert.equal(await keepEditing.evaluate(textColor), neutral.dark);
+      await keepEditing.click();
       assert.equal(await name.inputValue(), 'Discard');
       await page.goBack();
       await page.getByRole('button', { name: 'Discard changes' }).click();
@@ -623,8 +633,11 @@ test(
           );
           assert.equal(
             await createList.evaluate((el: HTMLElement) => getComputedStyle(el).backgroundColor),
-            await cancel.evaluate((el: HTMLElement) => getComputedStyle(el).color),
+            scheme === 'dark' ? 'rgb(217, 185, 255)' : 'rgb(100, 60, 137)',
           );
+          assert.equal(await cancel.evaluate(textColor), neutral[scheme]);
+          await cancel.hover();
+          assert.equal(await cancel.evaluate(textColor), neutral[scheme]);
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
         }
         await createList.click();
@@ -888,13 +901,35 @@ test(
         await page.goto(origin + '/list/2');
         const remove = page.getByTitle('Remove', { exact: true });
         const dialog = page.getByRole('alertdialog', { name: 'Remove plant?' });
-        for (const colorScheme of ['light', 'dark']) {
+        for (const colorScheme of ['light', 'dark'] as const) {
           await page.emulateMedia({ colorScheme });
           await page.setViewportSize({ width: colorScheme === 'light' ? 1280 : 320, height: 600 });
+          await remove.hover();
+          const [icon, background] = await remove.evaluate((el: HTMLElement) => {
+            const style = getComputedStyle(el);
+            return [style.color, style.backgroundColor];
+          });
+          // The icon sits over arbitrary photos. A translucent hover fill loses contrast.
+          assert.match(background, /^rgb\(/);
+          assert.ok(getContrastRatio(icon, background) >= 4.5);
           await remove.press('Enter');
           await dialog.waitFor();
           assert.match(await dialog.innerText(), /Remove Violet from Favorites/);
           assert.equal(await dialog.locator('button:focus').innerText(), 'Cancel');
+          const cancelInk = await dialog.locator('button:focus').evaluate(textColor);
+          assert.equal(cancelInk, neutral[colorScheme]);
+          const surface = await dialog.evaluate((el: HTMLElement) => getComputedStyle(el).backgroundColor);
+          assert.ok(getContrastRatio(cancelInk, surface) >= 4.5);
+          const destructive = dialog.getByRole('button', { name: 'Remove' });
+          for (const hover of [false, true]) {
+            if (hover) await destructive.hover();
+            const [ink, fill] = await destructive.evaluate((el: HTMLElement) => {
+              const style = getComputedStyle(el);
+              return [style.color, style.backgroundColor];
+            });
+            assert.ok(getContrastRatio(ink, fill) >= 4.5);
+            assert.equal(ink, 'rgb(255, 255, 255)');
+          }
           if (colorScheme === 'light') await page.keyboard.press('Escape');
           else await dialog.getByRole('button', { name: 'Cancel' }).click();
           await dialog.waitFor({ state: 'hidden' });

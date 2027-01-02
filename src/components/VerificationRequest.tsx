@@ -76,7 +76,7 @@ export default function VerificationRequest({ email }: { email?: string }) {
         {pending ? 'Requesting email…' : 'Resend verification email'}
       </Button>
       <p>Check your spam folder too.{cooldown && ' You can request another email in one minute.'}</p>
-      <Link replace to={authLink('login', location)}>
+      <Link className="neutral-action" replace to={authLink('login', location)}>
         Back to sign in
       </Link>
     </form>

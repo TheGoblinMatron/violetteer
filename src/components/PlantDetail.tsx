@@ -114,7 +114,12 @@ export default function PlantDetail({
         <Typography variant="h5" color="text.secondary">
           {failure.status === 404 ? 'Cultivar not found' : 'Could not load this cultivar.'}
         </Typography>
-        <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} sx={{ mt: 2 }}>
+        <Button
+          className="neutral-action"
+          startIcon={<ArrowBack />}
+          onClick={() => navigate('/')}
+          sx={{ mt: 2 }}
+        >
           Back to Catalog
         </Button>
       </Container>
@@ -167,7 +172,12 @@ export default function PlantDetail({
       <Container maxWidth="lg">
         {/* Header with back button and actions */}
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-          <Button startIcon={<ArrowBack />} onClick={() => navigate('/')} size="small">
+          <Button
+            className="neutral-action"
+            startIcon={<ArrowBack />}
+            onClick={() => navigate('/')}
+            size="small"
+          >
             Back to Catalog
           </Button>
           <Box sx={{ display: 'flex', gap: 0.5 }}>
@@ -414,6 +424,7 @@ export default function PlantDetail({
                                 Save
                               </Button>
                               <Button
+                                className="neutral-action"
                                 size="small"
                                 disabled={readOnly}
                                 onClick={() => closeNotes(listPlant.userPlantId)}

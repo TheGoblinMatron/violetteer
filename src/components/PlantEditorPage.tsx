@@ -85,7 +85,9 @@ function ExistingPlant({ id, onSave }: Props & { id: string }) {
     return (
       <Container maxWidth="md">
         <Alert severity="error">{error}</Alert>
-        <Button onClick={() => navigate('/')}>Back to Catalog</Button>
+        <Button className="neutral-action" onClick={() => navigate('/')}>
+          Back to Catalog
+        </Button>
       </Container>
     );
   if (!plant) return <div role="status">Loading cultivar…</div>;

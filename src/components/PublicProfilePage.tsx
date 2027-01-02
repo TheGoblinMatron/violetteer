@@ -128,7 +128,7 @@ export default function PublicProfilePage() {
         <Typography color="text.secondary" sx={{ mb: 3 }}>
           This user doesn't exist or their profile is private.
         </Typography>
-        <Button variant="contained" onClick={() => navigate('/')}>
+        <Button className="neutral-action" onClick={() => navigate('/')}>
           Back to Catalog
         </Button>
       </Container>

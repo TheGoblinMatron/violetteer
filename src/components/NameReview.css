@@ -7,7 +7,6 @@
   line-height: 1.45;
 }
 .name-review a {
-  color: var(--plum);
   text-decoration: none;
 }
 .name-review a:hover {

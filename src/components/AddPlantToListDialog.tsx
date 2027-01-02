@@ -316,7 +316,7 @@ export default function AddPlantToListDialog({
         <Typography variant="body2" role="status" sx={{ mr: 'auto' }}>
           {saving ? 'Adding…' : `${selected.length} selected`}
         </Typography>
-        <Button disabled={saving} onClick={closeDialog}>
+        <Button className="neutral-action" disabled={saving} onClick={closeDialog}>
           Cancel
         </Button>
         <Button disabled={!selected.length || saving || readOnly} variant="contained" onClick={save}>

@@ -88,7 +88,7 @@ export default function StickyFormActions({
             {dirty && !saving ? 'Unsaved changes' : ''}
           </Typography>
           <Box sx={{ display: 'flex', ml: 'auto', gap: 1 }}>
-            <Button type="button" onClick={onCancel} disabled={saving}>
+            <Button className="neutral-action" type="button" onClick={onCancel} disabled={saving}>
               Cancel
             </Button>
             <Button type="submit" disabled={!dirty || saving || disabled} variant="contained">
@@ -103,7 +103,7 @@ export default function StickyFormActions({
           <DialogTitle>Discard unsaved changes?</DialogTitle>
           <DialogContent>Your edits will be lost if you leave this page.</DialogContent>
           <DialogActions>
-            <Button autoFocus onClick={blocker.reset}>
+            <Button className="neutral-action" autoFocus onClick={blocker.reset}>
               Keep editing
             </Button>
             <Button variant="contained" color="error" onClick={blocker.proceed}>

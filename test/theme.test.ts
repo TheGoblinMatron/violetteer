@@ -13,7 +13,7 @@ for (const theme of [lightTheme, darkTheme]) {
       tokens['--inset'],
       tokens['--wash'],
     ]) {
-      for (const ink of [tokens['--plum'], tokens['--ink'], tokens['--muted']]) {
+      for (const ink of [tokens['--plum'], tokens['--ink'], tokens['--muted'], tokens['--neutral-action']]) {
         assert.ok(getContrastRatio(ink, surface) >= 4.5, `${ink} on ${surface}`);
       }
       assert.ok(getContrastRatio(tokens['--stroke'], surface) >= 3, surface);

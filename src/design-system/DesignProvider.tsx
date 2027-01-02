@@ -20,6 +20,8 @@ export function DesignProvider({ children, mode }: PropsWithChildren<{ mode?: 'l
           },
           a: { color: theme.palette.primary.main, fontWeight: 500, textDecoration: 'none' },
           'a:hover': { textDecoration: 'underline' },
+          'a.neutral-action, .MuiButton-text.neutral-action:enabled': { color: 'var(--neutral-action)' },
+          '.MuiButton-text.neutral-action:enabled:hover': { backgroundColor: theme.palette.action.hover },
           ':focus-visible': { outline: '2px solid var(--plum)', outlineOffset: 2 },
           '@media (prefers-reduced-motion: reduce)': {
             '*, *::before, *::after': {
