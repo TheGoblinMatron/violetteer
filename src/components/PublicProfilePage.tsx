@@ -12,7 +12,6 @@ import type { PublicProfile } from '../../shared/api.ts';
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate, Link } from 'react-router-dom';
 import {
-  Container,
   Paper,
   Typography,
   Box,
@@ -112,15 +111,15 @@ export default function PublicProfilePage() {
 
   if (loading) {
     return (
-      <Container maxWidth="lg" sx={{ py: 4, textAlign: 'center' }}>
+      <Box sx={{ py: 4, textAlign: 'center' }}>
         <CircularProgress />
-      </Container>
+      </Box>
     );
   }
 
   if (notFound || !profile) {
     return (
-      <Container maxWidth="lg" sx={{ py: 4, textAlign: 'center' }}>
+      <Box sx={{ py: 4, textAlign: 'center' }}>
         <Lock sx={{ fontSize: 64, color: 'text.disabled', mb: 2 }} />
         <Typography variant="h5" gutterBottom>
           Profile Not Found
@@ -131,7 +130,7 @@ export default function PublicProfilePage() {
         <Button className="neutral-action" onClick={() => navigate('/')}>
           Back to Catalog
         </Button>
-      </Container>
+      </Box>
     );
   }
 
@@ -139,7 +138,7 @@ export default function PublicProfilePage() {
   const sidebarWidth = 250;
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
+    <Box sx={{ py: 4 }}>
       {/* DESKTOP LAYOUT - 3 columns with sticky sidebars */}
       <Box sx={{ display: { xs: 'none', md: 'flex' }, gap: 3 }}>
         {/* LEFT COLUMN - Avatar & Contact Info (Sticky) */}
@@ -661,6 +660,6 @@ export default function PublicProfilePage() {
           )}
         </Paper>
       </Box>
-    </Container>
+    </Box>
   );
 }

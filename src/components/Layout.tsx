@@ -101,7 +101,7 @@ export default function Layout({ children, lists = [] }: { children: React.React
   return (
     <>
       <header className="site-header">
-        <nav className="site-nav browse-width" aria-label="Main">
+        <nav className="site-nav page-width" aria-label="Main">
           <Link className="site-brand" to="/">
             <img src="/violet.svg" width="36" height="36" alt="" />
             Violetteer
@@ -238,7 +238,12 @@ export default function Layout({ children, lists = [] }: { children: React.React
       </header>
 
       {/* Page Content - flex: 1 ensures it fills remaining space */}
-      <Box sx={{ flex: 1, py: authPage ? 0 : 3, display: authPage ? 'flex' : 'block' }}>{children}</Box>
+      <Box
+        className="page-width"
+        sx={{ flex: 1, py: authPage ? 0 : 3, display: authPage ? 'flex' : 'block' }}
+      >
+        {children}
+      </Box>
     </>
   );
 }
