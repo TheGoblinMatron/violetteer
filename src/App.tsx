@@ -35,6 +35,7 @@ import LandingPage from './components/LandingPage.tsx';
 import Layout from './components/Layout.tsx';
 import PlantCatalog from './components/PlantCatalog.tsx';
 import { ListEditorPage } from './components/ListForm.tsx';
+import CollectionGallery from './components/CollectionGallery.tsx';
 import ListView from './components/ListView.tsx';
 import PlantEditorPage from './components/PlantEditorPage.tsx';
 import PlantDetail from './components/PlantDetail.tsx';
@@ -49,7 +50,6 @@ import { AuthProvider } from './context/AuthContext.tsx';
 import { useAuth } from './context/useAuth.ts';
 import { usePlants } from './hooks/usePlants.ts';
 import { useLists } from './hooks/useLists.ts';
-import { useUserPlants } from './hooks/useUserPlants.ts';
 
 // A data router lets forms block navigation, including browser Back and Forward.
 const router = createBrowserRouter([{ path: '*', element: <AppContent /> }]);
@@ -116,19 +116,24 @@ function SignedInApp() {
   } = usePlants();
 
   const {
+    findOrCreateUserPlant,
+    createCustomUserPlant,
+    getUserPlantForCatalogPlant,
     lists,
     loading: listsLoading,
+    error: listsError,
     createList,
     updateList,
     deleteList,
     linkUserPlant,
     removeUserPlantFromList,
-    getListsForPlant,
+    saveMemberships,
+    updateUserPlant,
     refetch: refetchLists,
   } = useLists();
 
-  const { findOrCreateUserPlant, createCustomUserPlant, updateUserPlant, getUserPlantForCatalogPlant } =
-    useUserPlants();
+  // Keep private collection searches within the current signed-in session.
+  const [gallery, setGallery] = useState({ query: '', byName: false });
 
   const [removal, setRemoval] = useState<{
     listId: number;
@@ -234,6 +239,18 @@ function SignedInApp() {
           }
         />
 
+        <Route
+          path="/collections"
+          element={
+            <CollectionGallery
+              filters={gallery}
+              onFilter={setGallery}
+              lists={lists}
+              error={listsError}
+              retry={refetchLists}
+            />
+          }
+        />
         <Route path="/list/new" element={listEditor} />
         <Route path="/list/:id/edit" element={listEditor} />
 
@@ -263,11 +280,11 @@ function SignedInApp() {
           element={
             <PlantDetail
               lists={lists}
-              onAddToList={handleAddCatalogPlantToList}
-              onRemoveFromList={requestRemoval}
               onUpdateUserPlant={updateUserPlant}
               onDeletePlant={handleDeletePlant}
-              getListsForPlant={getListsForPlant}
+              onSaveMemberships={saveMemberships}
+              listsError={listsError}
+              retry={refetchLists}
               getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
             />
           }

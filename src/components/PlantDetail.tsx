@@ -1,7 +1,8 @@
 import { namesFor } from '../../shared/cultivarNames.ts';
 import PlantGallery from './PlantGallery.tsx';
 import type { PlantDetail as Detail } from '../../shared/api.ts';
-import type { ListActions, Lists, Plants, UserPlants } from './props.ts';
+import type { Plants } from './props.ts';
+import PersonalPlantPanel, { type PersonalPlantProps } from './PersonalPlantPanel.tsx';
 import CultivarNames from './CultivarNames.tsx';
 /**
  * PlantDetail.tsx - Ravelry-inspired plant detail page
@@ -9,7 +10,7 @@ import CultivarNames from './CultivarNames.tsx';
  * 3-column layout:
  * - Left: Photo gallery
  * - Center: Plant name, hybridizer, specifications table
- * - Right: Community stats (collections, wishlists) + user's lists with notes
+ * - Right: Personal plant controls and community stats
  *
  * Responsive: stacks to single column on mobile
  */
@@ -22,45 +23,21 @@ import {
   Box,
   Paper,
   IconButton,
-  Link,
   Chip,
-  TextField,
 } from '../design-system/index.ts';
-import {
-  ArrowBack,
-  Edit,
-  Delete,
-  Add,
-  Remove,
-  CheckCircle,
-  RadioButtonUnchecked,
-  Favorite,
-  Collections,
-} from '../design-system/icons.ts';
+import { ArrowBack, Edit, Delete, Favorite, Collections } from '../design-system/icons.ts';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.ts';
 import { blossomChip } from '../theme.ts';
 export default function PlantDetail({
-  lists,
-  onAddToList,
-  onRemoveFromList,
-  onUpdateUserPlant,
   onDeletePlant,
-  getListsForPlant,
-  getUserPlantForCatalogPlant,
-}: ListActions & {
-  onUpdateUserPlant: UserPlants['updateUserPlant'];
-  onDeletePlant: Plants['deletePlant'];
-  getListsForPlant: Lists['getListsForPlant'];
-  getUserPlantForCatalogPlant: UserPlants['getUserPlantForCatalogPlant'];
-}) {
+  ...personal
+}: PersonalPlantProps & { onDeletePlant: Plants['deletePlant'] }) {
   const { id = '' } = useParams();
   const navigate = useNavigate();
   const location = useLocation();
   const deleteButton = useRef<HTMLButtonElement>(null);
   const [deleteId, setDeleteId] = useState<number | null>(null);
-  // A plant can appear in several lists. Keep one draft and open it only in the chosen row.
-  const [drafts, setDrafts] = useState<Record<number, { entryId: number; text: string } | undefined>>({});
   const [plantDetails, setPlantDetails] = useState<Detail | null>(null);
   const { isAdmin, fullCatalog, catalogFetch, readOnly, usingSnapshot } = useAuth();
   const [failure, setFailure] = useState<{ id: string; status: number } | null>(null);
@@ -103,7 +80,6 @@ export default function PlantDetail({
   }, [catalogFetch, fullCatalog, id, readOnly, usingSnapshot]);
 
   const plant = plantDetails?.id === Number(id) ? plantDetails : null;
-  const plantListIds = plant ? getListsForPlant(plant.id) : [];
 
   // Check if plant has additional info (excluding alias/engTrans which are shown elsewhere)
   const hasAdditionalInfo = plant?.lineage || plant?.altReg || plant?.vintage;
@@ -127,28 +103,6 @@ export default function PlantDetail({
   }
 
   if (!plant) return <div role="status">Loading cultivar…</div>;
-
-  const closeNotes = (userPlantId: number) => {
-    const draft = drafts[userPlantId];
-    setDrafts((current) =>
-      current[userPlantId] === draft ? { ...current, [userPlantId]: undefined } : current,
-    );
-  };
-
-  const handleSaveNotes = async (userPlantId: number, text: string) => {
-    const saved = await onUpdateUserPlant(userPlantId, { customNotes: text });
-    if (saved) closeNotes(userPlantId);
-  };
-
-  // List toggle handler
-  const handleToggleList = async (listId: number) => {
-    if (plantListIds.includes(listId)) {
-      const userPlant = getUserPlantForCatalogPlant(plant.id);
-      if (userPlant) onRemoveFromList(listId, userPlant.id);
-    } else {
-      await onAddToList(listId, plant.id);
-    }
-  };
 
   return (
     <>
@@ -309,9 +263,8 @@ export default function PlantDetail({
               })()}
           </div>
 
-          {/* Column 3: Community Stats & User Lists */}
           <div className="cultivar-community">
-            {/* Community Stats */}
+            <PersonalPlantPanel key={plant.id} plant={plant} {...personal} />
             {fullCatalog && (
               <Paper sx={{ p: 3, mb: 3 }}>
                 <Typography variant="h6" gutterBottom>
@@ -343,142 +296,6 @@ export default function PlantDetail({
                 )}
               </Paper>
             )}
-
-            {/* User's Lists */}
-            <Paper sx={{ p: 3 }}>
-              <Typography variant="h6" gutterBottom>
-                Your Lists
-              </Typography>
-
-              {lists.map((list) => {
-                const isInList = plantListIds.includes(list.id);
-                const listPlant = list.listPlants?.find((lp) => lp.userPlant?.catalogPlantId === plant.id);
-
-                const draft = listPlant && drafts[listPlant.userPlantId];
-                return (
-                  <Box key={list.id} sx={{ mt: 1.5 }}>
-                    <Box
-                      sx={{
-                        display: 'flex',
-                        alignItems: 'center',
-                        justifyContent: 'space-between',
-                      }}
-                    >
-                      <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                        {isInList ? (
-                          <CheckCircle sx={{ color: 'success.main', fontSize: 18 }} />
-                        ) : (
-                          <RadioButtonUnchecked sx={{ color: 'text.secondary', fontSize: 18 }} />
-                        )}
-                        <Typography
-                          variant="body2"
-                          sx={{
-                            fontWeight: isInList ? 500 : 400,
-                            color: isInList ? 'text.primary' : 'text.secondary',
-                          }}
-                        >
-                          {list.name}
-                        </Typography>
-                      </Box>
-                      <IconButton
-                        size="small"
-                        disabled={readOnly}
-                        aria-label={isInList ? `Remove from ${list.name}` : `Add to ${list.name}`}
-                        onClick={() => handleToggleList(list.id)}
-                        sx={{ p: 0.5 }}
-                      >
-                        {isInList ? <Remove fontSize="small" /> : <Add fontSize="small" />}
-                      </IconButton>
-                    </Box>
-
-                    {/* Inline notes for lists the plant is in */}
-                    {isInList && listPlant && listPlant.userPlant && (
-                      <Box sx={{ ml: 3.5, mt: 0.5 }}>
-                        {draft?.entryId === listPlant.id ? (
-                          <Box>
-                            <TextField
-                              autoFocus
-                              slotProps={{ htmlInput: { 'aria-label': `Notes in ${list.name}` } }}
-                              fullWidth
-                              size="small"
-                              multiline
-                              rows={2}
-                              value={draft.text}
-                              onChange={(e) =>
-                                setDrafts({
-                                  ...drafts,
-                                  [listPlant.userPlantId]: { ...draft, text: e.target.value },
-                                })
-                              }
-                              placeholder="Add notes..."
-                              sx={{ mb: 0.5 }}
-                            />
-                            <Box sx={{ display: 'flex', gap: 0.5 }}>
-                              <Button
-                                size="small"
-                                variant="contained"
-                                disabled={readOnly}
-                                onClick={() => handleSaveNotes(listPlant.userPlantId, draft.text)}
-                                sx={{ minWidth: 0, px: 1.5 }}
-                              >
-                                Save
-                              </Button>
-                              <Button
-                                className="neutral-action"
-                                size="small"
-                                disabled={readOnly}
-                                onClick={() => closeNotes(listPlant.userPlantId)}
-                                sx={{ minWidth: 0, px: 1 }}
-                              >
-                                Cancel
-                              </Button>
-                            </Box>
-                          </Box>
-                        ) : (
-                          <Link
-                            component="button"
-                            type="button"
-                            disabled={readOnly}
-                            variant="caption"
-                            color="text.secondary"
-                            underline="hover"
-                            sx={{
-                              textAlign: 'left',
-                              fontStyle: listPlant.userPlant.customNotes ? 'normal' : 'italic',
-                            }}
-                            onClick={() =>
-                              setDrafts({
-                                ...drafts,
-                                [listPlant.userPlantId]: {
-                                  entryId: listPlant.id,
-                                  text: draft?.text ?? listPlant.userPlant.customNotes ?? '',
-                                },
-                              })
-                            }
-                          >
-                            {listPlant.userPlant.customNotes || 'Add notes...'}
-                          </Link>
-                        )}
-                      </Box>
-                    )}
-                  </Box>
-                );
-              })}
-
-              <Button
-                size="small"
-                startIcon={<Add />}
-                disabled={readOnly}
-                onClick={() =>
-                  navigate('/list/new', {
-                    state: { fromApp: true, plantId: plant.id, plantName: plant.name },
-                  })
-                }
-                sx={{ mt: 2 }}
-              >
-                Create New List
-              </Button>
-            </Paper>
           </div>
         </div>
       </Container>

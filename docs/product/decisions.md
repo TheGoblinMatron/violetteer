@@ -41,6 +41,8 @@ Last reviewed: 2027-01-02
 | PD-035 | Decided | Use consistent save actions for cultivar, list and profile forms (CAT-014, COL-011, ACC-012). | People editing one field should see how to save it and whether their changes are pending, even on a phone. |
 | PD-036 | Decided | Require sign-in by default and explicitly identify public pages (ACC-011). | A new page should automatically bring visitors back after sign-in without requiring a separate return-path entry or a sign-in prompt. |
 | PD-037 | Decided | Reserve one permanent `Wishlist` per account and allow deletion of every other list, even when populated (COL-001, COL-011). | Catalog actions and offline sync need a stable wishlist. Removing a grouping must preserve the collector’s plant history. |
+| PD-038 | Decided | Group named collections in a gallery and keep Wishlist separate (COL-012). | A tab per collection crowds out navigation as a collection grows. A labeled New collection action distinguishes creating a group from adding plants. |
+| PD-039 | Decided | Summarize memberships on cultivar details and manage them in a searchable picker (COL-013). | Showing every collection obscures where a plant belongs. A single note editor makes clear that the note follows the personal plant across lists. |
 
 ## Open decisions
 

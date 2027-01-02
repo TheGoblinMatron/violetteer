@@ -11,8 +11,6 @@ import { useEffect, useState } from 'react';
 import {
   Box,
   Typography,
-  Tabs,
-  Tab,
   IconButton,
   Button,
   Avatar,
@@ -22,7 +20,7 @@ import {
   CircularProgress,
 } from '../design-system/index.ts';
 import {
-  Add,
+  FavoriteBorder,
   Logout,
   PersonOutlined,
   Settings,
@@ -41,14 +39,10 @@ export default function Layout({ children, lists = [] }: { children: React.React
   const location = useLocation();
 
   // Auth state
-  const { user, isAuthenticated, isAdmin, loading, signOut, readOnly } = useAuth();
+  const { user, isAuthenticated, isAdmin, loading, signOut } = useAuth();
   const { profile } = useProfile();
   const authPage = isAuthPage(location.pathname);
   const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null);
-
-  const handleTabChange = (event: React.SyntheticEvent, newValue: string) => {
-    navigate(newValue);
-  };
 
   // Handle user menu
   const handleUserMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
@@ -71,21 +65,11 @@ export default function Layout({ children, lists = [] }: { children: React.React
     void signOut();
   }, [isAuthenticated, location.state, navigate, signOut]);
 
-  // Build tabs from lists
-  // Only show list tabs when authenticated
-  const tabs = [
-    { label: 'Browse Plants', value: '/' },
-    ...(isAuthenticated
-      ? lists.map((list) => ({
-          label: list.name,
-          value: `/list/${list.id}`,
-        }))
-      : []),
-  ];
-
-  // Only highlight a tab if the current path matches one of the tabs
-  // This prevents MUI warnings when on pages like /plant/:id
-  const currentTabValue = tabs.some((tab) => tab.value === location.pathname) ? location.pathname : false;
+  const wishlist = lists.find((list) => list.name === 'Wishlist');
+  const wishlistPath = wishlist && `/list/${wishlist.id}`;
+  const path = location.pathname.replace(/\/+$/, '') || '/';
+  const inWishlist = wishlistPath && (path === wishlistPath || path === wishlistPath + '/edit');
+  const inCollections = path === '/collections' || (path.startsWith('/list/') && !inWishlist);
 
   /**
    * Get user initials for avatar
@@ -106,30 +90,20 @@ export default function Layout({ children, lists = [] }: { children: React.React
             <img src="/violet.svg" width="36" height="36" alt="" />
             Violetteer
           </Link>
-          {/* Navigation Tabs */}
           {isAuthenticated && (
-            <Box className="site-tabs">
-              <Tabs
-                value={currentTabValue}
-                onChange={handleTabChange}
-                variant="scrollable"
-                scrollButtons="auto"
-                sx={{ flex: 1 }}
-              >
-                {tabs.map((tab) => (
-                  <Tab key={tab.value} label={tab.label} value={tab.value} />
-                ))}
-              </Tabs>
-              {!readOnly && location.pathname !== '/list/new' && (
-                <IconButton
-                  color="primary"
-                  onClick={() => navigate('/list/new', { state: { fromApp: true } })}
-                  title="Create new list"
-                >
-                  <Add />
-                </IconButton>
+            <div className="site-tabs">
+              <Link to="/" aria-current={path === '/' ? 'page' : undefined}>
+                Browse Plants
+              </Link>
+              <Link to="/collections" aria-current={inCollections ? 'page' : undefined}>
+                Collections
+              </Link>
+              {wishlistPath && (
+                <Link to={wishlistPath} aria-current={inWishlist ? 'page' : undefined}>
+                  <FavoriteBorder fontSize="small" /> Wishlist
+                </Link>
               )}
-            </Box>
+            </div>
           )}
           {isAuthenticated && <SyncIndicator />}
           <Box sx={{ ml: 'auto' }}>

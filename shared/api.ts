@@ -73,6 +73,7 @@ export interface UserPlant extends UserPlantFields {
 }
 
 export interface ListEntry {
+  dateAdded?: string;
   id: number;
   userPlantId: number;
   userPlant: UserPlant;
@@ -86,6 +87,7 @@ export interface ListFields {
 }
 
 export interface PlantList extends ListFields {
+  updatedAt?: string;
   isDefault: boolean;
   id: number;
   listPlants: ListEntry[];

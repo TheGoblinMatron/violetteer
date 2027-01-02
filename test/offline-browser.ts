@@ -238,6 +238,15 @@ export async function checkBrowser(
     await page.getByRole('button', { name: /Available offline/ }).waitFor();
     await visitOffline('/plant/1');
     await page.getByText('Test Violet', { exact: false }).first().waitFor();
+    await page.getByText('my history', { exact: true }).waitFor();
+    assert.ok(await page.getByRole('button', { name: /Wishlist/ }).isDisabled());
+    await page.getByRole('button', { name: 'Manage', exact: true }).click();
+    const memberships = page.getByRole('dialog', { name: 'Manage collections' });
+    assert.ok(await memberships.getByRole('checkbox', { name: 'My Collection' }).isDisabled());
+    await memberships.getByRole('button', { name: 'Close' }).click();
+    await visitOffline('/collections');
+    await page.locator('.collection-card img[src^="blob:"]').first().waitFor();
+    assert.equal(await page.getByRole('link', { name: 'New collection' }).count(), 0);
     await visitOffline('/list/' + collectionId);
     await page.getByText('my history', { exact: false }).first().waitFor();
     if (engine === 'chromium') {

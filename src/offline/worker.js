@@ -17,7 +17,7 @@ self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  const route = /^\/(?:settings|list\/\d+|plant\/\d+)?\/?$/.test(url.pathname);
+  const route = /^\/(?:collections|settings|list\/\d+|plant\/\d+)?\/?$/.test(url.pathname);
   const key = request.mode === 'navigate' && route ? '/index.html' : url.pathname;
   if (!FILES.includes(key)) return;
   event.respondWith(caches.open(SHELL).then(async (cache) => (await cache.match(key)) || fetch(request)));

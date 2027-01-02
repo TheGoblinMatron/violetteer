@@ -34,6 +34,7 @@ test(
         '/plant/1',
         '/plant/new',
         '/plant/:id/edit',
+        '/collections',
         '/list/1',
         '/list/2',
         '/list/new',
@@ -200,6 +201,7 @@ test(
       await login();
       await page.waitForURL(origin + '/' + search);
       await page.getByRole('button', { name: 'Add plant' }).waitFor();
+      const collectionsLink = page.getByRole('link', { name: 'Collections', exact: true });
       session = null;
       const destination = '/plant/1/edit?tab=details#registration';
       for (const path of [
@@ -207,6 +209,7 @@ test(
         '/settings',
         '/admin',
         '/admin/name-reviews',
+        '/collections',
         '/list/1',
         '/plant/1',
         destination,
@@ -577,42 +580,42 @@ test(
       await page.getByRole('button', { name: 'Edit plant notes' }).press('Enter');
       await page.locator('textarea:focus').waitFor();
       await page.goto(origin + '/plant/1');
-      const add = page.getByRole('button', { name: 'Add notes...' });
-      await add.first().press('Enter');
-      await page.locator('textarea[aria-label="Notes in Collection"]:focus').waitFor();
-      assert.equal(await page.locator('textarea:visible').count(), 1);
-      await page.keyboard.type('draft');
-      await add.press('Enter');
-      await page.locator('textarea[aria-label="Notes in Favorites"]:focus').waitFor();
-      assert.equal(await page.locator('textarea:focus').inputValue(), 'draft');
-      await page.getByRole('button', { name: 'Cancel' }).click();
-      assert.equal(await add.count(), 2);
-
-      await t.test('list creation keeps a single tab when a refresh finishes before the POST', async () => {
+      const manage = page.getByRole('button', { name: 'Manage', exact: true });
+      const membershipPicker = page.getByRole('dialog', { name: 'Manage collections' });
+      const saveMemberships = membershipPicker.getByRole('button', { name: 'Save', exact: true });
+      const removeCollection = async () => {
+        await manage.click();
+        await membershipPicker.getByRole('checkbox', { name: 'Collection', exact: true }).uncheck();
+        await saveMemberships.click();
+        await membershipPicker.waitFor({ state: 'hidden' });
+      };
+      await t.test('list creation keeps a single card when a refresh finishes before the POST', async () => {
+        await manage.waitFor();
         let refresh!: () => void;
         pendingRefresh = new Promise<void>((resolve) => {
           refresh = resolve;
         });
         let attempts = 0;
-        const tab = page.getByRole('tab', { name: 'My Plantitos' });
+
         app.post('/api/lists', async (req, res) => {
           if (++attempts === 1) return res.sendStatus(500);
           const list = { ...req.body, id: attempts + 1, listPlants: [] };
           lists.push(list);
           // Show the saved list through the pending read before returning the create response.
           if (attempts === 2) {
+            const response = page.waitForResponse('**/api/lists');
             refresh();
-            await tab.waitFor();
+            await (await response).finished();
           }
           res.json(list);
         });
         // A membership change starts a refresh while the collector creates a new list.
         app.delete('/api/lists/1/user-plants/2', (_req, res) => res.sendStatus(200));
         const read = page.waitForRequest('**/api/lists');
-        await page.getByRole('button', { name: 'Remove from Collection' }).click();
-        await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
+        await removeCollection();
         await read;
-        await page.getByTitle('Create new list').press('Enter');
+        await collectionsLink.click();
+        await page.getByRole('link', { name: 'New collection' }).press('Enter');
         await page.waitForURL(origin + '/list/new');
         const title = page.getByRole('textbox', { name: 'List Name' });
         await page.locator('input:focus').waitFor();
@@ -646,15 +649,19 @@ test(
         await createList.click();
         await page.waitForURL(origin + '/list/3');
         await page.getByRole('heading', { name: 'Add your first plant' }).waitFor();
-        assert.equal(await tab.count(), 1);
-        assert.equal(await tab.getAttribute('aria-selected'), 'true');
+        assert.equal(await collectionsLink.getAttribute('aria-current'), 'page');
+        await collectionsLink.click();
+        await page.getByRole('link', { name: /My Plantitos/ }).waitFor();
+        assert.equal(await page.getByRole('link', { name: /My Plantitos/ }).count(), 1);
         assert.equal(attempts, 2);
         app.post('/api/lists/4/user-plants/2', (_req, res) => res.json({ id: 20, userPlantId: 2 }));
         await page.goto(origin + '/plant/1');
-        const fromPlant = page.getByRole('button', { name: 'Create New List', exact: true });
+        const fromPlant = page.getByRole('button', { name: 'New collection', exact: true });
+        await manage.click();
         await fromPlant.click();
         await cancel.click();
         await page.waitForURL(origin + '/plant/1');
+        await manage.click();
         await fromPlant.click();
         await title.fill('Show plants');
         const addPlant = page.waitForRequest('**/api/lists/4/user-plants/2');
@@ -663,6 +670,7 @@ test(
         await page.waitForURL(origin + '/plant/1');
 
         app.post('/api/lists/5/user-plants/2', (_req, res) => res.sendStatus(500));
+        await manage.click();
         await fromPlant.click();
         await title.fill('New arrivals');
         await createList.click();
@@ -675,25 +683,24 @@ test(
 
       await t.test('a stale membership refresh cannot erase a newly saved list', async () => {
         await page.goto(origin + '/plant/1');
-        const toggle = page.getByRole('button', { name: 'Remove from Collection' });
-        await toggle.waitFor();
+        await manage.waitFor();
         let release!: () => void;
         pendingRefresh = new Promise<void>((resolve) => {
           release = resolve;
         });
         staleSnapshot = lists.slice();
         const read = page.waitForRequest('**/api/lists');
-        await toggle.click();
-        await page.getByRole('alertdialog').getByRole('button', { name: 'Remove' }).click();
+        await removeCollection();
         await read;
-        await page.getByTitle('Create new list').click();
+        await collectionsLink.click();
+        await page.getByRole('link', { name: 'New collection' }).click();
         await page.getByRole('textbox', { name: 'List Name' }).fill('Last saved');
         await page.getByRole('button', { name: 'Create List', exact: true }).click();
         await page.waitForURL(origin + '/list/6');
         const retry = page.waitForRequest('**/api/lists');
         release();
         await retry;
-        await page.getByRole('tab', { name: 'Last saved', selected: true }).waitFor();
+        await page.getByRole('heading', { name: /^Last saved/ }).waitFor();
         await page.getByRole('heading', { name: 'Add your first plant' }).waitFor();
       });
 
@@ -822,7 +829,7 @@ test(
         await cancel.click();
         await page.getByRole('button', { name: 'Discard changes' }).click();
         await page.waitForURL(origin + '/list/1');
-        await page.getByRole('tab', { name: 'Collection' }).waitFor();
+        await page.getByRole('heading', { name: /^Collection/ }).waitFor();
 
         const empty = {
           id: 9,
@@ -861,7 +868,7 @@ test(
         assert.equal(await title.inputValue(), 'Summer');
         await save.click();
         await page.waitForURL(origin + '/list/9');
-        await page.getByRole('tab', { name: 'Summer', selected: true }).waitFor();
+        await page.getByRole('heading', { name: /^Summer/ }).waitFor();
         let deletes = 0;
         app.delete('/api/lists/9', (_req, res) => {
           if (++deletes === 1) return res.sendStatus(500);
@@ -879,8 +886,8 @@ test(
         await confirm.click();
         await dialog.getByRole('alert').waitFor();
         await confirm.click();
-        await page.waitForURL(origin + '/');
-        assert.equal(await page.getByRole('tab', { name: 'Summer' }).count(), 0);
+        await page.waitForURL(origin + '/collections');
+        assert.equal(await page.locator('.collection-card[href="/list/9"]').count(), 0);
         assert.equal(deletes, 2);
         app.delete('/api/lists/1', (_req, res) => res.json({ message: 'Deleted' }));
         await page.goto(origin + '/list/1/edit');
@@ -888,8 +895,8 @@ test(
         await dialog.waitFor();
         assert.match(await dialog.innerText(), /plants, notes and other lists will be kept/);
         await confirm.click();
-        await page.waitForURL(origin + '/');
-        assert.equal(await page.getByRole('tab', { name: 'Collection', exact: true }).count(), 0);
+        await page.waitForURL(origin + '/collections');
+        assert.equal(await page.locator('.collection-card[href="/list/1"]').count(), 0);
         await page.goto(origin + '/list/999/edit');
         await page.getByText('List not found').waitFor();
         assert.equal(await title.count(), 0);
@@ -1018,10 +1025,11 @@ test(
           .first()
           .click();
         await page.waitForURL(origin + '/plant/1');
-        await page.getByRole('button', { name: 'Remove from Favorites' }).click();
-        await dialog.waitFor();
+        await manage.click();
+        await membershipPicker.getByRole('checkbox', { name: 'Favorites' }).uncheck();
         await page.goBack();
-        await dialog.waitFor({ state: 'hidden' });
+        await membershipPicker.waitFor({ state: 'hidden' });
+        assert.equal(removals, 0);
         await remove.click();
         const confirm = dialog.getByRole('button', { name: 'Remove' });
         await confirm.click();
