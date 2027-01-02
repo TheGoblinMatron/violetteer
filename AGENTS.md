@@ -28,7 +28,7 @@ Before changing behavior, data models, permissions or user-facing UI, read [the 
 
 ## Local work and safeguards
 
-- Run npm commands from the repository root. See [setup](README.md) for prerequisites, local services and ports. Worktrees may lack `node_modules` and `.env`. Use existing dependencies when available.
+- Run npm commands from the repository root. See [setup](CONTRIBUTING.md#local-setup) for prerequisites, local services and ports. Worktrees may lack `node_modules` and `.env`. Use existing dependencies when available.
 - Before installing, updating, rebuilding or enabling dependencies or plugins, use [$secure-installer](.agents/skills/secure-installer/SKILL.md). Read the file directly if the skill is unavailable. Preserve `.npmrc` and the `install:safe` rebuild allowlist. Avoid implicit downloads.
 - Keep secrets, verification and reset links, private records and local environment files out of commits and reports. Use synthetic fixtures and an isolated PostgreSQL database. Preserve original CSVs, legacy import sources and applied migrations.
 - Check the target and scope before writes. Require explicit authorization for destructive operations or live email, database and storage changes. `prisma/seed.ts` deletes existing records. Never bypass the stale-schema guards in `generate-all`, `generate-test-users` or `import-real-data`.

@@ -2,6 +2,7 @@ import { permitted, refreshRecords, restorable, validateSnapshot } from '../src/
 import type { Records } from '../shared/offline.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { setImmediate } from 'node:timers/promises';
 import { createReader } from '../src/offline/reader.ts';
 import { syncPhotos } from '../src/offline/storage.ts';
 
@@ -361,18 +362,25 @@ function runBatch(
 }
 
 test('hosted downloads share a start budget across all workers, including absolute URLs', async (t) => {
-  const starts: number[] = [];
-  t.mock.method(globalThis, 'fetch', async () => {
-    starts.push(Date.now());
-    return imageResponse();
-  });
+  t.mock.timers.enable({ apis: ['Date', 'setTimeout'] });
+  const fetch = t.mock.method(globalThis, 'fetch', async () => imageResponse());
   const items = [
     ...photoBatch(4, '/api/media/'),
     { publicId: 'abs', version: 'v1', thumbnailUrl: 'https://example.invalid/api/media/4' },
   ];
-  assert.equal((await runBatch(items, async () => {})).complete, true);
-  assert.equal(starts.length, 5);
-  for (let i = 1; i < starts.length; i++) assert.ok(starts[i] - starts[i - 1] >= 125);
+  const batch = runBatch(items, async () => {});
+  // Let workers settle after each tick without advancing the mocked clock.
+  await setImmediate();
+  assert.equal(fetch.mock.callCount(), 1);
+  for (let started = 1; started < items.length; started++) {
+    t.mock.timers.tick(124);
+    await setImmediate();
+    assert.equal(fetch.mock.callCount(), started);
+    t.mock.timers.tick(1);
+    await setImmediate();
+    assert.equal(fetch.mock.callCount(), started + 1);
+  }
+  assert.equal((await batch).complete, true);
 });
 
 test('a quota failure cancels a sibling retry and keeps the original storage error', async (t) => {
