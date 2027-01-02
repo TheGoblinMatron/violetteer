@@ -1,9 +1,10 @@
 import { prisma } from '../server/lib/prisma.ts';
-import { checkThumbnail, storageConfigured } from '../server/lib/spaces.ts';
+import { checkThumbnail } from '../server/lib/media.ts';
 import { publishedPlant, catalogPhotos } from '../server/lib/catalog.ts';
 
 const apply = process.argv.includes('--apply');
-if (!storageConfigured) throw new Error('Configure the source bucket first');
+if (!process.env.AZURE_STORAGE_ACCOUNT || !process.env.IDENTITY_ENDPOINT)
+  throw new Error('Run inside the Azure environment');
 const totals = { ready: 0, missing: 0, unavailable: 0, generated: 0, changed: 0 };
 try {
   const rows = await prisma.plant.findMany({

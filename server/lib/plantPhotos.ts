@@ -2,7 +2,7 @@ import { randomUUID } from 'node:crypto';
 import type { PlantPhoto, PrismaClient } from '@prisma/client';
 import { canDeletePhoto } from './auth-helpers.ts';
 import { catalogPhotos, publishedPlant } from './catalog.ts';
-import { deletePhotoFiles, uploadImageVersions } from './spaces.ts';
+import { deletePhotoFiles, uploadImageVersions } from './media.ts';
 
 type Contribution = { plantId: number; userId: string; caption: string | null } & (
   { source: 'USER' } | { source: 'ARCHIVE'; photographerName: string; attributionNote: string }

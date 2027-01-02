@@ -2,7 +2,7 @@
 
 Violetteer is a reference prototype for African violet collectors to discover cultivars and manage collections and wishlists. The [product documentation](docs/product/README.md) describes the intended AVSA platform and collector experience. The prototype implements only part of that direction.
 
-See [private preview delivery](docs/deployment.md) for GitHub checks, DigitalOcean, Cloudflare Access and recovery.
+See [Azure staging and production](docs/deployment.md) for offline Bicep checks, private preview access and recovery. Local development needs no Azure account.
 
 ## Working with Codex
 
@@ -24,9 +24,9 @@ For a shared local demo database, keep synthetic catalog images in `demo-photos.
 
 ## Local setup
 
-Use npm with Node.js 26.x (`nvm use` from the repository root). The API uses PostgreSQL. The frontend build and automated tests work without a database or credentials.
+Run `nvm use` from the repository root to select Node.js 26.x. Use npm 11.10.0 or newer for the seven-day release age filter in `.npmrc`. The API uses PostgreSQL. The frontend build and automated tests work without a database or credentials.
 
-1. Review dependencies with the installation skill before running `npm run install:safe` from the repository root. The project blocks lifecycle scripts by default in `.npmrc`. The setup command runs `npm install`, rebuilds only the allowlisted packages and generates the Prisma client. For a locked install, use `npm ci`. Review any lockfile changes.
+1. Review dependencies with the installation skill before running `npm run install:safe` from the repository root. Plain `npm i` keeps lifecycle scripts disabled. Review locked versions against the same seven-day minimum when updating dependencies. The setup command runs `npm install`, rebuilds only the allowlisted packages and generates the Prisma client. For a locked install, use `npm ci`. Review any lockfile changes.
 2. For the API, copy `.env.example` to `.env` if absent. Create a dedicated local PostgreSQL database and point `DATABASE_URL` at it. Check for a shell override, which takes precedence over `.env`. Keep credentials local.
 3. Run `npm run dev` and open the **Local** URL it prints. Startup checks the database connection, applies pending Prisma migrations, generates the client and starts Vite and the API. Ctrl+C stops both servers. Restart after pulling new migrations. Startup never resets or seeds the database.
 
@@ -40,7 +40,7 @@ Worktrees using the same `DATABASE_URL` share records. Use a separate local data
 
 For separate terminals, first verify the target and run `npm run db:deploy` and `./node_modules/.bin/prisma generate` manually. The explicit deploy command has no local-only guard. Then `npm run server` and `npm run dev:ui -- --strictPort` retain the original API and UI defaults (3001 and 5173).
 
-Leave `RESEND_API_KEY` unset for local development. Verification and password reset links appear in the server console and should stay private. Leave `DO_SPACES_BUCKET` unset unless testing uploads with an isolated DigitalOcean Space. With both buckets unset, local development saves profile pictures under `~/.violetteer/avatars/` and plant photos under `~/.violetteer/photos/` on this machine. Worktrees pointing at the same PostgreSQL host, port, database and schema share those pictures. Local plant photos use the same sign-in, publication and catalog access checks as hosted photos. The legacy local Spaces path uploads public objects. Hosted previews use private R2.
+Leave `RESEND_API_KEY` unset for local development. Verification and password reset links appear in the server console and should stay private. Local development saves profile pictures under `~/.violetteer/avatars/` and plant photos under `~/.violetteer/photos/` on this machine. Worktrees pointing at the same PostgreSQL host, port, database and schema share those pictures. Local plant photos use the same sign-in, publication and catalog access checks as hosted photos. The hosted preview stores media in a private Azure Blob container.
 
 The npm overrides select patched versions of `effect` and `mysql2` where Prisma 7.10.1 pins earlier releases. Recheck both overrides on the next Prisma update.
 
@@ -60,7 +60,7 @@ Set `FIRST_CLASS_POWER_FILE` on the API server to the absolute path of a private
 
 Supply the file to the API at runtime only. Keep it out of Git, Docker build contexts, frontend assets, storage buckets and build variables. The API rejects paths inside the app, including links resolving back into it. The preview uses synthetic data and has no real password file configured by the deployment template.
 
-Vite checks `public/` before serving or building. The build and Worker publish commands scan `dist/` for the filename, fixed-width lists and inline data URLs. Container verification scans the packaged app directories. These checks catch accidental copies. Review staged files before pushing to this public repository, especially after working with legacy data.
+Vite checks `public/` before serving or building. The local and container builds scan `dist/` for the filename, fixed-width lists and inline data URLs. Container verification scans the packaged app directories. These checks catch accidental copies. Review staged files before pushing to this public repository, especially after working with legacy data.
 
 Signed-in growers can open **Settings → First Class access**. The form sends only `password` in a JSON body to `POST /api/v1/me/first-class`. Keep request bodies out of logs. The API checks the file's expiration month against the current UTC month plus or minus 24 months, inclusive. Matching ignores letter case and surrounding whitespace. Each account can claim once. A claim runs until the same UTC time one calendar year later (February 28 for a leap-day claim). Neither the password nor its expiration month is stored in the grant.
 

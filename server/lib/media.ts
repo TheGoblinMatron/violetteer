@@ -1,29 +1,16 @@
-// Hosted previews use a dedicated private R2 bucket. Keep the legacy Spaces
-// path for local development only. Never store expiring signed URLs in Postgres.
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
-import {
-  S3Client,
-  S3ServiceException,
-  PutObjectCommand,
-  DeleteObjectCommand,
-  GetObjectCommand,
-  HeadObjectCommand,
-} from '@aws-sdk/client-s3';
 import process from 'node:process';
 import sharp, { type ResizeOptions } from 'sharp';
 import type { PlantPhoto } from '@prisma/client';
+import { blobs, photoKey } from './blob.ts';
 import { databaseUrl } from '../../prisma/database-url.ts';
 
-export const usesR2 = Boolean(process.env.R2_BUCKET);
-const bucket = process.env.R2_BUCKET || process.env.DO_SPACES_BUCKET;
-export const storageConfigured = Boolean(
-  bucket && (!usesR2 || (process.env.R2_ACCESS_KEY_ID && process.env.R2_SECRET_ACCESS_KEY)),
-);
-
-export const useLocalMedia = process.env.NODE_ENV !== 'production' && !bucket;
+export const useLocalMedia =
+  process.env.NODE_ENV !== 'production' &&
+  !(process.env.NODE_ENV === 'test' && process.env.AZURE_STORAGE_ACCOUNT);
 
 // Share files outside Vite's root across worktrees using the same database.
 // Credentials and connection tuning can differ without changing the target.
@@ -46,44 +33,12 @@ export function localAvatarPath(userId: string) {
 
 export async function deleteAvatar(userId: string) {
   if (useLocalMedia) await rm(localAvatarPath(userId), { force: true });
-  else if (storageConfigured) await deleteImage(`avatars/${userId}.webp`);
+  else await blobs.remove(`avatars/${userId}.webp`);
 }
-
-const s3Client = new S3Client(
-  usesR2
-    ? {
-        endpoint: `https://${process.env.R2_ACCOUNT_ID}.r2.cloudflarestorage.com`,
-        region: 'auto',
-        requestChecksumCalculation: 'WHEN_REQUIRED',
-        credentials: {
-          accessKeyId: process.env.R2_ACCESS_KEY_ID ?? '',
-          secretAccessKey: process.env.R2_SECRET_ACCESS_KEY ?? '',
-        },
-      }
-    : {
-        endpoint: `https://${process.env.DO_SPACES_ENDPOINT}`,
-        region: process.env.DO_SPACES_REGION,
-        credentials: {
-          accessKeyId: process.env.DO_SPACES_ACCESS_KEY ?? '',
-          secretAccessKey: process.env.DO_SPACES_SECRET_KEY ?? '',
-        },
-      },
-);
-
-const photoKey = /^(?:archive|user)-photos\/\d+\/[a-f0-9-]+-(?:main|thumb)\.webp$/;
 
 export function localPhotoPath(key: string) {
   if (!useLocalMedia || !photoKey.test(key)) throw new Error('Invalid local photo key');
   return join(mediaDirectory('photos'), key);
-}
-
-export function validMediaKey(key: string | null) {
-  // No generic bucket access or original/archive source documents.
-  return (
-    key !== null &&
-    (((usesR2 || useLocalMedia) && photoKey.test(key)) ||
-      (usesR2 && /^avatars\/[a-zA-Z0-9_-]+\.webp$/.test(key)))
-  );
 }
 
 export class InvalidImageError extends Error {}
@@ -118,20 +73,10 @@ async function uploadSingleImage(buffer: Buffer, key: string, options: ResizeOpt
     const path = localPhotoPath(key);
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
     await writeFile(path, optimizedBuffer, { mode: 0o600, flag: 'wx' });
-    return `/api/media/${key}`;
+  } else {
+    await blobs.put(key, optimizedBuffer);
   }
-  await s3Client.send(
-    new PutObjectCommand({
-      Bucket: bucket,
-      Key: key,
-      Body: optimizedBuffer,
-      ContentType: 'image/webp',
-      ...(!usesR2 && { ACL: 'public-read' }),
-      CacheControl: usesR2 ? 'private, no-store' : 'max-age=31536000',
-    }),
-  );
-
-  return usesR2 ? `/api/media/${key}` : `${process.env.DO_SPACES_CDN_URL}/${key}`;
+  return `/api/media/${key}`;
 }
 
 // Use a fresh base key for each upload. Let both writes settle before
@@ -185,27 +130,6 @@ export async function uploadAvatar(buffer: Buffer, userId: string) {
   return `/api/local-avatars/${encodeURIComponent(userId)}/${version}.webp`;
 }
 
-/**
- * Delete a single image from Spaces
- *
- * @param {string} key - The object key (path) to delete
- */
-export async function deleteImage(key: string) {
-  try {
-    await s3Client.send(
-      new DeleteObjectCommand({
-        Bucket: bucket,
-        Key: key,
-      }),
-    );
-  } catch (error) {
-    // Ignore "not found" errors - the image might already be deleted
-    if (!(error instanceof Error) || error.name !== 'NoSuchKey') {
-      throw error;
-    }
-  }
-}
-
 // A backfilled thumbnail can have its own UUID. Only use stored references
 // to generated derivatives in this plant's namespace, never arbitrary paths.
 export async function deletePhotoFiles(
@@ -217,17 +141,7 @@ export async function deletePhotoFiles(
   for (const url of [photo.thumbnailUrl, photo.imageUrl]) {
     if (!url || retained.has(url)) continue;
     const key = getKeyFromUrl(url);
-    if (!key) {
-      if (url.startsWith('/api/media/')) throw new Error('Photo storage is unavailable');
-      continue;
-    }
-    const upload = photoKey.test(key) && key.startsWith(`${prefix}/${photo.plantId}/`);
-    const catalog =
-      !usesR2 &&
-      !useLocalMedia &&
-      photo.source === 'AVSA_SEEDED' &&
-      /^catalog\/\d+-[a-z]-(main|thumb)\.(webp|jpg)$/.test(key);
-    if (upload || catalog) keys.add(key);
+    if (key && photoKey.test(key) && key.startsWith(`${prefix}/${photo.plantId}/`)) keys.add(key);
   }
 
   // Delete the thumbnail first so the full image survives a failed first
@@ -237,31 +151,13 @@ export async function deletePhotoFiles(
 
 async function removeDerivative(key: string) {
   if (useLocalMedia) await rm(localPhotoPath(key), { force: true });
-  else if (storageConfigured) await deleteImage(key);
-  else throw new Error('Photo storage is unavailable');
+  else await blobs.remove(key);
 }
 
-/**
- * Extract the key from a full Spaces CDN URL
- * Useful for deletion when you only have the URL
- *
- * @param {string} url - Full CDN URL
- * @returns {string} The object key
- *
- * @example
- * const key = getKeyFromUrl('https://bucket.nyc3.cdn.digitaloceanspaces.com/avatars/123.jpg');
- * // returns 'avatars/123.jpg'
- */
-export function getKeyFromUrl(url: string) {
-  if (!url) return null;
-  const cdnUrl = usesR2 || useLocalMedia ? '/api/media' : process.env.DO_SPACES_CDN_URL;
-  if (cdnUrl && url.startsWith(cdnUrl + '/')) {
-    return url.slice(cdnUrl.length + 1); // +1 for the trailing slash
-  }
-  return null;
+function getKeyFromUrl(url: string) {
+  return url.startsWith('/api/media/') ? url.slice('/api/media/'.length) : null;
 }
 
-// Backfill only objects in the configured bucket. Never fetch a URL from a row.
 export async function checkThumbnail(
   photo: { imageUrl: string; thumbnailUrl?: string | null; source: string; plantId: number },
   apply: boolean,
@@ -270,28 +166,15 @@ export async function checkThumbnail(
 > {
   const original = getKeyFromUrl(photo.imageUrl);
   const thumbnail = photo.thumbnailUrl && getKeyFromUrl(photo.thumbnailUrl);
-  const allowed = (key: string) =>
-    key &&
-    !key.includes('..') &&
-    (usesR2 ? validMediaKey(key) && !key.startsWith('avatars/') : /^[\w/-]+\.(webp|jpe?g|png)$/i.test(key));
-  const exists = async (key: string) => {
-    if (!allowed(key)) return false;
-    try {
-      await s3Client.send(new HeadObjectCommand({ Bucket: bucket, Key: key }));
-      return true;
-    } catch (error) {
-      if (error instanceof S3ServiceException && error.$metadata.httpStatusCode === 404) return false;
-      throw error;
-    }
-  };
+  const exists = (key: string | null) => key && photoKey.test(key) && blobs.exists(key);
   if (thumbnail && thumbnail !== original && (await exists(thumbnail))) return { status: 'ready' };
   if (!original || !(await exists(original))) return { status: 'unavailable' };
   if (!apply) return { status: 'missing' };
-  const { Body } = await s3Client.send(new GetObjectCommand({ Bucket: bucket, Key: original }));
+  const body = await blobs.read(original);
+  if (!body) return { status: 'unavailable' };
   const prefix = photo.source === 'USER' ? 'user-photos' : 'archive-photos';
   const key = prefix + '/' + photo.plantId + '/' + randomUUID() + '-thumb.webp';
-  if (!Body) throw new Error('Empty source object');
-  const url = await uploadSingleImage(Buffer.from(await Body.transformToByteArray()), key, {
+  const url = await uploadSingleImage(body, key, {
     width: 300,
     height: 300,
     fit: 'cover',

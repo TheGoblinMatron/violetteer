@@ -10,7 +10,7 @@ import test from 'node:test';
 import sharp from 'sharp';
 
 test('local avatar paths follow the database across worktrees', () => {
-  const storage = new URL('../server/lib/spaces.ts', import.meta.url);
+  const storage = new URL('../server/lib/media.ts', import.meta.url);
   function pathFrom(cwd: URL, database: string) {
     const script = `import { localAvatarPath } from '${storage.href}'; console.log(localAvatarPath('owner'));`;
     return execFileSync(process.execPath, ['--input-type=module', '-e', script], {
@@ -34,18 +34,17 @@ test(
     const home = isolatedDatabase(t);
     Object.assign(process.env, {
       HOME: home,
+      AZURE_STORAGE_ACCOUNT: '',
       NODE_ENV: 'test',
       RESEND_API_KEY: '',
       BETTER_AUTH_SECRET: randomUUID(),
       BETTER_AUTH_URL: 'http://localhost:3001',
-      DO_SPACES_BUCKET: '',
-      R2_BUCKET: '',
       DISABLE_UPLOADS: 'false',
     });
     const { app } = await import('../server/index.ts');
     const { auth } = await import('../server/lib/auth.ts');
     const { prisma } = await import('../server/lib/prisma.ts');
-    const { localAvatarPath, localPhotoPath } = await import('../server/lib/spaces.ts');
+    const { localAvatarPath, localPhotoPath } = await import('../server/lib/media.ts');
     assert.ok(localAvatarPath('owner').startsWith(home + '/'));
     let actor = 'owner';
     let isAdmin = false;

@@ -1,106 +1,141 @@
-# Private Violetteer preview
+# Violetteer on Azure
 
-This setup is for invited testers using synthetic data. Keep the preview separate from official AVSA sources, real accounts, personal collections and production storage. Cloudflare Access gates the preview. Application sessions, roles, [catalog grants](product/requirements/access-and-entitlements.md) and [private collection policies](product/requirements/collections-and-wishlists.md) remain separate. This setup does not migrate legacy public photos or authorize a public launch.
+Local development still uses `npm run dev`, local PostgreSQL and local media. Both Azure environments require invitation through Entra and a separate application login. A production deployment does not open public registration or authorize importing AVSA records. Use synthetic data in staging. Keep the legacy password file out of the image and repository.
 
-## Continuous delivery
+## Staging sign-in
 
-[GitHub Actions](../.github/workflows/preview.yml) tests pull requests into `main` and every push to `main`. Four checks run in parallel without hosting credentials.
+Keep `stagingCatalogHashes` and `stagingCatalogGrantor` in the private staging parameters when redeploying the stack. Supply the lowercase SHA-256 hex digest of each approved email address after trimming and lowercasing it, and the name of the person authorizing access. Treat the hashes as private. Both settings default to empty and production ignores them.
 
-- **quality** runs repository-wide ESLint and Prettier checks.
-- **tests** starts `npm run dev` against an empty disposable PostgreSQL database after the locked install and checks the sync schema and anonymous API rejection. It then exercises the catalog and migrations on disposable PostgreSQL.
-- **build** runs strict TypeScript checks, builds the frontend and validates the Worker with a dry run.
-- **container** tests the actual release image with TLS.
+On the first verified sign-in, each matching account receives one year of full catalog access. This leaves membership and admin roles unchanged. Removing a hash stops future issuance. To end an existing grant, set its `revokedAt` through an authorized grant operation and retain the record to prevent reissuance.
 
-To require all four checks before merging, an administrator can import [the main branch ruleset](../.github/main-ruleset.json) under **Settings → Rules → Rulesets** after the checks have run. Keep the check names in sync with the workflow matrix.
+If Azure rejects a session check with HTTP 403, the client tries [App Service token refresh](https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-oauth-tokens#refresh-auth-tokens) once and repeats the session read on success. If refresh fails, sign in to Microsoft again.
 
-Only a successful run on the current tip of `main` can move `preview` forward. The promotion job uses the temporary GitHub token and never checks out or executes application code. Configure both hosts to follow **preview only**. Never put provider tokens into GitHub or commit a populated app spec. For this public repository, the workflow fetches the exact GitHub revision without credentials. A private fork needs authenticated checkout.
+## Architecture
 
-Promotion confirms the Git ref, not the completion of the two independent builds. Check provider status and the smoke checks below before announcing a release. Keep API changes compatible with the previous frontend during rollout. Retry a failed provider build at the promoted commit. To release an earlier version, revert through a PR to main instead of force-pushing preview.
+[stack.bicep](../deploy/azure/stack.bicep) targets one subscription and one stage at a time. Use West US 2 for both. Each stage gets a dedicated resource group named `rg-violetteer-staging` or `rg-violetteer-production`. The only shared application infrastructure is a private container registry in `rg-violetteer-images`. Staging publishes images. Production can only pull them.
 
-### Connect the existing hosts
+| Per environment            | Configuration                                                                                                          |
+| -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
+| Linux App Service          | Free F1 for staging, B1 for production by default. One app serves Express and Vite over HTTPS with an Entra allowlist. |
+| PostgreSQL Flexible Server | PostgreSQL 16 B1ms, 32 GiB, Entra only, 7 days of backups in staging and 35 in production                              |
+| Networking                 | F1 uses exact outbound IP firewall rules. B1 uses private DNS and separate app and database subnets.                   |
+| Migrations                 | A second app on the same stage's plan, separate identity, ingress disabled between runs, 15 minute migration timeout   |
+| Media                      | Separate LRS storage account, private media container, no account keys, seven days of blob and container soft deletion |
+| Key Vault                  | Separate RBAC vault with purge protection and 30 days of soft deletion                                                 |
+| Budget                     | 50 billing currency units per group per month by default, emails at 50%, 80% and 100%                                  |
 
-Keep the current app, Worker, database and Access policy. Authorize each provider for `TheGoblinMatron/violetteer` only.
+## Prelaunch costs
 
-- **DigitalOcean** needs its own GitHub authorization. The generic public Git URL can pull a revision manually. To enable push events, use the `github` source in [app.yaml](../deploy/app.yaml) for **both** `api` and `migrate`. Set the branch to `preview` with `deploy_on_push: true`. Preserve the current encrypted variables, database bindings and instance sizes. Never submit the template over the live spec.
-- **Cloudflare** uses the existing Worker's **Settings → Builds → Connect**. Apply the settings below. Keep `API_ORIGIN` set on the Worker at runtime. The [publish script](../deploy/publish-worker.sh) checks the Cloudflare branch and revision against GitHub before running the pinned CLI.
-- **Verify** the next successful GitHub promotion by comparing its commit with the DigitalOcean API and migration source revisions and the Cloudflare deployment message. A PR or a failed verification should leave both deployments unchanged.
+Provision **staging only** first. Keep production automation disabled until you actually need the second environment. Each deployment targets one stage and never creates the other. To rehearse the production workflow cheaply, set `productionRehearsal` to `true` in the production parameters **before creating the server**. That uses a separate F1 plan and firewall-restricted server with the same approval gate. Use synthetic data. The default production profile keeps a dedicated Basic plan and private networking.
 
-| Cloudflare Workers Builds setting | Value                                             |
-| --------------------------------- | ------------------------------------------------- |
-| Production branch                 | `preview`                                         |
-| Enable Preview Builds             | Off                                               |
-| Root directory                    | Repository root                                   |
-| Node version                      | 26                                                |
-| Build command                     | `npm ci --ignore-scripts && npm run build:worker` |
-| Deploy command                    | `npm run deploy:worker`                           |
+| Running in West US 2                   | Approximate monthly fixed cost at retail | With both eligible introductory offers |
+| -------------------------------------- | ---------------------------------------: | -------------------------------------: |
+| F1 staging only                        |                                      $21 |                                     $0 |
+| F1 staging and F1 rehearsal            |                                      $37 |                                    $16 |
+| F1 staging and dedicated B1 production |                                      $50 |                                    $29 |
 
-The Git branch named `preview` publishes the one Access-protected Worker. Cloudflare's [Preview Builds](https://developers.cloudflare.com/workers/ci-cd/builds/build-branches/) create additional deployments on other branches. If a PR runs `wrangler preview` and asks for a `previews` block, turn off **Enable Preview Builds** under **Branch control**. Leave the production branch set to `preview`. GitHub still builds and tests every PR into `main`.
+Estimates assume 730 hours, a shared Basic registry at retail, one $12.41 database compute charge and $3.68 of database storage per environment. Dedicated production adds about $12.41 for hosting and $0.50 for private DNS. Allow extra for usage, media, backups, registry overages, vault operations, network traffic, external mail and taxes.
 
-## What runs where
+- Check the subscription's [free services](https://azure.microsoft.com/en-us/free/) before budgeting around them. The 12-month PostgreSQL allowance covers 750 B1ms hours, 32 GB of storage and 32 GB of backups per month across the subscription. The selected size qualifies when the account is eligible.
+- If the subscription explicitly includes one free **Standard** registry, set `registrySku` to `Standard` for the initial registry and both stages. Schedule a reminder to switch back to Basic before the benefit expires and review stored image capacity. Basic is the cheaper default without credits.
+- The single **subscription-wide** budget includes both stages, the registry and all other subscription spend. It defaults to 50 in billing currency and alerts both recipients at 50%, 80% and 100%. Use the same `subscriptionMonthlyBudget`, `budgetEmails` and fixed `budgetStart` in both parameter files because both deployments reconcile the same budget. The individual group budgets use `monthlyBudget`. Alerts do not stop spending.
+- The [Free plan](https://learn.microsoft.com/en-us/azure/azure-resource-manager/management/azure-subscription-service-limits#app-service-limits) sleeps when idle and limits CPU to 60 minutes per app per day. Quota exhaustion can interrupt a release. It lacks Always On and [VNet integration](https://learn.microsoft.com/en-us/azure/app-service/overview-vnet-integration). No public custom domain or uptime guarantee is assumed.
+- On F1 the server has a public address. Allowlist both apps’ current and possible outbound IPs as individual addresses. The F1 runner used a possible address outside the current set during staging bootstrap. These IPs can be shared with other customers. Both roles still require Entra tokens and verified TLS. Never add the Azure-wide firewall exception. Check actual rules after any plan change or recreation. Incremental deployments add new addresses without removing stale rules, so explicitly retire obsolete entries after review.
+- Moving from a public rehearsal server to a VNet-injected server requires a separate migration or rebuild. Do not flip the switch on a populated server and assume an in-place network change. Rehearse recovery and add availability monitoring before launch.
 
-- [Cloudflare](../wrangler.json) serves only the Vite output in `dist/`, including React Router deep links. The [Worker](../deploy/worker.ts) forwards `/api` and `/api/*` to DigitalOcean. The browser uses one HTTPS origin for session cookies, verification links and requests. The Worker forwards the Access assertion and Better Auth cookies and leaves redirects to the browser.
-- [DigitalOcean App Platform](../deploy/app.yaml) runs one fixed 1 GiB shared CPU container. The same [image](../Dockerfile) runs a short pre-deploy migration job. There is no autoscaler, permanent background worker, or provisioning script. The service checks the signature, audience, issuer and expiry of Cloudflare Access tokens at the origin. Only `GET /healthz` and its HEAD equivalent bypass the gate. Health requires PostgreSQL.
-- A dedicated, existing managed PostgreSQL cluster holds preview data. [The database wrapper](../deploy/with-db.sh) configures TLS certificate verification and a five-connection Prisma pool. The service and migration job use the same CA binding. They share no local files.
-- The API processes uploads with Sharp and writes WebP derivatives to a dedicated private R2 bucket. The database stores stable paths. For each read, the API verifies the session, photo visibility, publication and applicable grant. Only after approval does the Worker stream that exact key via the private MEDIA binding with caching disabled. No reusable R2 URL leaves the app.
-- The old Spaces utilities are local legacy tools that set public ACLs. They are excluded from the image. This setup does not copy or privatize legacy objects. Do not point those tools at the preview.
+## Identities
 
-## Verify without a cloud account
+Each stage gets three managed identities. The web identity reads that vault, manages media in that container and uses the DML-only role `violet_runtime`. The migration identity uses `violet_migrator`, owns application objects and has no vault or media grant. Both can pull images. GitHub uses an environment-specific federated identity with Website Contributor scoped to the two sites, read access to the private migration results container and registry access. Anyone able to release arbitrary code effectively has access to that environment's application data. Protect workflow edits, main and the environments accordingly. No subscription Owner, role administration, database administrator or vault role goes to GitHub.
 
-Use Node 26 with npm. The project blocks unreviewed dependency install scripts. Run from the repository root.
+## Local checks
+
+Use the [repository prerequisites](../README.md). Supply a reviewed Bicep CLI on PATH, set `BICEP_CLI` or use the verified local macOS executable in `.deploy/bin/bicep-osx-arm64`. The Bicep check compiles the templates offline into ignored files.
 
 ```sh
-npm ci --ignore-scripts
-npm rebuild --ignore-scripts=false @prisma/engines prisma
+npm run azure:check
+npm run build
+node scripts/test-azure-host.ts
 CATALOG_ROUTE_TESTS=1 npm test
-npm run build:worker
-WRANGLER_SEND_METRICS=false ./deploy/cloudflare/node_modules/.bin/wrangler deploy --dry-run --outdir .deploy/worker
-```
-
-Use the repository dependency review procedure before setup. The Worker build installs the separately locked CLI under `deploy/cloudflare` with lifecycle scripts disabled. The HTTP suite needs initdb and pg_ctl on PATH. Tests use generated Access tokens and mock R2 writes and reads. The dry run bundles the Worker and assets without uploading them. With a Docker engine running, also run the following.
-
-```sh
+bash deploy/azure/test-release.sh
 sh deploy/test-container.sh
 ```
 
-The test builds the real image, runs migrations against disposable PostgreSQL 16 with TLS, checks readiness and direct-origin denials, and removes its containers and database volume on exit. It pulls base images and packages during setup. Runtime containers share an isolated loopback network and publish no ports.
+The release script tests stub the cloud operations. The container test builds locally and uses disposable TLS PostgreSQL. It applies the full migration chain twice, checks runtime permissions and probes the protected origin.
 
-For normal development, copy `.env.example` to `.env`, set a local PostgreSQL URL, and leave R2, Spaces and mail credentials empty unless specifically testing them. Run `npm run dev` to verify the local connection, apply pending migrations and start both servers. See [local setup](../README.md#local-setup) for supported connections. Open the URL printed by Vite. Vite proxies the same API paths to loopback. Development bypasses Access and can log test email links. Never run development mode on a public host.
+For a provider preview only, verify the subscription first. The [example parameters](../deploy/azure/example.json) contain deliberately fake identities and a fake digest. Update the budget start to the first of the current UTC month before previewing. Never deploy the example.
 
-## Connect the preview once
+```sh
+az account show --subscription "$SUBSCRIPTION_ID" --query '{name:name,id:id,tenant:tenantId}'
+az deployment sub what-if --subscription "$SUBSCRIPTION_ID" --location westus2 \
+  --template-file .deploy/stack.json --parameters @deploy/azure/example.json stage=staging \
+  --validation-level Provider
+```
 
-These steps require named AVSA administrators and billing authorization. The template uses NYC and a placeholder hostname. Keep secrets in the organization vault and the provider's secret fields. Never put secrets in Vite variables, the Worker bundle or tracked template files.
+Repeat with `stage=production productionRehearsal=true` for the low-cost rehearsal or `stage=production` for the private launch profile. A successful preview cannot verify quotas, identity propagation, subnet connectivity, image availability or application login.
 
-1. Give two named maintainers recovery access to the repository, DNS, providers and billing alerts. Use the assigned violetteer-preview workers.dev hostname. Protect this one Worker for all traffic using [Workers Access](https://developers.cloudflare.com/workers/configuration/cloudflare-access/) with Zero Trust enabled. Configure [Cloudflare Access](https://developers.cloudflare.com/cloudflare-one/access-controls/applications/http-apps/authorization-cookie/validating-json/) for the entire hostname with an explicit tester allowlist and no bypass rules. Record its team origin and application audience. Apply this before routing any traffic.
-2. Create the separate private R2 Standard bucket `violetteer-preview`. Leave public development URLs and public domain access disabled. Issue a bucket-scoped object read/write credential. The API needs the R2 access key ID and secret, separate from any Cloudflare deployment token. Verify the sender domain for the addresses in [email.ts](../server/lib/email.ts) or change them before testing mail.
-3. Select a managed PostgreSQL Standard cluster in the app region with fixed storage and storage autoscaling disabled. Create a dedicated preview database and a user with migration rights on that database only. Restrict [trusted sources](https://docs.digitalocean.com/products/databases/postgresql/how-to/secure/) to the preview app and controlled recovery access. The app spec attaches an existing managed cluster. Its `production: true` selects a managed database component, regardless of this environment being a preview.
-4. Make a private copy of `deploy/app.yaml` under the ignored `.deploy/` directory with owner-only permissions. Keep both GitHub sources on TheGoblinMatron/violetteer at preview with deploy on push enabled. Match the region, database, user and cluster. Keep the two [database bindings](https://docs.digitalocean.com/products/app-platform/how-to/use-environment-variables/) intact. Replace the sample frontend origin and all placeholders. Set a unique random Better Auth secret of at least 32 bytes. Keep any plaintext spec out of logs and shell history. Validate with `doctl apps spec validate .deploy/app.yaml` before a future authorized release. Use the App Platform spec import for initial creation and store the resulting encrypted spec securely.
-5. Check the pre-deploy job succeeded and the service is healthy. No catalog or account seeding runs automatically. Verify the default DigitalOcean origin returns 200 for `/healthz` and 403 for `/api/plants` without an assertion. Never disable the gate to resolve a configuration issue.
-6. Set the Worker runtime variable `API_ORIGIN` to the HTTPS DigitalOcean app origin ending in `.ondigitalocean.app`. The checked-in Wrangler config preserves dashboard variables. Connect [Cloudflare Workers Builds](https://developers.cloudflare.com/workers/ci-cd/builds/) as described above. Do not add secrets to frontend build variables.
-7. Check signed-out requests require Access. Verify direct DO requests for catalog, auth and images return 403. Sign in through Access, register a synthetic account, verify the email callback, refresh a deep link and search. Test a synthetic community image and confirm an unentitled account cannot read an archive image even with a known path. Record the commit, both deployment IDs and the migration result.
+## Prepare GitHub before creating Azure trust
 
-## Testing email verification in preview
+A repository administrator should protect main against direct pushes, require verification and review changes to deployments, workflows and migrations. In Settings → Environments create `staging` and `production`. Restrict both to the main branch only, exclude tags, disable bypass and require a second reviewer for production with self-review disabled. Ensure both operators can approve. Keep repository variables `STAGING_ENABLED` and `PRODUCTION_ENABLED` unset until each stage is ready.
 
-Use a disposable alias that delivers to a mailbox you control. From **Check your email**, select **Resend verification email** to request another link. A correct sign-in on a pending account returns to this screen. A failed verification link also offers a retry. The form waits one minute after a successful request. The hosted API limits resends to five per verified tester every 15 minutes. The response does not confirm delivery. Check the mailbox and provider dashboard for delivery failures before retrying.
+The workflow uses [GitHub OIDC](https://docs.github.com/en/actions/reference/security/oidc) without Azure client secrets. Confirm the subject format before provisioning. Run `gh api repos/violetteer/violetteer/actions/oidc/customization/sub` and verify the immutable prefix. Staging expects `repo:violetteer@376574086/violetteer@873767403:environment:staging`. After a transfer, check the IDs again before updating the trust and both release guards. Set `enableGithub=true` in Bicep only after protecting the environment. Removing a parameter in an incremental deployment does not revoke an existing credential. Delete the federated credential explicitly to revoke trust.
 
-**Reset test account** is off by default. For a private test window set two runtime variables on the DigitalOcean API service and redeploy.
+## One-time setup after explicit approval
 
-- Set `VIOLETTEER_ENV=preview`. Keep `NODE_ENV=production` and Cloudflare Access enabled. Both the configured and connected database must be `violetteer_preview`.
-- Set `PREVIEW_RESET_EMAILS` as an encrypted runtime secret containing comma-separated full disposable addresses. Use exact aliases without wildcards. Keep the list out of Git, build settings and the frontend.
+Provision staging first. Infrastructure changes stay under operator review. The workflow can release code but cannot provision the stack. Azure resource creation starts billing.
 
-In **Admin Dashboard → Reset test account**, enter one test address, choose **Check account**, verify the address and confirm deletion. The API rechecks the account ID and eligibility in a transaction. It refuses verified users, administrators, members, profiles with edits, sessions, grants, linked logins, lists, plants and contributions. A successful reset removes the pending account, its password credential and outstanding password reset records. The API logs the administrator ID, deleted ID and time. It does not check for a provider bounce or clear a delivery suppression.
+1. Confirm provider registrations, regional quota and permission to assign RBAC roles. Use a separate Entra security group for PostgreSQL administrators with MFA-protected human members. Keep the GitHub identities out of that group. Confirm Sara's subscription access separately.
+2. Create `rg-violetteer-images` in West US 2 and deploy [registry.bicep](../deploy/azure/registry.bicep) at group scope. With a human AcrPush grant, publish a reviewed, tested Linux AMD64 bootstrap image from clean main. Keep the digest from the push. Use the same repository and registry as the workflow.
 
-To switch resets off, remove `PREVIEW_RESET_EMAILS` and redeploy the API. Confirm the control disappears on session refresh. Use a fresh alias for each verified signup.
+   ```sh
+   sha=$(git rev-parse HEAD)
+   tag="$REGISTRY/violetteer:$sha"
+   docker build --platform linux/amd64 --build-arg RELEASE_SHA="$sha" -t "$tag" .
+   sh deploy/test-container.sh "$tag"
+   az acr login --subscription "$SUBSCRIPTION_ID" --name "${REGISTRY%%.*}"
+   docker push "$tag"
+   ```
 
-## Cost and incident controls
+3. Create a single-tenant Entra web app registration per stage. Copy the example into `.deploy/staging.parameters.json` or `.deploy/production.parameters.json`. Supply the registration client ID, tester object IDs in this tenant, admin group name and object ID, both budget emails, fixed budget start and the 64 hex digest characters without the prefix. Leave `enableSite` false for bootstrap. For production use the exact successful staging image. Preview again with those parameters. Only after approval apply with the same arguments using `az deployment sub create` in place of `az deployment sub what-if` and omit `--validation-level Provider`. Record the nonsecret outputs.
+4. Add the web redirect URI `https://<siteName>.azurewebsites.net/.auth/login/aad/callback` and enable ID tokens. Follow [Microsoft's secretless App Service configuration](https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-provider-aad#use-a-managed-identity-instead-of-a-secret). On the web app registration federate the runtime identity's principal ID as the subject with issuer `https://login.microsoftonline.com/<tenant-id>/v2.0` and audience `api://AzureADTokenExchange`. Bicep selects the runtime identity's client ID for the assertion. Keep this separate from GitHub trust.
 
-- Create the private bucket before deploying the Worker. [wrangler.json](../wrangler.json) binds `MEDIA` to `violetteer-preview`. Verify the deployed binding matches the API's `R2_BUCKET`. Keep `DISABLE_UPLOADS=true` until both `R2_ACCESS_KEY_ID` and `R2_SECRET_ACCESS_KEY` are configured as encrypted runtime secrets on the API service. When pausing uploads later, retain the binding and credentials so images remain readable and avatar removal can clean up stored objects.
-- Keep one fixed instance. Check [App Platform pricing](https://docs.digitalocean.com/products/app-platform/details/pricing/) before release. Transfer, the migration job, database capacity and backup storage are separate cost considerations. [DigitalOcean spend alerts](https://docs.digitalocean.com/platform/billing/billing-alerts/) send notifications only.
-- Static asset requests bypass Worker execution. API proxy requests consume the [Workers quota](https://developers.cloudflare.com/workers/platform/limits/). Start with Free for testing if its limits fit. On Paid, set a [Workers spending limit](https://developers.cloudflare.com/workers/platform/spend-management/) in a dedicated account. It can interrupt all Workers in that account and excludes [R2 storage and operations](https://developers.cloudflare.com/r2/pricing/). Review R2 usage, including unreferenced objects after failed or deleted uploads. No cross-provider hard invoice cap exists here.
-- The hosted API allows 600 requests per minute, 100 auth requests per 15 minutes, and 30 upload attempts per minute per verified tester. Counters are in memory and reset on restart. Uploads have a 5 MiB file limit and a 50-megapixel decode limit. Set `DISABLE_UPLOADS=true` in the API runtime settings and redeploy to suspend new uploads without disabling reads. Test this by expecting 503 on an authenticated upload.
-- Route notifications to both maintainers. Review combined charges weekly and after each release. The suggested monthly targets are $30 normal, $40 investigate and $50 intervene across providers. Configure individual provider alerts below those totals. At abnormal usage, restrict Access, stop uploads, check transfer and database growth, and pause the responsible component if needed. Suspended services may still incur storage costs.
+   Initialize `auth-secret` once in the new vault through [bootstrap-auth.bicep](../deploy/azure/bootstrap-auth.bicep). Regenerating it invalidates sessions. From a trusted shell without tracing, after verifying the new group and subscription, run
 
-## Recovery
+   ```sh
+   set -o pipefail
+   openssl rand -hex 32 | tr -d '\n' | jq -Rs '{parameters:{authSecret:{value:.}}}' |
+     az deployment group create --subscription "$SUBSCRIPTION_ID" -g "$GROUP" \
+       --name bootstrap-auth --template-file .deploy/bootstrap-auth.json --parameters @/dev/stdin -o none
+   ```
 
-Before migrations, verify the provider restore window and keep an encrypted independent PostgreSQL export and a separate copy of R2 objects. Store recovery instructions and keys with AVSA. Restore to a fresh database and bucket, check counts, photo references and a sample sign-in, then point the preview at the restored copies. Rehearse after changes to the backup process.
+   Staging uses `useAzureMail=true`. [email.bicep](../deploy/azure/email.bicep) provisions a dedicated Azure-managed sender and stores its delivery key in the stage vault. No external DNS changes are required. The first staging delivery reached Gmail's spam folder. Check spam during signup. Treat the key as sensitive since it controls that Communication Services resource.
 
-To roll back application code, restore the previous Worker version and compatible App Platform deployment. Application rollback does not reverse migrations. Keep migrations backward-compatible across releases, or stop writes and restore into a fresh cluster before changing bindings. Never run a reset or reseed as a rollback. Rotate affected keys and revoke departing administrators' access.
+   **Before public launch** coordinate with the domain owner to verify DKIM and SPF for `violetteer.com`, provision a separate sending-only Resend key per environment in `resend-api-key`, then select `useAzureMail=false` for that environment. Check [Key Vault references](https://learn.microsoft.com/en-us/azure/app-service/app-service-key-vault-references), verify sender and reply-to addresses, and test inbox placement for verification and reset. Retire the old service only after confirming delivery. The default Resend provider requires its key and sends from `noreply@violetteer.com`. Never copy secrets or action links into deployment logs or Git.
+
+5. For private production use an admin host connected to its VNet with private DNS. For F1 bootstrap, temporarily allow only the operator's exact public IP and remove that rule immediately after setup, including on failure. Use Azure CLI and psql with your OS trust bundle. Sign in as an admin group member and use the actual group display name, database host and managed identity **principal** IDs from this stage. Run once on the empty server. Verify each target before executing.
+
+   ```sh
+   export PGHOST="$DATABASE_HOST" PGUSER="$ADMIN_GROUP" PGSSLMODE=verify-full
+   export PGSSLROOTCERT=/etc/ssl/certs/ca-certificates.crt
+   (
+     set -eu
+     PGPASSWORD=$(az account get-access-token --subscription "$SUBSCRIPTION_ID" --resource-type oss-rdbms --query accessToken -o tsv)
+     export PGPASSWORD
+     psql -X -v ON_ERROR_STOP=1 -d postgres -v runtime="$RUNTIME_ID" -v migrator="$MIGRATOR_ID" -f deploy/azure/principals.sql
+     psql -X -v ON_ERROR_STOP=1 -1 -d "violetteer_$STAGE" -f deploy/azure/roles.sql
+   )
+   ```
+
+   [Entra principal mapping](https://learn.microsoft.com/en-us/azure/postgresql/security/security-manage-entra-users) binds the two roles to those identities. The grants assume a new database. Inspect existing ownership before any adoption or restore.
+
+6. For bootstrap, use an operator with access to the migration site and Storage Blob Data Reader on this stage's `migration-results` container. Verify the active subscription and export `AZURE_SUBSCRIPTION_ID`, `STAGE`, `SITE` (the web site name), `IMAGE` (full registry path with `@sha256:…`) and `RELEASE_SHA` (the full commit baked into that image). Run `bash deploy/azure/migrate.sh` and verify success. Check Key Vault resolution and the Entra configuration. Reapply the reviewed stack with `enableSite=true` and the same image. Save this setting in the private parameters. On subsequent infrastructure changes always supply the currently deployed digest and enabled state to avoid resetting a release. Verify the release header at `/healthz`, anonymous denial, invited access, media and application login before enabling automation.
+7. Set GitHub **environment variables** `AZURE_CLIENT_ID` from `githubClientId`, `SITE` from `siteName`, `REGISTRY` from `registryHost`, `AZURE_TENANT_ID` and `AZURE_SUBSCRIPTION_ID`. Do not use the Entra web registration client ID for GitHub. Set the corresponding **repository variable** `STAGING_ENABLED` or `PRODUCTION_ENABLED` to `true` only after that stage is ready.
+
+## Releases and recovery
+
+[Verify Violetteer](../.github/workflows/preview.yml) runs quality, disposable database, build and container checks. Pull requests cannot enter the release job. A successful push to main builds and tests a release image, publishes it and starts the [private migration app](../deploy/azure/migrate.sh) with that digest. The workflow temporarily admits only the current runner IPv4 address to the empty warmup endpoint and SCM. It sends an HTTPS request because a Free app can stay dormant after start. The runner checks the stage and baked revision and claims a fresh run ID in the private results container before executing Prisma. GitHub waits for that specific success marker, then disables ingress, stops the runner and clears the command arguments. An old marker cannot authorize another release. The runner shares the [existing plan](https://learn.microsoft.com/en-us/azure/app-service/overview-hosting-plans) and requires no Container Apps environment, load balancer or dedicated IPs. Only a successful execution permits switching the staging site. A 200 health response must show the expected commit and read the sync revision. Then the workflow publishes the passed tag and reports the digest.
+
+To promote, check staging, open Actions → Verify Violetteer → Run workflow, select main and paste the full `sha256:…` digest from the staging summary. An empty input only runs checks. The other reviewer approves production. The [release script](../deploy/azure/release.sh) rejects stale main revisions and mismatched staging markers. It runs the production migration and deploys that same image. There is no automatic promotion. A newer main commit requires a new staging check.
+
+Use additive, backward-compatible migrations while the prior app still serves traffic. Backfill separately and defer removals until the rollback window closes. Never edit applied migration files. A migration failure blocks the image switch. Inspect the migration app logs, the run ID in migration-results, Prisma history and the actual schema before a reviewed repair. Never reset a live database. The release workflow attempts to restore the previous image on readiness timeout. Cancellation or platform failures can require manually restoring the previous digest. Verify health again. Image rollback leaves database changes in place.
+
+For data recovery, pause writes, restore PostgreSQL to a separate private server at the chosen point in time, validate identity mappings, grants and data, then deliberately cut over. Recover media independently within its soft-delete window. For nonprofit handoff, plan a separate reviewed redeployment and data transfer if the tenant changes. Recreate identities, vault values, access grants and GitHub trust and verify both environments before retiring anything.

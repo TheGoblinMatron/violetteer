@@ -1,0 +1,61 @@
+// Exercise the built app with a local Entra signing key. No cloud or database calls.
+import assert from 'node:assert/strict';
+import { once } from 'node:events';
+import { randomUUID } from 'node:crypto';
+import { test } from 'node:test';
+import { exportJWK, generateKeyPair, SignJWT } from 'jose';
+
+test('Azure preview protects the shell, deep links and API independently of app sessions', async (t) => {
+  const tenant = randomUUID(),
+    client = randomUUID(),
+    tester = randomUUID();
+  const authority = 'https://login.microsoftonline.com/' + tenant;
+  Object.assign(process.env, {
+    NODE_ENV: 'production',
+    FRONTEND_URL: 'https://preview.example.invalid',
+    BETTER_AUTH_URL: 'https://preview.example.invalid',
+    DATABASE_URL: 'postgresql://test@127.0.0.1:1/violetteer_preview?sslmode=verify-full',
+    AZURE_TENANT_ID: tenant,
+    AZURE_CLIENT_ID: client,
+    AZURE_TESTER_IDS: tester,
+    BETTER_AUTH_SECRET: randomUUID(),
+    RESEND_API_KEY: 'fixture',
+    IDENTITY_ENDPOINT: 'http://127.0.0.1:1',
+    IDENTITY_HEADER: 'fixture',
+    AZURE_STORAGE_ACCOUNT: 'fixture',
+  });
+  const { privateKey, publicKey } = await generateKeyPair('RS256');
+  const get = globalThis.fetch;
+  t.mock.method(globalThis, 'fetch', async (url: string) => {
+    assert.equal(url, authority + '/discovery/v2.0/keys');
+    return Response.json({ keys: [await exportJWK(publicKey)] });
+  });
+  const { app } = await import('../server/index.ts');
+  const server = app.listen(0, '127.0.0.1');
+  t.after(() => {
+    server.close();
+  });
+  await once(server, 'listening');
+  const address = server.address();
+  assert.ok(address && typeof address === 'object');
+  const base = 'http://127.0.0.1:' + address.port;
+  const token = await new SignJWT({ oid: tester })
+    .setIssuer(authority + '/v2.0')
+    .setAudience(client)
+    .setSubject('tester')
+    .setExpirationTime('5m')
+    .setProtectedHeader({ alg: 'RS256' })
+    .sign(privateKey);
+  const headers = { 'X-MS-TOKEN-AAD-ID-TOKEN': token };
+  for (const path of ['/', '/plant/1', '/sw.js', '/api/users/me']) {
+    assert.equal((await get(base + path, { headers: { 'X-MS-CLIENT-PRINCIPAL-ID': tester } })).status, 403);
+  }
+  const home = await get(base + '/', { headers });
+  assert.equal(home.status, 200);
+  const html = await home.text();
+  assert.match(html, /id="root"/);
+  assert.equal(await (await get(base + '/plant/1', { headers })).text(), html);
+  assert.match((await get(base + '/sw.js', { headers })).headers.get('content-type') ?? '', /javascript/);
+  assert.equal((await get(base + '/api/users/me', { headers })).status, 401);
+  assert.equal((await get(base + '/api/nonexistent', { headers })).status, 404);
+});

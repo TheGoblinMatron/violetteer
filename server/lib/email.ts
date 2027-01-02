@@ -11,15 +11,17 @@
  */
 
 import { readFile } from 'node:fs/promises';
+import { sendAzureEmail } from './azureEmail.ts';
 import { Resend } from 'resend';
 
 const FROM_ADDRESS = 'Violetteer <noreply@violetteer.com>';
 const REPLY_TO = 'hello@violetteer.com';
 
-const apiKey = process.env.RESEND_API_KEY;
+const azureMail = Boolean(process.env.AZURE_MAIL_HOST);
+const apiKey = azureMail ? undefined : process.env.RESEND_API_KEY;
 const resend = apiKey ? new Resend(apiKey) : null;
 
-if (!resend) {
+if (!resend && process.env.NODE_ENV !== 'production' && !azureMail) {
   console.warn(
     '[email] RESEND_API_KEY not set — emails will be logged to console instead of sent. ' +
       'Set RESEND_API_KEY in .env to enable real email delivery.',
@@ -118,6 +120,16 @@ function renderEmail(kind: Kind, name: string, url: string, contentId?: string) 
 }
 
 async function send(kind: Kind, to: string, user: Recipient, url: string) {
+  if (azureMail) {
+    const { subject, html, text } = renderEmail(kind, greetingName(user || to), url);
+    try {
+      return await sendAzureEmail(to, subject, html, text);
+    } catch {
+      console.error('[email] Azure delivery request failed');
+      return { ok: false, error: 'Email delivery failed' };
+    }
+  }
+  if (!resend && process.env.NODE_ENV === 'production') return { ok: false, error: 'Email not configured' };
   const image = resend ? await artwork(kind) : undefined;
   const { subject, html, text } = renderEmail(kind, greetingName(user || to), url, image?.contentId);
   // Dev fallback: no API key configured

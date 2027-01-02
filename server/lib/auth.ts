@@ -18,6 +18,7 @@
  *    are allowed to make authentication requests
  */
 
+import { issueStagingGrant } from './staging-grant.ts';
 import { customSession } from 'better-auth/plugins';
 import { canResetPreviewAccounts, catalogAccess } from './auth-helpers.ts';
 import { betterAuth } from 'better-auth';
@@ -25,7 +26,7 @@ import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { prisma } from './prisma.ts';
 import { sendPasswordReset, sendVerificationEmail } from './email.ts';
 
-// Vite in development and Cloudflare in staging both proxy /api on the UI origin.
+// Vite and Azure App Service expose /api on the UI origin.
 const FRONTEND_URL = process.env.FRONTEND_URL || 'http://localhost:5173';
 const BASE_URL = process.env.BETTER_AUTH_URL || FRONTEND_URL;
 
@@ -72,6 +73,14 @@ export const auth = betterAuth({
       userOptions,
     ),
   ],
+
+  databaseHooks: {
+    session: {
+      create: {
+        after: async (session) => issueStagingGrant(prisma, session.userId, process.env),
+      },
+    },
+  },
 
   // Enable email/password authentication
   emailAndPassword: {

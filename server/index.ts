@@ -34,7 +34,8 @@ import {
   userPlantInclude,
 } from './lib/catalog.ts';
 import { generateDescription } from './lib/plantDescription.ts';
-import { accessGate } from './lib/runtime.ts';
+import { blobs, validMediaKey } from './lib/blob.ts';
+import { azureGate } from './lib/runtime.ts';
 import {
   deleteAvatar,
   localAvatarPath,
@@ -42,10 +43,7 @@ import {
   InvalidImageError,
   useLocalMedia,
   uploadAvatar,
-  storageConfigured,
-  usesR2,
-  validMediaKey,
-} from './lib/spaces.ts';
+} from './lib/media.ts';
 import { addPlantPhoto, removePlantPhoto } from './lib/plantPhotos.ts';
 import multer from 'multer';
 
@@ -57,7 +55,10 @@ const hosted = process.env.NODE_ENV === 'production';
 
 app.get('/healthz', async (_req, res) => {
   try {
-    await prisma.$queryRaw`SELECT 1`;
+    const rows = await prisma.$queryRaw<unknown[]>`SELECT revision FROM "SyncRevision" WHERE id = 1`;
+    if (!rows.length) return res.sendStatus(503);
+    res.set('Cache-Control', 'no-store');
+    if (process.env.RELEASE_SHA) res.set('X-Release', process.env.RELEASE_SHA);
     res.sendStatus(200);
   } catch {
     res.sendStatus(503);
@@ -68,9 +69,7 @@ app.use((_req, res, next) => {
   res.set('Cache-Control', 'private, no-store');
   next();
 });
-if (hosted) {
-  app.use(accessGate(process.env.CF_ACCESS_ISSUER!, process.env.CF_ACCESS_AUD!));
-}
+if (hosted) app.use(azureGate(process.env));
 
 // Key hosted limits by a signed tester identity, never a caller-supplied IP.
 function requestLimit(max: number, windowMs: number) {
@@ -157,36 +156,36 @@ app.post('/api/v1/me/first-class', requireAuth, claimLimit, async (req, res) => 
   res.status(result.status).json(result.body);
 });
 
-if (usesR2 || useLocalMedia) {
-  // The Worker reads the private object only after the same grant and
-  // publication checks used by the catalog. Never hand out a bucket URL.
-  app.get('/api/media/*path', requireAuth, async (req, res) => {
-    if (!Array.isArray(req.params.path)) return res.sendStatus(404);
-    const key = req.params.path.join('/');
-    if (!validMediaKey(key)) return res.sendStatus(404);
-    const url = '/api/media/' + key;
-    const allowed = key.startsWith('avatars/')
-      ? await prisma.user.findFirst({
-          where: { image: url, OR: [{ profileIsPublic: true }, { id: authenticatedUser(req).id }] },
-          select: { id: true },
-        })
-      : await prisma.plantPhoto.findFirst({
-          where: {
-            AND: [
-              catalogPhotos(req.fullCatalog === true).where,
-              { OR: [{ imageUrl: url }, { thumbnailUrl: url }] },
-            ],
-            plant: publishedPlant,
-          },
-          select: { id: true },
-        });
-    if (!allowed) return res.sendStatus(404);
-    if (useLocalMedia) {
-      return res.sendFile(localPhotoPath(key), { dotfiles: 'allow', cacheControl: false });
-    }
-    res.set('X-Violetteer-Media', key).status(204).end();
-  });
-}
+// Read the private object only after the same grant and
+// publication checks used by the catalog. Never hand out a bucket URL.
+app.get('/api/media/*path', requireAuth, async (req, res) => {
+  if (!Array.isArray(req.params.path)) return res.sendStatus(404);
+  const key = req.params.path.join('/');
+  if (!validMediaKey(key) || (useLocalMedia && key.startsWith('avatars/'))) return res.sendStatus(404);
+  const url = '/api/media/' + key;
+  const allowed = key.startsWith('avatars/')
+    ? await prisma.user.findFirst({
+        where: { image: url, OR: [{ profileIsPublic: true }, { id: authenticatedUser(req).id }] },
+        select: { id: true },
+      })
+    : await prisma.plantPhoto.findFirst({
+        where: {
+          AND: [
+            catalogPhotos(req.fullCatalog === true).where,
+            { OR: [{ imageUrl: url }, { thumbnailUrl: url }] },
+          ],
+          plant: publishedPlant,
+        },
+        select: { id: true },
+      });
+  if (!allowed) return res.sendStatus(404);
+  if (useLocalMedia) {
+    return res.sendFile(localPhotoPath(key), { dotfiles: 'allow', cacheControl: false });
+  }
+  const image = await blobs.read(key);
+  if (!image) return res.sendStatus(404);
+  res.set('X-Content-Type-Options', 'nosniff').type('image/webp').send(image);
+});
 
 // ===== USER PROFILES =====
 
@@ -355,10 +354,6 @@ app.post('/api/users/me/avatar', requireAuth, allowUpload, upload.single('avatar
   try {
     if (!req.file) {
       return res.status(400).json({ error: 'No image file provided' });
-    }
-
-    if (!storageConfigured && !useLocalMedia) {
-      return res.status(500).json({ error: 'Image upload not configured' });
     }
 
     const imageUrl = await uploadAvatar(req.file.buffer, userId);
@@ -1149,11 +1144,6 @@ app.post(
         return res.status(400).json({ error: 'You must affirm this is your own photo to upload.' });
       }
 
-      // Check if object storage is configured
-      if (!storageConfigured && !useLocalMedia) {
-        return res.status(500).json({ error: 'Image upload not configured' });
-      }
-
       const actor = authenticatedUser(req);
       const photo = await addPlantPhoto(prisma, req.file.buffer, {
         plantId,
@@ -1212,10 +1202,6 @@ app.post(
       }
       if (typeof attributionNote !== 'string' || !attributionNote.trim()) {
         return res.status(400).json({ error: 'attributionNote is required for archive uploads' });
-      }
-
-      if (!storageConfigured && !useLocalMedia) {
-        return res.status(500).json({ error: 'Image upload not configured' });
       }
 
       const photo = await addPlantPhoto(prisma, req.file.buffer, {
@@ -1533,6 +1519,17 @@ app.post('/api/admin/stats/refresh', ...requireAdmin, async (req, res) => {
   adminStatsCache.timestamp = null;
   res.json({ message: 'Stats cache cleared' });
 });
+
+if (hosted) {
+  // Keep unknown API requests out of the SPA fallback.
+  app.use('/api', (_req, res) => res.sendStatus(404));
+  const dist = fileURLToPath(new URL('../dist/', import.meta.url));
+  app.use(express.static(dist, { cacheControl: false }));
+  app.get('/{*path}', (req, res) => {
+    if (!req.accepts('html')) return res.sendStatus(404);
+    res.sendFile('index.html', { root: dist, cacheControl: false });
+  });
+}
 
 // Avoid exposing Prisma errors, query arguments or stack traces to clients.
 const handleError: express.ErrorRequestHandler = (error, req, res, next) => {

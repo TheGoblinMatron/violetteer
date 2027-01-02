@@ -1,0 +1,15 @@
+{
+  "$schema": "https://schema.management.azure.com/schemas/2019-04-01/deploymentParameters.json#",
+  "contentVersion": "1.0.0.0",
+  "parameters": {
+    "budgetEmails": { "value": ["first@example.invalid", "second@example.invalid"] },
+    "budgetStart": { "value": "2027-01-01T00:00:00Z" },
+    "imageSha256": { "value": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa" },
+    "entraClientId": { "value": "00000000-0000-4000-8000-000000000001" },
+    "testerObjectIds": {
+      "value": ["00000000-0000-4000-8000-000000000002", "00000000-0000-4000-8000-000000000003"]
+    },
+    "adminName": { "value": "test" },
+    "adminObjectId": { "value": "00000000-0000-4000-8000-000000000004" }
+  }
+}

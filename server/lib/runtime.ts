@@ -1,3 +1,4 @@
+import { validateMailSettings } from './azureEmail.ts';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import process from 'node:process';
 
@@ -9,21 +10,24 @@ declare module 'express-serve-static-core' {
 
 export function validateRuntime(env: NodeJS.ProcessEnv) {
   if (env.NODE_ENV !== 'production') return;
-  // The Worker reads private media with its own binding. Only omit the
-  // API's write credentials as a pair when uploads are explicitly paused.
-  const readOnly = env.DISABLE_UPLOADS === 'true' && !env.R2_ACCESS_KEY_ID && !env.R2_SECRET_ACCESS_KEY;
+  if (env.AZURE_MAIL_HOST) validateMailSettings(env);
   for (const key of [
     'DATABASE_URL',
     'FRONTEND_URL',
     'BETTER_AUTH_SECRET',
-    'RESEND_API_KEY',
-    'CF_ACCESS_ISSUER',
-    'CF_ACCESS_AUD',
-    'R2_ACCOUNT_ID',
-    'R2_BUCKET',
-    ...(readOnly ? [] : ['R2_ACCESS_KEY_ID', 'R2_SECRET_ACCESS_KEY']),
+    ...(env.AZURE_MAIL_HOST ? [] : ['RESEND_API_KEY']),
+    'AZURE_TENANT_ID',
+    'AZURE_CLIENT_ID',
+    'AZURE_TESTER_IDS',
+    'AZURE_STORAGE_ACCOUNT',
+    'IDENTITY_ENDPOINT',
+    'IDENTITY_HEADER',
   ]) {
-    if (!env[key]?.trim() || env[key]?.startsWith('REPLACE_')) {
+    if (
+      !env[key]?.trim() ||
+      env[key]?.startsWith('REPLACE_') ||
+      env[key]?.startsWith('@Microsoft.KeyVault')
+    ) {
       throw new Error(`Missing production setting: ${key}`);
     }
   }
@@ -36,42 +40,49 @@ export function validateRuntime(env: NodeJS.ProcessEnv) {
     throw new Error('Use the same HTTPS origin for the frontend and Better Auth');
   }
   if (env.BETTER_AUTH_SECRET!.length < 32) throw new Error('BETTER_AUTH_SECRET is too short');
-  if (!/^https:\/\/[a-z0-9-]+\.cloudflareaccess\.com$/.test(env.CF_ACCESS_ISSUER!)) {
-    throw new Error('Invalid Cloudflare Access team origin');
-  }
-  if (!/^[a-f0-9]{32}$/.test(env.R2_ACCOUNT_ID!)) throw new Error('Invalid R2 account ID');
-  if (!['require', 'verify-full'].includes(new URL(env.DATABASE_URL!).searchParams.get('sslmode') ?? '')) {
-    throw new Error('Production PostgreSQL requires TLS');
-  }
+
+  const guid = /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i;
+  if (
+    ![env.AZURE_TENANT_ID!, env.AZURE_CLIENT_ID!, ...env.AZURE_TESTER_IDS!.split(',')].every((id) =>
+      guid.test(id),
+    )
+  )
+    throw new Error('Invalid Entra configuration');
+  if (!/^[a-z0-9]{3,24}$/.test(env.AZURE_STORAGE_ACCOUNT!)) throw new Error('Invalid Azure storage account');
+  if (new URL(env.DATABASE_URL!).searchParams.get('sslmode') !== 'verify-full')
+    throw new Error('Azure requires verified PostgreSQL TLS');
 }
 
 validateRuntime(process.env);
 
-// The DO hostname is reachable directly. Verify Access at the origin, including
-// for routes that the prototype still treats as public. This is a staging gate,
-// independent of Better Auth sessions and catalog entitlements.
-export function accessGate(
-  issuer: string,
-  audience: string,
-  keys: CryptoKey | ReturnType<typeof createRemoteJWKSet> = createRemoteJWKSet(
-    new URL('/cdn-cgi/access/certs', issuer),
-  ),
-) {
-  const getKey = typeof keys === 'function' ? keys : async () => keys;
+// Verify the signed token independently of the App Service sign-in redirect.
+export function azureGate(env: NodeJS.ProcessEnv, key?: CryptoKey) {
+  const authority = 'https://login.microsoftonline.com/' + env.AZURE_TENANT_ID!.toLowerCase();
+  const issuer = authority + '/v2.0';
+  const audience = env.AZURE_CLIENT_ID!.toLowerCase();
+  const testers = new Set(env.AZURE_TESTER_IDS!.toLowerCase().split(','));
+  const getKey = key ? async () => key : createRemoteJWKSet(new URL(authority + '/discovery/v2.0/keys'));
   return async (
     req: { get(name: string): string | undefined; tester?: string },
     res: { sendStatus(status: number): unknown },
     next: () => void,
   ) => {
     try {
-      const token = req.get('X-Violetteer-Access');
+      const token = req.get('X-MS-TOKEN-AAD-ID-TOKEN');
       if (!token) return res.sendStatus(403);
       const { payload } = await jwtVerify(token, getKey, {
         algorithms: ['RS256'],
         issuer,
         audience,
-        requiredClaims: ['exp', 'sub'],
+        requiredClaims: ['exp', 'sub', 'oid'],
       });
+      if (
+        !payload.sub ||
+        typeof payload.sub !== 'string' ||
+        typeof payload.oid !== 'string' ||
+        !testers.has(payload.oid.toLowerCase())
+      )
+        return res.sendStatus(403);
       req.tester = payload.sub;
     } catch {
       return res.sendStatus(403);

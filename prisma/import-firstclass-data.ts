@@ -9,8 +9,7 @@ import type { GeneratorClient, PhotoMapping } from './legacy.ts';
  *   Database: /Users/sara/Documents/FirstClass/avml.db
  *   Photos:   /Users/sara/Documents/FirstClass/Photos/ (10,223 files)
  *
- * This script imports plants only (no photos). Photos can be uploaded
- * separately using upload-catalog-photos.ts (to be created).
+ * Preserve legacy photo mappings as import evidence. Photo transfer needs a separate review.
  *
  * Usage:
  *   npm run import-real-data
@@ -641,8 +640,7 @@ async function main() {
   console.log('');
 
   if (plantsWithPhotos === 0) {
-    console.log(`📷 Photos not imported. Run 'npm run upload-catalog-photos'`);
-    console.log(`   to upload photos to DO Spaces (takes 1-2 hours for 10K photos).`);
+    console.log('Photos not imported. Preserve the original mappings for migration review.');
   } else {
     console.log(`📷 Restored ${plantsWithPhotos.toLocaleString()} plant photos from mapping file.`);
   }
