@@ -847,7 +847,7 @@ test(
 
       await t.test('profile changes stay visible through retries and reset after saving', async () => {
         app.get('/api/auth/passkey/list-user-passkeys', (_req, res) => res.json([]));
-        const profile = { displayName: 'Grower', username: 'grower' };
+        const profile = { displayName: 'Grower', username: 'grower', website: 'http://example.org/old' };
         app.get('/api/users/me', (_req, res) => res.json(profile));
         let inventoryStatus = 'error';
         app.get('/api/users/me/photos', (_req, res) => {
@@ -873,6 +873,7 @@ test(
         let attempts = 0;
         app.put('/api/users/me', (req, res) => {
           if (req.get('X-Catalog-Scope') !== admin.session.id + '/true') return res.sendStatus(409);
+          if ('website' in req.body) return res.status(400).json({ error: 'Legacy link resubmitted.' });
           if (++attempts === 1) return res.status(400).json({ error: 'Try saving again.' });
           res.json({ ...profile, ...req.body });
         });
@@ -885,6 +886,20 @@ test(
         const displayName = page.getByLabel('Display Name');
         await displayName.waitFor();
         assert.ok(await save.isDisabled());
+        const website = page.getByLabel('Website', { exact: true });
+        const facebook = page.getByLabel('Facebook', { exact: true });
+        const privacy = page.getByLabel('Make my profile public');
+        await privacy.uncheck();
+        assert.ok(await save.isEnabled());
+        await website.fill('http://example.org/new');
+        assert.ok(await save.isDisabled());
+        await website.fill('https://example.org/new');
+        assert.ok(await save.isEnabled());
+        await facebook.fill('http://facebook.com/test');
+        assert.ok(await save.isDisabled());
+        await facebook.fill('https://facebook.com/test');
+        await website.fill(profile.website);
+        assert.ok(await save.isEnabled());
         await displayName.fill('New grower');
         await unsaved.waitFor();
         const username = page.getByLabel('Username', { exact: true });

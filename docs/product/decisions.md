@@ -48,6 +48,7 @@ Last reviewed: 2027-01-02
 | PD-042 | Decided | Keep sign-in and collection drafts available during a single inline retry countdown (ACC-014, COL-011). | Conflicting errors led users to change valid names. A visible wait and manual retry preserve intent without repeating writes or sending passwords automatically. |
 | PD-043 | Decided | Offer optional passkeys alongside email and password for all accounts (ACC-015). | Growers can sign in with a device they already use without a messaging provider or a separate code app. Password access keeps accounts usable after device loss. |
 | PD-044 | Decided | Separate session checks from sign-in limits and recover transient failures in place (ACC-016). | Background tabs sharing a request budget could lock growers out and discard drafts. Pausing changes preserves work while the server is unreachable. |
+| PD-045 | Decided | Restrict public counts to visible plants, label self-reported membership and allow only HTTPS profile links (COL-006, ACC-012). | Aggregate counts can reveal private activity. Growers cannot verify their own membership. Requiring HTTPS keeps profile links from sending visitors over an unencrypted connection. |
 
 ## Open decisions
 

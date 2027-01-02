@@ -120,9 +120,10 @@ export interface Profile extends ProfileFields {
 
 export interface PublicProfile extends Omit<
   Profile,
-  'firstClassClaimed' | 'email' | 'name' | 'profileIsPublic' | 'showEmail'
+  'isAvsaMember' | 'firstClassClaimed' | 'email' | 'name' | 'profileIsPublic' | 'showEmail'
 > {
   email?: string;
+  selfReportedAvsaMember: boolean;
   isOwnProfile: boolean;
   stats: { totalPlants: number; publicLists: number; photosContributed: number; reviewsWritten: number };
   lists: (Omit<ListFields, 'isPublic'> & { id: number; plantCount: number })[];

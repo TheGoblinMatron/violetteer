@@ -1,3 +1,4 @@
+import { profileLink } from '../shared/profileLink.ts';
 import { ImageQueueFull } from './lib/imageQueue.ts';
 import { registerAccessControls } from './lib/accessControls.ts';
 import { createPersonalRecord, RecordLimitError } from './lib/recordLimits.ts';
@@ -57,6 +58,28 @@ type UserPlantInput = Partial<UserPlantFields> & { catalogPlantId?: string | num
 
 export const app = express();
 const hosted = process.env.NODE_ENV === 'production';
+
+app.disable('x-powered-by');
+app.use((_req, res, next) => {
+  res.set({
+    'Content-Security-Policy': [
+      "default-src 'self'",
+      "base-uri 'none'",
+      "object-src 'none'",
+      "frame-ancestors 'none'",
+      "form-action 'self'",
+      "img-src 'self' data: blob:",
+      // Material UI injects styles at runtime. Scripts remain same-origin only.
+      "style-src 'self' 'unsafe-inline'",
+    ].join('; '),
+    'X-Frame-Options': 'DENY',
+    'X-Content-Type-Options': 'nosniff',
+    'Referrer-Policy': 'no-referrer',
+    'Permissions-Policy': 'camera=(), microphone=(), geolocation=()',
+  });
+  if (hosted) res.set('Strict-Transport-Security', 'max-age=31536000');
+  next();
+});
 
 app.get('/healthz', async (_req, res) => {
   try {
@@ -235,7 +258,7 @@ app.get('/api/media/*path', requireAuth, async (req, res) => {
   }
   const image = await blobs.read(key);
   if (!image) return res.sendStatus(404);
-  res.set('X-Content-Type-Options', 'nosniff').type('image/webp').send(image);
+  res.type('image/webp').send(image);
 });
 
 // ===== USER PROFILES =====
@@ -345,13 +368,12 @@ app.put('/api/users/me', requireAuth, async (req, res) => {
       }
     }
 
-    // Validate website URL if provided
-    if (updateData.website) {
-      try {
-        new URL(updateData.website);
-      } catch {
-        return res.status(400).json({ error: 'Invalid website URL' });
-      }
+    if (updateData.website && !profileLink(updateData.website)) {
+      return res.status(400).json({ error: 'Enter an HTTPS website address.' });
+    }
+
+    if (updateData.socialFacebook && !profileLink(updateData.socialFacebook)) {
+      return res.status(400).json({ error: 'Enter an HTTPS Facebook address.' });
     }
 
     const user = await prisma.user.update({
@@ -375,23 +397,19 @@ app.put('/api/users/me', requireAuth, async (req, res) => {
  * Public endpoint for real-time validation in the settings form.
  */
 app.get('/api/users/check-username/:username', async (req, res) => {
-  try {
-    const { username } = req.params;
+  const { username } = req.params;
 
-    // Validate format
-    const usernameRegex = /^[a-z0-9_]+$/;
-    if (!usernameRegex.test(username)) {
-      return res.json({ available: false, reason: 'Invalid format' });
-    }
-
-    const existing = await prisma.user.findUnique({
-      where: { username },
-    });
-
-    res.json({ available: !existing });
-  } catch (error) {
-    res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+  // Validate format
+  const usernameRegex = /^[a-z0-9_]+$/;
+  if (!usernameRegex.test(username)) {
+    return res.json({ available: false, reason: 'Invalid format' });
   }
+
+  const existing = await prisma.user.findUnique({
+    where: { username },
+  });
+
+  res.json({ available: !existing });
 });
 
 /**
@@ -467,82 +485,83 @@ app.delete('/api/users/me/avatar', requireAuth, async (req, res) => {
  * Includes user's public lists.
  */
 app.get('/api/users/:username', optionalAuth, async (req, res) => {
-  try {
-    const user = await prisma.user.findUnique({
-      where: { username: String(req.params.username) },
-      include: {
-        lists: {
-          where: { isPublic: true },
-          include: {
-            _count: { select: { listPlants: true } },
-          },
-          orderBy: { createdAt: 'asc' },
+  const visiblePlant = { catalogPlant: { is: publishedPlant } };
+  const user = await prisma.user.findUnique({
+    where: { username: String(req.params.username) },
+    include: {
+      lists: {
+        where: { isPublic: true },
+        include: {
+          _count: { select: { listPlants: { where: { userPlant: visiblePlant } } } },
         },
+        orderBy: { createdAt: 'asc' },
       },
-    });
+    },
+  });
 
-    if (!user) {
-      return res.status(404).json({ error: 'User not found' });
-    }
-
-    // Check privacy - allow if public OR if viewing own profile
-    if (!user.profileIsPublic && req.user?.id !== user.id) {
-      return res.status(404).json({ error: 'Profile not found' });
-    }
-
-    // Calculate stats for the profile
-    const [totalPlantsResult, photosContributed, reviewsWritten] = await Promise.all([
-      // Count unique plants across all user's lists
-      prisma.userPlant.count({
-        where: { userId: user.id, listEntries: { some: {} } },
-      }),
-      // Photos contributed
-      prisma.plantPhoto.count({
-        where: { userId: user.id, pending: false },
-      }),
-      // Reviews written
-      prisma.review.count({
-        where: { userId: user.id },
-      }),
-    ]);
-
-    const stats = {
-      totalPlants: totalPlantsResult,
-      publicLists: user.lists.length,
-      photosContributed,
-      reviewsWritten,
-    };
-
-    // Return public-safe fields only
-    res.json({
-      id: user.id,
-      displayName: user.displayName || user.name,
-      username: user.username,
-      image: user.image,
-      bio: user.bio,
-      location: user.location,
-      website: user.website,
-      socialInstagram: user.socialInstagram,
-      socialFacebook: user.socialFacebook,
-      socialTwitter: user.socialTwitter,
-      email: user.showEmail ? user.email : undefined,
-      createdAt: user.createdAt,
-      isAvsaMember: user.isAvsaMember,
-      localClub: user.localClub,
-      otherAffiliation: user.otherAffiliation,
-      stats,
-      lists: user.lists.map((list) => ({
-        id: list.id,
-        name: list.name,
-        description: list.description,
-        color: list.color,
-        plantCount: list._count.listPlants,
-      })),
-      isOwnProfile: req.user?.id === user.id,
-    });
-  } catch (error) {
-    res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+  if (!user) {
+    return res.status(404).json({ error: 'User not found' });
   }
+
+  // Check privacy - allow if public OR if viewing own profile
+  if (!user.profileIsPublic && req.user?.id !== user.id) {
+    return res.status(404).json({ error: 'Profile not found' });
+  }
+
+  // Calculate stats for the profile
+  const [totalPlantsResult, photosContributed, reviewsWritten] = await Promise.all([
+    // Count each published catalog-linked plant once across the owner's public lists.
+    prisma.userPlant.count({
+      where: {
+        userId: user.id,
+        ...visiblePlant,
+        listEntries: { some: { list: { userId: user.id, isPublic: true } } },
+      },
+    }),
+    // Photos contributed
+    prisma.plantPhoto.count({
+      where: { userId: user.id, pending: false },
+    }),
+    // Reviews written
+    prisma.review.count({
+      where: { userId: user.id },
+    }),
+  ]);
+
+  const stats = {
+    totalPlants: totalPlantsResult,
+    publicLists: user.lists.length,
+    photosContributed,
+    reviewsWritten,
+  };
+
+  // Return public-safe fields only
+  res.json({
+    id: user.id,
+    displayName: user.displayName || user.name,
+    username: user.username,
+    image: user.image,
+    bio: user.bio,
+    location: user.location,
+    website: profileLink(user.website)?.href ?? null,
+    socialInstagram: user.socialInstagram,
+    socialFacebook: profileLink(user.socialFacebook)?.href ?? null,
+    socialTwitter: user.socialTwitter,
+    email: user.showEmail ? user.email : undefined,
+    createdAt: user.createdAt,
+    selfReportedAvsaMember: user.isAvsaMember,
+    localClub: user.localClub,
+    otherAffiliation: user.otherAffiliation,
+    stats,
+    lists: user.lists.map((list) => ({
+      id: list.id,
+      name: list.name,
+      description: list.description,
+      color: list.color,
+      plantCount: list._count.listPlants,
+    })),
+    isOwnProfile: req.user?.id === user.id,
+  });
 });
 
 // ===== TAGS =====
@@ -1230,162 +1249,157 @@ const adminStatsCache: { data: AdminStats | null; timestamp: number | null; CACH
  * Caches results for 1 hour to avoid expensive queries.
  */
 app.get('/api/admin/stats', ...requireAdmin, async (req, res) => {
-  try {
-    const now = Date.now();
+  const now = Date.now();
 
-    // Return cached data if still valid
-    if (
-      adminStatsCache.data &&
-      adminStatsCache.timestamp &&
-      now - adminStatsCache.timestamp < adminStatsCache.CACHE_TTL
-    ) {
-      return res.json({
-        ...adminStatsCache.data,
-        cached: true,
-        cachedAt: new Date(adminStatsCache.timestamp).toISOString(),
-      });
-    }
+  // Return cached data if still valid
+  if (
+    adminStatsCache.data &&
+    adminStatsCache.timestamp &&
+    now - adminStatsCache.timestamp < adminStatsCache.CACHE_TTL
+  ) {
+    return res.json({
+      ...adminStatsCache.data,
+      cached: true,
+      cachedAt: new Date(adminStatsCache.timestamp).toISOString(),
+    });
+  }
 
-    // Compute fresh stats
+  // Compute fresh stats
 
-    // 1. Color popularity in collections (only "My Collection" lists)
-    const colorTags = await prisma.tag.findMany({
-      where: { category: 'color' },
-      select: {
-        name: true,
-        displayName: true,
-        color: true,
-        plantTags: {
-          where: {
-            plant: {
-              userPlants: {
-                some: {
-                  listEntries: {
-                    some: {
-                      list: { name: 'My Collection' },
-                    },
+  // 1. Color popularity in collections (only "My Collection" lists)
+  const colorTags = await prisma.tag.findMany({
+    where: { category: 'color' },
+    select: {
+      name: true,
+      displayName: true,
+      color: true,
+      plantTags: {
+        where: {
+          plant: {
+            userPlants: {
+              some: {
+                listEntries: {
+                  some: {
+                    list: { name: 'My Collection' },
                   },
                 },
               },
             },
           },
-          select: { plantId: true },
         },
+        select: { plantId: true },
       },
-    });
+    },
+  });
 
-    // Count unique plants per color in collections
-    const collectionColorCounts = colorTags.map((tag) => ({
-      name: tag.name,
-      displayName: tag.displayName,
-      color: tag.color,
-      count: new Set(tag.plantTags.map((pt) => pt.plantId)).size,
-    }));
+  // Count unique plants per color in collections
+  const collectionColorCounts = colorTags.map((tag) => ({
+    name: tag.name,
+    displayName: tag.displayName,
+    color: tag.color,
+    count: new Set(tag.plantTags.map((pt) => pt.plantId)).size,
+  }));
 
-    // 1b. Color distribution in the entire catalog (for comparison)
-    const catalogColorTags = await prisma.tag.findMany({
-      where: { category: 'color' },
-      select: {
-        name: true,
-        displayName: true,
-        color: true,
-        plantTags: {
-          select: { plantId: true },
-        },
+  // 1b. Color distribution in the entire catalog (for comparison)
+  const catalogColorTags = await prisma.tag.findMany({
+    where: { category: 'color' },
+    select: {
+      name: true,
+      displayName: true,
+      color: true,
+      plantTags: {
+        select: { plantId: true },
       },
-    });
+    },
+  });
 
-    // Count unique plants per color in catalog
-    const catalogColorCounts = catalogColorTags.map((tag) => ({
-      name: tag.name,
-      count: new Set(tag.plantTags.map((pt) => pt.plantId)).size,
-    }));
+  // Count unique plants per color in catalog
+  const catalogColorCounts = catalogColorTags.map((tag) => ({
+    name: tag.name,
+    count: new Set(tag.plantTags.map((pt) => pt.plantId)).size,
+  }));
 
-    // Calculate totals for percentage computation
-    const totalCollectedByColor = collectionColorCounts.reduce((sum, c) => sum + c.count, 0);
-    const totalCatalogByColor = catalogColorCounts.reduce((sum, c) => sum + c.count, 0);
+  // Calculate totals for percentage computation
+  const totalCollectedByColor = collectionColorCounts.reduce((sum, c) => sum + c.count, 0);
+  const totalCatalogByColor = catalogColorCounts.reduce((sum, c) => sum + c.count, 0);
 
-    // Build combined color stats with collection index
-    const colorStats = collectionColorCounts
-      .map((collected) => {
-        const catalog = catalogColorCounts.find((c) => c.name === collected.name);
-        const catalogCount = catalog?.count || 0;
+  // Build combined color stats with collection index
+  const colorStats = collectionColorCounts
+    .map((collected) => {
+      const catalog = catalogColorCounts.find((c) => c.name === collected.name);
+      const catalogCount = catalog?.count || 0;
 
-        // Calculate percentages
-        const collectionPct = totalCollectedByColor > 0 ? (collected.count / totalCollectedByColor) * 100 : 0;
-        const catalogPct = totalCatalogByColor > 0 ? (catalogCount / totalCatalogByColor) * 100 : 0;
+      // Calculate percentages
+      const collectionPct = totalCollectedByColor > 0 ? (collected.count / totalCollectedByColor) * 100 : 0;
+      const catalogPct = totalCatalogByColor > 0 ? (catalogCount / totalCatalogByColor) * 100 : 0;
 
-        // Collection index: ratio of collection % to catalog %
-        // > 1 means over-collected, < 1 means under-collected
-        const collectionIndex = catalogPct > 0 ? collectionPct / catalogPct : 0;
+      // Collection index: ratio of collection % to catalog %
+      // > 1 means over-collected, < 1 means under-collected
+      const collectionIndex = catalogPct > 0 ? collectionPct / catalogPct : 0;
 
-        return {
-          name: collected.name,
-          displayName: collected.displayName,
-          color: collected.color,
-          count: collected.count, // Plants of this color in collections
-          catalogCount, // Plants of this color in catalog
-          collectionPct: Math.round(collectionPct * 10) / 10,
-          catalogPct: Math.round(catalogPct * 10) / 10,
-          collectionIndex: Math.round(collectionIndex * 100) / 100,
-        };
-      })
-      .filter((tag) => tag.count > 0 || tag.catalogCount > 0)
-      .sort((a, b) => b.count - a.count);
+      return {
+        name: collected.name,
+        displayName: collected.displayName,
+        color: collected.color,
+        count: collected.count, // Plants of this color in collections
+        catalogCount, // Plants of this color in catalog
+        collectionPct: Math.round(collectionPct * 10) / 10,
+        catalogPct: Math.round(catalogPct * 10) / 10,
+        collectionIndex: Math.round(collectionIndex * 100) / 100,
+      };
+    })
+    .filter((tag) => tag.count > 0 || tag.catalogCount > 0)
+    .sort((a, b) => b.count - a.count);
 
-    // 2. Total users
-    const totalUsers = await prisma.user.count();
+  // 2. Total users
+  const totalUsers = await prisma.user.count();
 
-    // 3. Total plants in collections
-    const totalCollectedPlants = await prisma.listPlant.count({
-      where: {
-        list: { name: 'My Collection' },
-      },
-    });
+  // 3. Total plants in collections
+  const totalCollectedPlants = await prisma.listPlant.count({
+    where: {
+      list: { name: 'My Collection' },
+    },
+  });
 
-    // 4. Total catalog plants
-    const totalCatalogPlants = await prisma.plant.count();
+  // 4. Total catalog plants
+  const totalCatalogPlants = await prisma.plant.count();
 
-    // 5. Sticktite varieties by registration year
-    const sticktitePlants = await prisma.plant.findMany({
-      where: {
-        blossom: { contains: 'sticktite', mode: 'insensitive' },
-        regDate: { not: null },
-      },
-      select: { regDate: true },
-    });
+  // 5. Sticktite varieties by registration year
+  const sticktitePlants = await prisma.plant.findMany({
+    where: {
+      blossom: { contains: 'sticktite', mode: 'insensitive' },
+      regDate: { not: null },
+    },
+    select: { regDate: true },
+  });
 
-    const yearCounts: Record<number, number> = {};
-    for (const { regDate } of sticktitePlants) {
-      const match = regDate?.match(/\d{4}/);
-      if (!match) continue;
-      const year = parseInt(match[0], 10);
-      if (year < 1900 || year > new Date().getFullYear()) continue;
-      yearCounts[year] = (yearCounts[year] || 0) + 1;
-    }
-    const sticktiteYearStats = Object.entries(yearCounts)
-      .map(([year, count]) => ({ year: parseInt(year, 10), count }))
-      .sort((a, b) => a.year - b.year);
-
-    // Build stats object
-    const stats = {
-      colorStats,
-      totalUsers,
-      totalCollectedPlants,
-      totalCatalogPlants,
-      sticktiteYearStats,
-      computedAt: new Date().toISOString(),
-    };
-
-    // Update cache
-    adminStatsCache.data = stats;
-    adminStatsCache.timestamp = now;
-
-    res.json({ ...stats, cached: false });
-  } catch (error) {
-    console.error('Error fetching admin stats:', error);
-    res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+  const yearCounts: Record<number, number> = {};
+  for (const { regDate } of sticktitePlants) {
+    const match = regDate?.match(/\d{4}/);
+    if (!match) continue;
+    const year = parseInt(match[0], 10);
+    if (year < 1900 || year > new Date().getFullYear()) continue;
+    yearCounts[year] = (yearCounts[year] || 0) + 1;
   }
+  const sticktiteYearStats = Object.entries(yearCounts)
+    .map(([year, count]) => ({ year: parseInt(year, 10), count }))
+    .sort((a, b) => a.year - b.year);
+
+  // Build stats object
+  const stats = {
+    colorStats,
+    totalUsers,
+    totalCollectedPlants,
+    totalCatalogPlants,
+    sticktiteYearStats,
+    computedAt: new Date().toISOString(),
+  };
+
+  // Update cache
+  adminStatsCache.data = stats;
+  adminStatsCache.timestamp = now;
+
+  res.json({ ...stats, cached: false });
 });
 
 /**
