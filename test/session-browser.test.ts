@@ -52,7 +52,7 @@ test(
       await page.emulateMedia({ colorScheme });
       assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
     }
-    await page.keyboard.press('Tab');
+    await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab');
     assert.ok(await login.evaluate((el: HTMLElement) => el === document.activeElement));
     await page.keyboard.press('Enter');
     await page.getByText('Microsoft sign-in fixture').waitFor();
