@@ -23,6 +23,10 @@ The [request middleware](../server/middleware/rateLimits.ts) counts attempts, in
 
 The hosted app trusts one proxy hop. Confirm the ingress appends the client IP before opening registration or changing proxies. The network counter normalizes address ports and groups IPv6 addresses using the library default. Better Auth can also enforce its own provider limits. Verification has a separate one-minute browser cooldown. Offline thumbnail requests share 80% of the hosted budget across workers, leaving room for interactive use.
 
+## What users see
+
+Sign-in and collection creation or editing show one inline countdown on HTTP 429. Users can edit fields while waiting. Submit stays disabled until the countdown ends. Retry is manual. The timer uses `Retry-After` (seconds or an HTTP date), with a minimum display of one second. Missing or malformed timing falls back to the configured failed sign-in window or write window. The server still enforces limits after a reload. Drafts and timers stay in the mounted form only. A full collection quota (HTTP 422) shows the server's explanation without a timer.
+
 ## Account incidents
 
 Open **Admin Dashboard → Account access** as a verified administrator. Refresh the page for the latest email count. The [access controls](../server/lib/accessControls.ts) require same-origin JSON changes from the configured frontend. If a confirmation is stale, reload and check the current state before retrying.

@@ -1,3 +1,4 @@
+import { useRetryCountdown } from '../hooks/useRetryCountdown.ts';
 import StickyFormActions from './StickyFormActions.tsx';
 import { fieldsChanged, useUnsavedChanges } from '../hooks/useUnsavedChanges.ts';
 import { SwatchButton } from '../design-system/SwatchButton.tsx';
@@ -122,8 +123,7 @@ function ListFieldsForm({
   );
 }
 
-type EditorActions = Pick<Lists, 'createList' | 'updateList' | 'deleteList'> &
-  Pick<ListActions, 'onAddToList'>;
+type EditorActions = Pick<Lists, 'saveList' | 'deleteList'> & Pick<ListActions, 'onAddToList'>;
 
 export function ListEditorPage({ lists, ...actions }: EditorActions & { lists: PlantList[] }) {
   const { id } = useParams();
@@ -132,13 +132,7 @@ export function ListEditorPage({ lists, ...actions }: EditorActions & { lists: P
   return <Editor key={id ?? 'new'} list={list} {...actions} />;
 }
 
-function Editor({
-  list,
-  createList,
-  updateList,
-  deleteList,
-  onAddToList,
-}: EditorActions & { list?: PlantList }) {
+function Editor({ list, saveList, deleteList, onAddToList }: EditorActions & { list?: PlantList }) {
   const { readOnly } = useAuth();
   const navigate = useNavigate();
   const { state } = useLocation();
@@ -148,6 +142,7 @@ function Editor({
   const [fields, setFields] = useState(initial);
   const dirty = !partialList && fieldsChanged(initial, fields);
   const { blocker, markSaved } = useUnsavedChanges(dirty);
+  const { seconds, start } = useRetryCountdown();
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -160,35 +155,30 @@ function Editor({
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = fields.name.trim();
-    if (!dirty || !name || saving || readOnly) return;
+    if (!dirty || !name || saving || seconds || readOnly) return;
     setSaving(true);
     setError('');
-    if (list) {
-      if (await updateList({ ...fields, name, id: list.id })) {
-        markSaved();
-        if (form.current) returnToSource();
-      } else {
-        setError('Could not save changes. Check that the name is unique and try again.');
-        setSaving(false);
-      }
-      return;
-    }
-    const created = await createList({ ...fields, name });
-    if (!created) {
+    const result = await saveList({ ...fields, name }, list?.id);
+    if (result.id === undefined) {
       setSaving(false);
-      setError('Could not create the list. Check that the name is unique and try again.');
+      if (result.retryMs !== undefined) start(result.retryMs);
+      else setError(result.error);
       return;
     }
     markSaved();
+    if (list) {
+      if (form.current) returnToSource();
+      return;
+    }
     if (state?.plantId) {
-      const added = await onAddToList(created.id, state.plantId);
+      const added = await onAddToList(result.id, state.plantId);
       if (!added) {
-        setPartialList(created.id);
+        setPartialList(result.id);
         return;
       }
       if (form.current) navigate(-1);
     } else if (form.current) {
-      navigate('/list/' + created.id, { replace: true });
+      navigate('/list/' + result.id, { replace: true });
     }
   }
 
@@ -237,7 +227,8 @@ function Editor({
           dirty={dirty}
           saving={saving}
           saveLabel={list ? 'Save Changes' : 'Create List'}
-          disabled={readOnly || !fields.name.trim()}
+          disabled={readOnly || seconds > 0 || !fields.name.trim()}
+          retrySeconds={seconds}
           error={error}
           onCancel={returnToSource}
           blocker={blocker}

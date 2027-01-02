@@ -1,3 +1,4 @@
+import RetryNotice from './RetryNotice.tsx';
 import { useEffect, useRef, useState } from 'react';
 import type { Blocker } from 'react-router-dom';
 import {
@@ -16,6 +17,7 @@ interface Props {
   saving: boolean;
   disabled?: boolean;
   error?: string;
+  retrySeconds?: number;
   onCancel: () => void;
   blocker: Blocker;
   saveLabel?: string;
@@ -26,6 +28,7 @@ export default function StickyFormActions({
   saving,
   disabled,
   error,
+  retrySeconds,
   onCancel,
   blocker,
   saveLabel = 'Save Changes',
@@ -78,10 +81,14 @@ export default function StickyFormActions({
           pb: 'max(12px, env(safe-area-inset-bottom))',
         }}
       >
-        {error && (
-          <Alert severity="error" sx={{ mb: 1, maxHeight: '25dvh', overflow: 'auto' }}>
-            {error}
-          </Alert>
+        {retrySeconds ? (
+          <RetryNotice seconds={retrySeconds}>Too many changes.</RetryNotice>
+        ) : (
+          error && (
+            <Alert severity="error" sx={{ mb: 1, maxHeight: '25dvh', overflow: 'auto' }}>
+              {error}
+            </Alert>
+          )
         )}
         <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
           <Typography role="status" variant="body2" color="text.secondary">

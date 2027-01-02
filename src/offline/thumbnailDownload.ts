@@ -1,3 +1,4 @@
+import { retryDelay } from '../lib/retryDelay.ts';
 import { rateLimits, thumbnailIntervalMs } from '../../shared/limits.ts';
 
 function wait(ms: number, signal: AbortSignal) {
@@ -13,13 +14,6 @@ function wait(ms: number, signal: AbortSignal) {
     }, ms);
     signal.addEventListener('abort', cancel, { once: true });
   });
-}
-
-function retryDelay(response: Response, fallback: number) {
-  const value = response.headers.get('Retry-After');
-  if (!value) return fallback;
-  const ms = /^\d+$/.test(value) ? Number(value) * 1000 : Date.parse(value) - Date.now();
-  return Number.isFinite(ms) ? Math.max(0, ms) : fallback;
 }
 
 // One scheduler per sync so concurrent workers share the same request budget.

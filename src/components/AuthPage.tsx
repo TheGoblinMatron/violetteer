@@ -1,3 +1,5 @@
+import RetryNotice from './RetryNotice.tsx';
+import { useRetryCountdown } from '../hooks/useRetryCountdown.ts';
 import { Button, Alert } from '../design-system/index.ts';
 import { FieldInput } from '../design-system/controls.ts';
 import VerificationRequest from './VerificationRequest.tsx';
@@ -12,6 +14,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
   const { isAuthenticated, signIn, signUp } = useAuth();
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
+  const { seconds, start } = useRetryCountdown();
   const navigate = useNavigate();
 
   // AuthProvider remounts the router when the session changes.
@@ -19,6 +22,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (loading || seconds) return;
     const fields = new FormData(event.currentTarget);
     const email = String(fields.get('email')).trim();
     const password = String(fields.get('password'));
@@ -28,8 +32,10 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
       if (register) {
         const name = String(fields.get('name')).trim();
         await signUp(email, password, name || email.split('@')[0]);
-      } else if ((await signIn(email, password)) !== 'unverified') {
-        return;
+      } else {
+        const result = await signIn(email, password);
+        if (typeof result === 'object') return start(result.retryMs);
+        if (result !== 'unverified') return;
       }
       // Keep the address out of URLs and survive a session refresh after signup.
       navigate(authLink('register', location), { replace: true, state: { checkEmail: true, email } });
@@ -56,7 +62,9 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
             )}
           </h1>
           <p>{register ? 'Start your free Violetteer collection.' : 'Sign in to Violetteer'}</p>
-          {error ? (
+          {seconds ? (
+            <RetryNotice seconds={seconds}>Too many sign-in attempts.</RetryNotice>
+          ) : error ? (
             <Alert severity="error">{error}</Alert>
           ) : (
             location.state?.passwordReset && (
@@ -90,7 +98,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
               </Link>
             )}
           </PasswordField>
-          <Button size="large" variant="contained" type="submit" disabled={loading}>
+          <Button size="large" variant="contained" type="submit" disabled={loading || seconds > 0}>
             {register
               ? loading
                 ? 'Creating account…'
