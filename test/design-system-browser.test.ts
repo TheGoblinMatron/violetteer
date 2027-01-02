@@ -632,11 +632,11 @@ test(
         assert.equal(await title.inputValue(), 'My Plantitos');
         await createList.click();
         await page.waitForURL(origin + '/list/3');
-        await page.getByText(/This list is empty/).waitFor();
+        await page.getByRole('heading', { name: 'Add your first plant' }).waitFor();
         assert.equal(await tab.count(), 1);
         assert.equal(await tab.getAttribute('aria-selected'), 'true');
         assert.equal(attempts, 2);
-        app.post('/api/lists/4/user-plants/2', (_req, res) => res.sendStatus(200));
+        app.post('/api/lists/4/user-plants/2', (_req, res) => res.json({ id: 20, userPlantId: 2 }));
         await page.goto(origin + '/plant/1');
         const fromPlant = page.getByRole('button', { name: 'Create New List', exact: true });
         await fromPlant.click();
@@ -681,7 +681,7 @@ test(
         release();
         await retry;
         await page.getByRole('tab', { name: 'Last saved', selected: true }).waitFor();
-        await page.getByText(/This list is empty/).waitFor();
+        await page.getByRole('heading', { name: 'Add your first plant' }).waitFor();
       });
 
       await t.test('profile changes stay visible through retries and reset after saving', async () => {
@@ -856,7 +856,7 @@ test(
         for (const height of [850, 420]) {
           await page.setViewportSize({ width: height === 420 ? 360 : 1100, height });
           await page.getByRole('button', { name: 'Add Plants' }).click();
-          const dialog = page.getByRole('dialog', { name: 'Add Plant to List' });
+          const dialog = page.getByRole('dialog', { name: 'Add Plants to List' });
           const field = dialog.getByRole('textbox', { name: 'Plant Name' });
           await field.waitFor();
           const bounds = await dialog.boundingBox();
@@ -919,7 +919,7 @@ test(
         await dialog.getByRole('alert').waitFor();
         assert.equal(removals, 1);
         await confirm.click();
-        await page.getByText('This list is empty', { exact: false }).waitFor();
+        await page.getByRole('heading', { name: 'Add your first plant' }).waitFor();
         assert.equal(removals, 2);
         assert.equal(await dialog.count(), 0);
       });

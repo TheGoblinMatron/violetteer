@@ -1,4 +1,4 @@
-import type { UserPlantFields } from '../shared/api.ts';
+import type { AddPlants, PlantChoice } from './components/props.ts';
 /**
  * App.tsx - Main routing component
  *
@@ -121,7 +121,7 @@ function SignedInApp() {
     createList,
     updateList,
     deleteList,
-    addUserPlantToList,
+    linkUserPlant,
     removeUserPlantFromList,
     getListsForPlant,
     refetch: refetchLists,
@@ -149,17 +149,24 @@ function SignedInApp() {
     setRemoval({ listId, userPlantId, locationKey: location.key });
   };
 
-  const handleAddCatalogPlantToList = async (listId: number, catalogPlantId: number) => {
-    const userPlant = await findOrCreateUserPlant(catalogPlantId);
-    return userPlant ? addUserPlantToList(listId, userPlant.id) : false;
+  const handleAddPlants: AddPlants = async (listId, choices) => {
+    const failed: PlantChoice[] = [];
+    for (const choice of choices) {
+      const userPlant =
+        choice.userPlant ??
+        (choice.catalogId !== undefined
+          ? await findOrCreateUserPlant(choice.catalogId)
+          : await createCustomUserPlant({ customName: choice.name }));
+      if (!userPlant || !(await linkUserPlant(listId, userPlant))) {
+        failed.push({ ...choice, userPlant: userPlant ?? undefined });
+      }
+    }
+    return failed;
   };
 
-  const handleCreateCustomUserPlantAndAddToList = async (
-    customData: Partial<UserPlantFields>,
-    listId: number,
-  ) => {
-    const userPlant = await createCustomUserPlant(customData);
-    if (userPlant) await addUserPlantToList(listId, userPlant.id);
+  const handleAddCatalogPlantToList = async (listId: number, catalogId: number) => {
+    const plant = await findOrCreateUserPlant(catalogId);
+    return plant ? linkUserPlant(listId, plant) : false;
   };
 
   /**
@@ -242,8 +249,7 @@ function SignedInApp() {
               fetchAllPlants={fetchAllPlants}
               onRemoveFromList={requestRemoval}
               onUpdateUserPlant={updateUserPlant}
-              onAddToList={handleAddCatalogPlantToList}
-              onCreateCustomPlant={handleCreateCustomUserPlantAndAddToList}
+              onAddPlants={handleAddPlants}
             />
           }
         />
@@ -309,12 +315,8 @@ function ListViewWrapper({
   fetchAllPlants,
   onRemoveFromList,
   onUpdateUserPlant,
-  onAddToList,
-  onCreateCustomPlant,
-}: Omit<React.ComponentProps<typeof ListView>, 'list'> & {
-  allPlantsError: boolean;
-  fetchAllPlants: () => Promise<void>;
-}) {
+  onAddPlants,
+}: Omit<React.ComponentProps<typeof ListView>, 'list'>) {
   const { id } = useParams();
   const { fullCatalog } = useAuth();
   const list = lists.find((l) => l.id === parseInt(id ?? ''));
@@ -337,13 +339,15 @@ function ListViewWrapper({
         </Alert>
       )}
       <ListView
+        key={list.id}
+        allPlantsError={allPlantsError}
+        fetchAllPlants={fetchAllPlants}
         list={list}
         allPlants={allPlants}
         allPlantsLoading={allPlantsLoading}
         onRemoveFromList={onRemoveFromList}
         onUpdateUserPlant={onUpdateUserPlant}
-        onAddToList={onAddToList}
-        onCreateCustomPlant={onCreateCustomPlant}
+        onAddPlants={onAddPlants}
         lists={lists}
       />
     </>
