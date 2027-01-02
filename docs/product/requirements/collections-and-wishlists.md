@@ -58,7 +58,7 @@ Self-defined plants must not become globally searchable cultivars merely because
 
 ### COL-011 — List creation and editing
 
-**Decided.** Keep Cancel and the primary action (Create List or Save Changes) visible while scrolling. Show when list settings differ from their initial values, warn before leaving unsaved edits and retain the draft after a failed save. Keep deletion separate from these actions. Owners may delete any list except `Wishlist`, including a populated `My Collection`. Remove its memberships atomically and preserve personal plants, notes, history and all other lists.
+**Decided.** Keep Cancel and the primary action (Create List or Save Changes) visible while scrolling. Show when list settings differ from their initial values, warn before leaving unsaved edits and retain the draft after a failed save. For a throttled save, follow the countdown behavior in [ACC-014](access-and-entitlements.md#acc-014--account-abuse-controls). Keep deletion separate from these actions. Owners may delete any list except `Wishlist`, including a populated `My Collection`. Remove its memberships atomically and preserve personal plants, notes, history and all other lists.
 
 ### COL-012 — Collection gallery
 

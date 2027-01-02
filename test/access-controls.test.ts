@@ -74,6 +74,15 @@ test(
     const owner = await signIn('owner');
     const other = await signIn('other');
     const path = 'admin/access';
+    await t.test('only the configured frontend receives credentialed access to limit responses', async () => {
+      const allowed = await api('auth/sign-in/email', '', undefined, 'OPTIONS');
+      assert.equal(allowed.status, 204);
+      assert.equal(allowed.headers.get('access-control-allow-origin'), origin);
+      const foreign = 'https://other.invalid';
+      const response = await api(path, owner, undefined, 'GET', foreign);
+      assert.equal(response.status, 403);
+      assert.equal(response.headers.get('access-control-allow-origin'), origin);
+    });
     await t.test('pause survives stale updates and preserves existing logins', async () => {
       assert.equal((await api(path)).status, 401);
       assert.equal((await api(path, owner)).status, 403);
@@ -91,7 +100,10 @@ test(
       assert.equal((await api(path + '/registration', admin, pause)).status, 200);
       assert.equal((await api(path + '/registration', admin, pause)).status, 412);
       const register = () => api('auth/sign-up/email', '', { email: email('new'), password, name: 'New' });
-      assert.equal((await register()).status, 503);
+      const paused = await register();
+      assert.equal(paused.status, 503);
+      assert.equal(paused.headers.get('access-control-allow-origin'), origin);
+      assert.equal(paused.headers.get('access-control-allow-credentials'), 'true');
       assert.equal(delivered, 0);
       assert.equal((await login('owner')).status, 200);
       assert.equal((await api(path + '/registration', admin, { paused: false, revision: 1 })).status, 200);
@@ -159,6 +171,8 @@ test(
       }
       const denied = await login('login');
       assert.equal(denied.status, 429);
+      assert.equal(denied.headers.get('access-control-allow-origin'), origin);
+      assert.match(denied.headers.get('access-control-expose-headers') ?? '', /\bRetry-After\b/i);
       assert.ok(Number(denied.headers.get('retry-after')) > 0);
       assert.equal((await login('owner')).status, 200);
     });
@@ -212,6 +226,9 @@ test(
         const addList = (name: string) => api('lists', owner, { name });
         const race = await Promise.all([addList('A'), addList('B')]);
         assert.deepEqual(race.map((r) => r.status).sort(), [200, 422]);
+        const limited = race.find((r) => r.status === 422)!;
+        assert.equal(limited.headers.get('x-record-limit'), 'true');
+        assert.match(limited.headers.get('access-control-expose-headers') ?? '', /\bX-Record-Limit\b/i);
         const list = await race.find((r) => r.ok)!.json();
         assert.equal((await api('lists/' + list.id, owner, { name: 'Edited' }, 'PUT')).status, 200);
         await db.userPlant.createMany({ data: Array.from({ length: plants - 1 }, () => ({ userId })) });
@@ -253,6 +270,34 @@ test(
           200,
         );
         assert.equal(await db.userPlant.count({ where: { userId } }), plants + 1);
+      },
+    );
+    await t.test(
+      'concurrent reviews share one last slot across cultivars and preserve ownership',
+      async () => {
+        const reviewer = await signIn('other');
+        const userId = 'other';
+        const { free } = rateLimits.reviews;
+        await db.user.update({
+          where: { id: userId },
+          data: { reviewSubmissions: Array(free - 1).fill(new Date()) },
+        });
+        const plants = await db.plant.createManyAndReturn({
+          data: [{ name: 'Review A' }, { name: 'Review B' }],
+        });
+        const results = await Promise.all(
+          plants.map(({ id }) => api('plants/' + id + '/reviews', reviewer, { content: 'A review' })),
+        );
+        assert.deepEqual(results.map((r) => r.status).sort(), [200, 429]);
+        const review = await results.find((r) => r.ok)!.json();
+        const endpoint = 'reviews/' + review.id;
+        assert.equal((await api(endpoint, owner, { content: 'Changed' }, 'PUT')).status, 404);
+        assert.equal((await api(endpoint, owner, undefined, 'DELETE')).status, 404);
+        assert.equal(await db.review.count({ where: { userId, content: 'A review' } }), 1);
+        assert.equal(
+          (await db.user.findUniqueOrThrow({ where: { id: userId } })).reviewSubmissions.length,
+          free,
+        );
       },
     );
     await t.test('review deletion does not restore daily allowance and edits remain available', async () => {

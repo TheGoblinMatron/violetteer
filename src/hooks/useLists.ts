@@ -1,3 +1,5 @@
+import { rateLimits } from '../../shared/limits.ts';
+import { retryDelay } from '../lib/retryDelay.ts';
 import type { PlantList, ListFields, UserPlant, UserPlantFields } from '../../shared/api.ts';
 import { useUserPlants } from './useUserPlants.ts';
 import { useState, useRef, useEffect, useCallback } from 'react';
@@ -52,40 +54,42 @@ export function useLists() {
     if (!authLoading) fetchLists();
   }, [authLoading, fetchLists]);
 
-  const createList = async (listData: ListFields) => {
+  const saveList = async (fields: ListFields, id?: number) => {
+    const failure = id === undefined ? 'Could not create the list.' : 'Could not save changes.';
     try {
-      const response = await catalogFetch(`${API_URL}/lists`, {
-        method: 'POST',
+      const response = await catalogFetch(id === undefined ? '/api/lists' : '/api/lists/' + id, {
+        method: id === undefined ? 'POST' : 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(listData),
+        body: JSON.stringify(fields),
+        inlineLimits: true,
       });
-      if (!response.ok) throw new Error('Failed to create list');
+      if (response.status === 429) return { retryMs: retryDelay(response, rateLimits.writes.windowMs) };
+      if (!response.ok) {
+        if (response.headers.has('X-Record-Limit')) {
+          const body: { error?: unknown } = await response.json();
+          if (typeof body.error === 'string') return { error: body.error };
+        }
+        return {
+          error:
+            failure +
+            (response.status === 409
+              ? ' Check that the name is unique and try again.'
+              : ' Please try again.'),
+        };
+      }
+      if (id !== undefined) {
+        const updated: ListFields = await response.json();
+        revision.current++;
+        setLists((prev) => prev.map((list) => (list.id === id ? { ...list, ...updated } : list)));
+        return { id };
+      }
       const newList: PlantList = await response.json();
       // A post-write snapshot refresh can already have loaded this list.
       revision.current++;
       setLists((prev) => (prev.some((list) => list.id === newList.id) ? prev : [...prev, newList]));
-      return newList;
-    } catch (error) {
-      console.error('Error creating list:', error);
-      return null;
-    }
-  };
-
-  const updateList = async (listData: ListFields & { id: number }) => {
-    try {
-      const response = await catalogFetch(`${API_URL}/lists/${listData.id}`, {
-        method: 'PUT',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(listData),
-      });
-      if (!response.ok) throw new Error('Failed to update list');
-      const updated: ListFields = await response.json();
-      revision.current++;
-      setLists((prev) => prev.map((list) => (list.id === listData.id ? { ...list, ...updated } : list)));
-      return true;
-    } catch (error) {
-      console.error('Error updating list:', error);
-      return false;
+      return { id: newList.id };
+    } catch {
+      return { error: failure + ' Please try again.' };
     }
   };
 
@@ -203,8 +207,7 @@ export function useLists() {
     lists,
     loading,
     error,
-    createList,
-    updateList,
+    saveList,
     deleteList,
     linkUserPlant,
     removeUserPlantFromList,

@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { isAzureSite } from '../lib/session-fetch.ts';
 import { Button, Snackbar } from '../design-system/index.ts';
 /**
@@ -30,7 +31,12 @@ import { AuthContext, useAuthValue } from './useAuth.ts';
 export function AuthProvider({ children }: React.PropsWithChildren) {
   const { limitNotice, clearLimitNotice, checking, isPending, error, revalidate, scope, value } =
     useAuthValue();
-  if (checking || isPending) return <div role="status">Checking session…</div>;
+  // Better Auth marks a guest session pending again on tab focus. Keep the
+  // public form mounted during that refresh, never a signed-in account tree.
+  const [guestReady, setGuestReady] = useState(false);
+  const guest = !value.isAuthenticated && !error;
+  if (!isPending && guestReady !== guest) setGuestReady(guest);
+  if (checking || (isPending && !(guestReady && guest))) return <div role="status">Checking session…</div>;
   if (error && isAzureSite(location) && [401, 403].includes(error.status))
     return (
       <main role="alert" style={{ maxWidth: '30rem', margin: '10vh auto', padding: '1.5rem' }}>

@@ -104,6 +104,8 @@ Show usage in Settings and warn at 80% of either limit. Block uploads that would
 
 **Decided.** Limit failed password sign-ins by account and network. Limit verification and password reset messages per recipient and across the service. Keep responses generic when suppressing delivery. Limit authenticated application writes to 60 per minute for free accounts and 120 with full catalog access.
 
+When sign-in or a collection save is throttled, show one inline countdown and keep entered values editable. Prevent resubmission until the wait expires. Never retry automatically or persist a password for this purpose.
+
 Verified administrators can pause and resume new registrations without interrupting existing sign-ins. They can suspend and restore non-administrator accounts. Record each change with actor, time and affected account when applicable. Suspension revokes sessions and prevents new ones. Preserve personal records and require a fresh sign-in after restoration. See the [operating guide](../../storage-and-rate-limits.md).
 
 ## Legacy distinction

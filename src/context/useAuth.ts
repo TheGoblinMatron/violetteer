@@ -1,3 +1,5 @@
+import { rateLimits } from '../../shared/limits.ts';
+import { retryDelay } from '../lib/retryDelay.ts';
 import { allowLogin, configure, connect, getStatus, restrict, subscribe, sync } from '../offline/sync.ts';
 import {
   createContext,
@@ -132,7 +134,11 @@ export function useAuthValue() {
   }, [offline.online, offline.signedOut, refetch]);
 
   const catalogFetch = useCallback(
-    async (url: string, options: RequestInit = {}, networkOnly = false) => {
+    async (
+      url: string,
+      { inlineLimits, ...options }: RequestInit & { inlineLimits?: boolean } = {},
+      networkOnly = false,
+    ) => {
       const write = options.method && options.method !== 'GET';
       if (!write && reader && !networkOnly) {
         // An action may still hold the callback from before a write or sign-out.
@@ -155,7 +161,7 @@ export function useAuthValue() {
       if (response.status === 401 || scopeConflict) {
         await revalidate();
       }
-      if (write && (response.headers.has('X-Record-Limit') || response.status === 429)) {
+      if (write && !inlineLimits && (response.headers.has('X-Record-Limit') || response.status === 429)) {
         const body = await response
           .clone()
           .json()
@@ -171,12 +177,19 @@ export function useAuthValue() {
   // Wrapper functions for signing in/out with better error handling
   const handleSignIn = async (email: string, password: string) => {
     if (offline.signedOut) throw new Error('Reconnect to finish signing out first.');
+    let retryMs: number = rateLimits.failedSignIns.windowMs;
     const result = await signIn.email({
       email,
       password,
+      fetchOptions: {
+        onError({ response }) {
+          if (response.status === 429) retryMs = retryDelay(response, retryMs);
+        },
+      },
     });
 
     if (result.error) {
+      if (result.error.status === 429) return { retryMs };
       if (result.error.code === 'EMAIL_NOT_VERIFIED') return 'unverified' as const;
       throw new Error(result.error.message || 'Sign in failed');
     }

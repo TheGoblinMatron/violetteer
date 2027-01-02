@@ -45,6 +45,7 @@ Last reviewed: 2027-01-02
 | PD-039 | Decided | Summarize memberships on cultivar details and manage them in a searchable picker (COL-013). | Showing every collection obscures where a plant belongs. A single note editor makes clear that the note follows the personal plant across lists. |
 | PD-040 | Decided | Limit community photo bytes, counts and upload rates (ACC-013), and review submissions before publication (CAT-015). | Open registration creates storage and moderation risks. Separate limits protect processing capacity and preserve collector history through changes in paid access. |
 | PD-041 | Decided | Add account and mail controls (ACC-014), personal record ceilings (COL-014) and review limits (CAT-016). | Photo limits alone leave database growth, account abuse and outbound email costs unbounded. Reversible controls preserve collector history and let admins respond without deleting accounts. |
+| PD-042 | Decided | Keep sign-in and collection drafts available during a single inline retry countdown (ACC-014, COL-011). | Conflicting errors led users to change valid names. A visible wait and manual retry preserve intent without repeating writes or sending passwords automatically. |
 
 ## Open decisions
 

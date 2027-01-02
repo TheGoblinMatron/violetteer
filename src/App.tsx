@@ -123,8 +123,7 @@ function SignedInApp() {
     lists,
     loading: listsLoading,
     error: listsError,
-    createList,
-    updateList,
+    saveList,
     deleteList,
     linkUserPlant,
     removeUserPlantFromList,
@@ -194,8 +193,7 @@ function SignedInApp() {
   const listEditor = (
     <ListEditorPage
       lists={lists}
-      createList={createList}
-      updateList={updateList}
+      saveList={saveList}
       deleteList={deleteList}
       onAddToList={handleAddCatalogPlantToList}
     />
