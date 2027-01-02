@@ -21,7 +21,24 @@ ip=$(curl -4fsS --max-time 10 https://api.ipify.org)
 access() {
   az rest -m patch -u "$runner?$api" --body "$(jq -nc --arg access "$1" '{properties:{publicNetworkAccess:$access}}')" -o none
 }
-trap 'access Disabled; stop; configure "$command"' EXIT
+# A failed Azure request must not short-circuit the remaining cleanup.
+secure_runner() {
+  local failed=0
+  access Disabled || failed=1
+  stop || failed=1
+  configure "$command" || failed=1
+  return "$failed"
+}
+cleanup() {
+  local status=$?
+  if ! secure_runner; then
+    echo 'Retrying migration runner cleanup' >&2
+    sleep 3
+    secure_runner || { echo 'Check migration runner state before retrying' >&2; exit 1; }
+  fi
+  exit "$status"
+}
+trap cleanup EXIT
 access Disabled
 stop
 configure "$command $run $STAGE $RELEASE_SHA"
