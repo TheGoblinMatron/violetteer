@@ -13,13 +13,18 @@ test('refresh Azure once only for forbidden same-origin session reads', async (t
   });
   const calls: string[] = [];
   let refresh = 200;
+  let denial = 403;
   t.mock.method(globalThis, 'fetch', async (input: string) => {
     calls.push(input);
-    return new Response(null, { status: input === '/.auth/refresh' ? refresh : 403 });
+    return new Response(null, { status: input === '/.auth/refresh' ? refresh : denial });
   });
   const url = origin + '/api/auth/get-session';
   assert.equal((await sessionFetch(url)).status, 403);
   assert.deepEqual(calls.splice(0), [url, '/.auth/refresh', url]);
+  denial = 401;
+  await sessionFetch(url);
+  assert.deepEqual(calls.splice(0), [url, '/.auth/refresh', url]);
+  denial = 403;
   refresh = 403;
   await sessionFetch(url);
   assert.deepEqual(calls.splice(0), [url, '/.auth/refresh']);

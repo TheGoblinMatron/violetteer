@@ -1,3 +1,4 @@
+import { isAzureSite } from '../lib/session-fetch.ts';
 import { Button } from '../design-system/index.ts';
 /**
  * AuthContext - React Context for Authentication State
@@ -29,6 +30,17 @@ import { AuthContext, useAuthValue } from './useAuth.ts';
 export function AuthProvider({ children }: React.PropsWithChildren) {
   const { checking, isPending, error, revalidate, scope, value } = useAuthValue();
   if (checking || isPending) return <div role="status">Checking session…</div>;
+  if (error && isAzureSite(location) && [401, 403].includes(error.status))
+    return (
+      <main role="alert" style={{ maxWidth: '30rem', margin: '10vh auto', padding: '1.5rem' }}>
+        <h1>Reconnect to Violetteer</h1>
+        <p>Microsoft couldn’t confirm your access. Sign in again with your invited account.</p>
+        <Button variant="contained" href="/.auth/login/aad?post_login_redirect_uri=%2F">
+          Sign in with Microsoft
+        </Button>
+        <Button onClick={revalidate}>Retry</Button>
+      </main>
+    );
   if (error)
     return (
       <div role="alert">
