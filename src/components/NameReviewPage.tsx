@@ -69,7 +69,11 @@ export default function NameReviewPage({ onReviewed }: ReviewProps) {
   const { isAdmin } = useAuth();
   return (
     <main className="name-review">
-      {isAdmin && <Link to="/admin">← Admin dashboard</Link>}
+      {isAdmin && (
+        <Link className="neutral-action" to="/admin">
+          ← Admin dashboard
+        </Link>
+      )}
       <h1>Review grower names</h1>
       {isAdmin ? (
         <>

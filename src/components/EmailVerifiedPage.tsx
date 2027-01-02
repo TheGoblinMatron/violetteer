@@ -38,7 +38,7 @@ export default function EmailVerifiedPage() {
             Sign in
           </Button>
           <div className="auth-switch">
-            <Link replace to="/">
+            <Link className="neutral-action" replace to="/">
               Back to Violetteer
             </Link>
           </div>

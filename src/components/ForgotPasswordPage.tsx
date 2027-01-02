@@ -26,7 +26,9 @@ export default function ForgotPasswordPage() {
 
   const back = (
     <div className="auth-switch">
-      <Link to={login}>Back to sign in</Link>
+      <Link className="neutral-action" to={login}>
+        Back to sign in
+      </Link>
     </div>
   );
   return (

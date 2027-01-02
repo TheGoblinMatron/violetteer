@@ -101,7 +101,12 @@ export default function CommunityPhotoUpload({
             <Button type="button" variant="contained" disabled={!affirmed || uploading} onClick={upload}>
               {uploading ? 'Saving…' : 'Share photo'}
             </Button>
-            <Button type="button" disabled={uploading} onClick={() => select(null)}>
+            <Button
+              className="neutral-action"
+              type="button"
+              disabled={uploading}
+              onClick={() => select(null)}
+            >
               Cancel
             </Button>
           </Box>

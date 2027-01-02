@@ -229,6 +229,7 @@ export default function ListView({
                         Save
                       </Button>
                       <Button
+                        className="neutral-action"
                         size="small"
                         disabled={readOnly}
                         onClick={() => handleCancelEdit(listPlant.id)}

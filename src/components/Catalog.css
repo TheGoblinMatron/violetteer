@@ -329,6 +329,10 @@ a.plant-link:hover .plant-photo {
   right: 6px;
   background: var(--surface);
 }
+.plant-card .plant-remove:hover {
+  background: var(--wash);
+  color: var(--plum);
+}
 .plant-list .plant-card,
 .plant-list .plant-link {
   display: flex;

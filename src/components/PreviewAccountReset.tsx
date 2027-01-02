@@ -117,7 +117,12 @@ export default function PreviewAccountReset({ onReset }: { onReset: () => void }
             </Stack>
           </DialogContent>
           <DialogActions>
-            <Button type="button" disabled={busy} onClick={() => setOpen(false)}>
+            <Button
+              className={done ? undefined : 'neutral-action'}
+              type="button"
+              disabled={busy}
+              onClick={() => setOpen(false)}
+            >
               {done ? 'Close' : 'Cancel'}
             </Button>
             {!done && (

@@ -284,7 +284,7 @@ export default function AddPlantToListDialog({
         )}
       </DialogContent>
       <DialogActions sx={{ pt: 0 }}>
-        <Button size="small" onClick={closeDialog}>
+        <Button className="neutral-action" size="small" onClick={closeDialog}>
           Cancel
         </Button>
       </DialogActions>

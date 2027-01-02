@@ -221,7 +221,7 @@ export default function ArchivePhotoUpload({
           </Box>
         </DialogContent>
         <DialogActions sx={{ px: 3, pb: 2 }}>
-          <Button type="button" onClick={close} disabled={loading}>
+          <Button className="neutral-action" type="button" onClick={close} disabled={loading}>
             Cancel
           </Button>
           <Button

@@ -56,7 +56,7 @@ export function ConfirmDialog({
         )}
       </DialogContent>
       <DialogActions>
-        <Button autoFocus disabled={pending} onClick={onClose}>
+        <Button className="neutral-action" autoFocus disabled={pending} onClick={onClose}>
           Cancel
         </Button>
         <Button

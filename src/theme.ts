@@ -81,6 +81,16 @@ function createVioletTheme(mode: 'light' | 'dark') {
             '&[aria-pressed="true"]:enabled': { backgroundColor: wash, borderColor: primary.main },
           },
           sizeLarge: { fontSize: '1rem', padding: '10px 20px', minHeight: 48 },
+          // Keep error text bright on dark surfaces, but use a muted fill for destructive actions.
+          contained: dark
+            ? {
+                '&.MuiButton-colorError:enabled': {
+                  backgroundColor: '#8c3535',
+                  color: '#fff',
+                  '&:hover': { backgroundColor: '#a34141' },
+                },
+              }
+            : {},
           outlined: {
             '&.MuiButton-colorPrimary': { borderColor: primary.main, '&:hover': { backgroundColor: wash } },
           },
@@ -147,6 +157,7 @@ export function themeVariables({ palette }: Theme) {
     '--heading': palette.heading,
     '--ink': palette.text.primary,
     '--muted': palette.text.secondary,
+    '--neutral-action': dark ? '#bcc5c0' : palette.text.secondary,
     '--rule': palette.outline,
     '--wash': palette.action.selected,
     '--stroke': dark ? '#8c9f96' : '#90839d',
