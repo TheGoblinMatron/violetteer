@@ -20,6 +20,7 @@ Before changing behavior, data models, permissions or user-facing UI, read [the 
 
 ## Working in the prototype
 
+- **Language** — Always use TypeScript over JavaScript when viable, including for scripts, deployment tools, tests and workers. Include new files in type checking and linting.
 - **Frontend** — Start at `src/main.tsx` and `src/App.tsx`. Follow the affected component into `src/hooks/` for API calls. Use `src/theme.ts` for shared Material UI tokens. Check both color modes, keyboard focus and narrow screens.
 - **Initial focus** — When adding or reviewing a page, dialog or inline editor with one clear starting field, add `autoFocus` to that field if missing. Verify that it is visible and enabled on open and that typing or tabbing never pulls focus back. Leave focus alone on pages with several possible starting points.
 - **API** — Trace requests through `server/index.ts`, `server/middleware/auth.ts` and `server/lib/auth-helpers.ts`. Centralize authorization in server helpers. Enforce ownership, field visibility, publication and entitlements before sending data. Keep identity, roles, AVSA membership and paid access independent. Existing public catalog routes diverge from the access matrix.

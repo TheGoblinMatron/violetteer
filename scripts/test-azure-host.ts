@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
+import { Script } from 'node:vm';
 import { exportJWK, generateKeyPair, SignJWT } from 'jose';
 
 test('Azure preview protects the shell, deep links and API independently of app sessions', async (t) => {
@@ -55,7 +56,15 @@ test('Azure preview protects the shell, deep links and API independently of app 
   const html = await home.text();
   assert.match(html, /id="root"/);
   assert.equal(await (await get(base + '/plant/1', { headers })).text(), html);
-  assert.match((await get(base + '/sw.js', { headers })).headers.get('content-type') ?? '', /javascript/);
+  const worker = await get(base + '/sw.js', { headers });
+  assert.equal(worker.status, 200);
+  assert.match(worker.headers.get('content-type') ?? '', /javascript/);
+  // register('/sw.js') loads a classic script. Type annotations and module syntax must be gone.
+  const events = new Set<string>();
+  new Script(await worker.text(), { filename: 'sw.js' }).runInNewContext({
+    self: { addEventListener: (name: string) => events.add(name) },
+  });
+  assert.deepEqual(events, new Set(['install', 'activate', 'fetch']));
   assert.equal((await get(base + '/api/users/me', { headers })).status, 401);
   assert.equal((await get(base + '/api/nonexistent', { headers })).status, 404);
 });

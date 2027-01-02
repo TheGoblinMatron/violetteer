@@ -13,8 +13,10 @@ globalThis.fetch = async (url, options) => {
     url,
     'https://violetfixture.blob.core.windows.net/migration-results/' + 'a'.repeat(32) + '/' + state,
   );
-  assert.equal(options.headers.Authorization, 'Bearer fixture');
-  assert.equal(options.headers['If-None-Match'], '*');
+  assert.ok(options);
+  const headers = new Headers(options.headers);
+  assert.equal(headers.get('Authorization'), 'Bearer fixture');
+  assert.equal(headers.get('If-None-Match'), '*');
   assert.equal(options.body, process.env.RELEASE_SHA);
   if (!expected.length) {
     clearTimeout(timer);

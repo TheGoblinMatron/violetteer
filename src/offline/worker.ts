@@ -1,5 +1,8 @@
 // The build injects the version and exact list of static assets.
-/* global SHELL, FILES */
+declare const SHELL: string;
+declare const FILES: string[];
+declare const self: ServiceWorkerGlobalScope;
+
 self.addEventListener('install', (event) => {
   event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(FILES)));
 });

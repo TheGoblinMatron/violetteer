@@ -47,8 +47,8 @@ runner() {
   docker run --rm --network "container:$db" -e DEPLOY_ENV -e DATABASE_URL -e DATABASE_CA_CERT \
     -e AZURE_STORAGE_ACCOUNT=violetfixture -e IDENTITY_ENDPOINT=http://localhost/identity \
     -e MANAGED_IDENTITY_CLIENT_ID=fixture -e RELEASE_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa \
-    -e EXPECTED_RESULT="$1" --mount "type=bind,src=$PWD/deploy/test-runner.mjs,dst=/tmp/test-runner.mjs,readonly" \
-    "$image" node --import /tmp/test-runner.mjs deploy/migrate.mjs aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa staging aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
+    -e EXPECTED_RESULT="$1" --mount "type=bind,src=$PWD/deploy/test-runner.mts,dst=/tmp/test-runner.mts,readonly" \
+    "$image" node --import /tmp/test-runner.mts deploy/migrate.mts aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa staging aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 }
 runner succeeded
 runner succeeded

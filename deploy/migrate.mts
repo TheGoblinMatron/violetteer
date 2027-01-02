@@ -5,7 +5,7 @@ import { identityToken } from '../server/lib/identity.ts';
 
 const [run, stage, revision] = process.argv.slice(2);
 const account = process.env.AZURE_STORAGE_ACCOUNT;
-async function mark(state) {
+async function mark(state: 'started' | 'succeeded' | 'failed') {
   const token = await identityToken('https://storage.azure.com/', process.env.MANAGED_IDENTITY_CLIENT_ID);
   const response = await fetch(`https://${account}.blob.core.windows.net/migration-results/${run}/${state}`, {
     method: 'PUT',
@@ -32,12 +32,13 @@ async function migrate() {
     !/^[a-f0-9]{40}$/.test(revision) ||
     revision !== process.env.RELEASE_SHA ||
     stage !== process.env.DEPLOY_ENV ||
+    !account ||
     !/^violet[a-z0-9]+$/.test(account)
   )
     throw new Error('Unexpected migration target');
   // Do not repeat a failed or interrupted migration on a platform restart.
   if (!(await mark('started'))) return;
-  const status = await new Promise((resolve, reject) => {
+  const status = await new Promise<number | null>((resolve, reject) => {
     const child = spawn('sh', ['deploy/with-db.sh', 'migrate'], { stdio: 'inherit', timeout: 900000 });
     child.once('error', reject);
     child.once('close', resolve);
