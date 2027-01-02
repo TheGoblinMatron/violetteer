@@ -118,10 +118,33 @@ test(
     execFileSync('./node_modules/.bin/prisma', ['migrate', 'deploy'], { cwd: dir });
     const revision = `SELECT to_regclass('"SyncRevision"') IS NULL`;
     assert.equal(sql(revision), 't');
+    sql(`INSERT INTO "User" (id,email,"updatedAt") VALUES
+      ('old','old@example.invalid',now()), ('missing','missing@example.invalid',now());
+      INSERT INTO "List" ("userId",name,"isPublic",description,"updatedAt") VALUES
+      ('old','Wishlist',true,'keep',now()), ('missing','My Wishlist',false,'separate',now())`);
+    const original = sql(`SELECT id FROM "List" WHERE name = 'Wishlist'`);
     await prepare(url);
     const id = sql('SELECT revision FROM "SyncRevision" WHERE id = 1');
     assert.ok(id);
     await prepare(url);
     assert.equal(sql('SELECT revision FROM "SyncRevision" WHERE id = 1'), id);
+    assert.equal(
+      sql(`SELECT id FROM "List" WHERE name='Wishlist' AND "isPublic" AND description='keep'`),
+      original,
+    );
+    assert.equal(sql(`SELECT count(*) FROM "List" WHERE "userId"='missing' AND NOT "isPublic"`), '2');
+    sql(`INSERT INTO "User" (id,email,"updatedAt") VALUES ('new','new@example.invalid',now())`);
+    assert.equal(sql(`SELECT count(*) FROM "List" WHERE name='Wishlist'`), '3');
+    for (const statement of [
+      `UPDATE "List" SET name='Other' WHERE name='Wishlist'`,
+      `DELETE FROM "List" WHERE "userId"='missing'`,
+      `UPDATE "List" SET "userId"='new' WHERE id=${original}`,
+      `INSERT INTO "List" ("userId",name,"updatedAt") VALUES ('new','Wishlist',now())`,
+    ])
+      assert.throws(() => sql(statement), /Cannot remove or reassign Wishlist|duplicate key/);
+    assert.throws(() => sql('TRUNCATE "List" CASCADE'), /Cannot truncate lists/);
+    assert.equal(sql(`SELECT count(*) FROM "List"`), '4');
+    sql(`DELETE FROM "User" WHERE id='new'`);
+    assert.equal(sql(`SELECT count(*) FROM "List" WHERE name='Wishlist'`), '2');
   },
 );

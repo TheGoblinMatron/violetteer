@@ -134,9 +134,6 @@ async function generateTestUsers() {
     await prisma.listPlant.deleteMany({
       where: { list: { user: { id: { startsWith: 'test-user-' } } } },
     });
-    await prisma.list.deleteMany({
-      where: { user: { id: { startsWith: 'test-user-' } } },
-    });
     await prisma.user.deleteMany({
       where: { id: { startsWith: 'test-user-' } },
     });
@@ -197,15 +194,6 @@ async function generateTestUsers() {
       data: {
         userId: user.id,
         name: 'My Collection',
-        isDefault: true,
-      },
-    });
-
-    // Also create a Wishlist for completeness
-    await prisma.list.create({
-      data: {
-        userId: user.id,
-        name: 'Wishlist',
         isDefault: true,
       },
     });

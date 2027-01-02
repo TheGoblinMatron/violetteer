@@ -617,7 +617,8 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     assert.equal(JSON.stringify(personal).includes('Restricted description'), false);
     assert.equal(linked.catalogPlant?.primaryPhoto?.imageUrl, 'AVSA_SEEDED-main');
     assert.equal(
-      (await request<PlantList[]>('paid', '/lists'))[0].listPlants[0].userPlant.catalogPlant?.description,
+      (await request<PlantList[]>('paid', '/lists')).find((item) => item.id === list.id)!.listPlants[0]
+        .userPlant.catalogPlant?.description,
       linked.catalogPlant?.description,
     );
     await request('free', '/lists/' + list.id, 404);
@@ -633,7 +634,7 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
         });
         await db.plant.update({ where: { id: 4 }, data: { primaryPhotoId: legacy.id } });
         const { checkBrowser } = await import('./offline-browser.ts');
-        await checkBrowser(app, origin, password, server);
+        await checkBrowser(app, origin, password, server, list.id);
       });
     }
     await db.catalogGrant.updateMany({ where: { userId: 'paid' }, data: { expiresAt: new Date() } });
@@ -651,7 +652,11 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
       rows.find((row) => row.id === linked.id),
       expected,
     );
-    assert.deepEqual((await request<PlantList[]>('paid', '/lists'))[0].listPlants[0].userPlant, expected);
+    assert.deepEqual(
+      (await request<PlantList[]>('paid', '/lists')).find((item) => item.id === list.id)!.listPlants[0]
+        .userPlant,
+      expected,
+    );
     assert.deepEqual(
       (await request<PlantList>('paid', '/lists/' + list.id)).listPlants[0].userPlant,
       expected,
@@ -670,7 +675,8 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
       identity,
     );
     await db.plant.update({ where: { id: 1 }, data: { contributionStatus: 'pending' } });
-    const hidden = (await request<PlantList[]>('paid', '/lists'))[0].listPlants[0].userPlant;
+    const hidden = (await request<PlantList[]>('paid', '/lists')).find((item) => item.id === list.id)!
+      .listPlants[0].userPlant;
     assert.equal(hidden.catalogPlant, null);
     assert.equal(hidden.catalogPlantId, 1);
     assert.equal(hidden.customNotes, 'new');
@@ -679,6 +685,90 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     await db.session.deleteMany({ where: { userId: 'paid' } });
     await request('paid', '/lists', 401);
     await request('paid', '/plants', 401);
+  });
+
+  await t.test('Wishlist has a permanent identity and editable settings', async () => {
+    const wishlists = (await request<PlantList[]>('free', '/lists')).filter((l) => l.name === 'Wishlist');
+    assert.equal(wishlists.length, 1);
+    const wishlist = wishlists[0];
+    assert.equal(wishlist.isPublic, false);
+    const path = '/lists/' + wishlist.id;
+    for (const name of ['Other', 'wishlist', null, { set: 'Other' }]) {
+      await request('free', path, 400, 'PUT', { name, isPublic: true });
+    }
+    assert.equal((await request<PlantList>('free', path)).isPublic, false);
+    await request('free', path, 400, 'DELETE');
+    await request('admin', path, 404, 'DELETE');
+    await request('admin', path, 404, 'PUT', { name: 'Other' });
+    await request('free', '/lists', 409, 'POST', { name: ' Wishlist ' });
+    await request('free', path, 200, 'PUT', { name: 'Wishlist', description: 'Future', userId: 'admin' });
+    await request('free', path, 200, 'PUT', { color: '#abcdef' });
+    assert.equal((await request<PlantList>('free', path)).description, 'Future');
+    await request('free', path, 200, 'PUT', { isPublic: true });
+    assert.equal((await request<PlantList>('free', path)).isPublic, true);
+    await request('free', path, 200, 'PUT', { isPublic: false });
+  });
+
+  await t.test('list mutations reject malformed IDs and non-scalar fields', async () => {
+    for (const body of [
+      [],
+      {},
+      { name: '  ' },
+      { name: 'X', description: [] },
+      { name: 'X', color: 42 },
+      { name: 'X', isPublic: 'true' },
+    ])
+      await request('free', '/lists', 400, 'POST', body);
+    for (const id of ['-1', '0', '1.5', '2147483648', '1junk'])
+      await request('free', '/lists/' + id, 404, 'PUT', { name: 'Other' });
+  });
+
+  await t.test('populated collection deletion preserves personal history and other memberships', async () => {
+    const wishlist = await db.list.findUniqueOrThrow({
+      where: { userId_name: { userId: 'free', name: 'Wishlist' } },
+    });
+    const path = '/lists/' + wishlist.id;
+    const list = await db.list.create({ data: { name: 'My Collection', userId: 'free', isDefault: true } });
+    const collection = '/lists/' + list.id;
+    await request('free', collection, 409, 'PUT', { name: 'Wishlist' });
+    const plant = await db.plant.create({ data: { name: 'Synthetic wishlist test' } });
+    const personal = await db.userPlant.create({
+      data: { userId: 'free', catalogPlantId: plant.id, customNotes: 'keep' },
+    });
+    const noid = await db.userPlant.create({ data: { userId: 'free', customName: 'Private' } });
+    for (const id of [personal.id, noid.id])
+      await request('free', collection + '/user-plants/' + id, 200, 'POST');
+    await request('free', path + '/user-plants/' + personal.id, 200, 'POST');
+    await request('free', path, 400, 'DELETE');
+    await request('free', collection + 'junk', 404, 'DELETE');
+    await request('admin', collection, 404, 'DELETE');
+    const popularity = async () =>
+      (await db.plant.findUniqueOrThrow({ where: { id: plant.id } })).collectionCount;
+    assert.equal(await popularity(), 1);
+    // Force a failure after the popularity update and verify that the transaction rolls back.
+    await db.$executeRaw`CREATE FUNCTION fail_list_delete() RETURNS trigger LANGUAGE plpgsql AS $$
+      BEGIN RAISE EXCEPTION 'synthetic delete failure'; END; $$`;
+    await db.$executeRaw`CREATE TRIGGER fail_delete BEFORE DELETE ON "List"
+      FOR EACH ROW EXECUTE FUNCTION fail_list_delete()`;
+    try {
+      await request('free', collection, 500, 'DELETE');
+      assert.equal(await popularity(), 1);
+      assert.equal((await request<PlantList>('free', collection)).listPlants.length, 2);
+    } finally {
+      await db.$executeRaw`DROP TRIGGER fail_delete ON "List"`;
+    }
+    // Competing requests must commit once. The loser may conflict or see the committed deletion.
+    const remove = () => fetch(base + collection, { method: 'DELETE', headers: { cookie: cookies.free } });
+    const results = await Promise.all([remove(), remove()]);
+    const statuses = results.map((response) => response.status).sort();
+    assert.equal(statuses[0], 200);
+    assert.ok([404, 409].includes(statuses[1]), String(statuses));
+    await request('free', collection, 404, 'DELETE');
+    assert.equal(await popularity(), 0);
+    assert.equal(await db.listPlant.count({ where: { listId: list.id } }), 0);
+    assert.equal((await request<PlantList>('free', path)).listPlants[0].userPlant.customNotes, 'keep');
+    assert.ok(await db.userPlant.findUnique({ where: { id: noid.id } }));
+    assert.equal((await request<Datasets['wishlist']>('free', '/v1/sync/wishlist')).items[0].id, wishlist.id);
   });
 
   await t.test('only the owner can edit or delete a personal list', async () => {

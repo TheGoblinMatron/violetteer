@@ -22,7 +22,6 @@ import { customSession } from 'better-auth/plugins';
 import { canResetPreviewAccounts, catalogAccess } from './auth-helpers.ts';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
-import { createAuthMiddleware } from 'better-auth/api';
 import { prisma } from './prisma.ts';
 import { sendPasswordReset, sendVerificationEmail } from './email.ts';
 
@@ -92,6 +91,21 @@ export const auth = betterAuth({
   emailVerification: {
     sendOnSignUp: true,
     autoSignInAfterVerification: true,
+    // PostgreSQL creates Wishlist immediately. Provision the removable collection
+    // once, before verification succeeds, so a failed write can be retried.
+    beforeEmailVerification: async ({ id }) => {
+      await prisma.list.createMany({
+        data: [
+          {
+            userId: id,
+            name: 'My Collection',
+            description: 'African violets I currently own',
+            color: '#4CAF50',
+          },
+        ],
+        skipDuplicates: true,
+      });
+    },
     sendVerificationEmail: async ({ user, url }) => {
       const verify = new URL(url);
       const callback = new URL('/email-verified', FRONTEND_URL);
@@ -118,72 +132,4 @@ export const auth = betterAuth({
     // Revalidate revoked sessions and administrative privileges immediately.
     cookieCache: { enabled: false },
   },
-
-  // Hooks - run custom code when auth events happen
-  // Using createAuthMiddleware for the "after" hook
-  hooks: {
-    after: createAuthMiddleware(async (ctx) => {
-      // Only run after signup - create default lists for new users
-      if (ctx.path.startsWith('/sign-up')) {
-        const newSession = ctx.context.newSession;
-        if (newSession?.user?.id) {
-          await createDefaultListsForUser(newSession.user.id);
-        }
-      }
-    }),
-  },
 });
-
-/**
- * Create default lists for a new user
- *
- * Every new user gets:
- * - "My Collection" - Plants they own
- * - "Wishlist" - Plants they want
- *
- * @param {string} userId - The ID of the newly created user
- */
-async function createDefaultListsForUser(userId: string) {
-  try {
-    await prisma.list.createMany({
-      data: [
-        {
-          userId,
-          name: 'My Collection',
-          description: 'African violets I currently own',
-          color: '#4CAF50', // Green
-          isPublic: false,
-        },
-        {
-          userId,
-          name: 'Wishlist',
-          description: "Varieties I'd love to add to my collection",
-          color: '#E91E63', // Pink
-          isPublic: false,
-        },
-      ],
-    });
-    console.log(`Created default lists for user ${userId}`);
-  } catch (error) {
-    // Log but don't throw - we don't want to fail the signup
-    console.error('Error creating default lists:', error);
-  }
-}
-
-/**
- * WHAT HAPPENS WHEN A USER REGISTERS:
- *
- * 1. Better Auth receives email + password
- * 2. Password is hashed using bcrypt (you never store plain text!)
- * 3. A new User record is created in your database
- * 4. An Account record is created (links User to the "credential" provider)
- * 5. A Session record is created with a secure token
- * 6. The session token is sent to the browser as an httpOnly cookie
- *
- * WHAT HAPPENS ON EACH REQUEST:
- *
- * 1. Browser automatically sends the session cookie
- * 2. Better Auth looks up the Session in the database
- * 3. If valid and not expired, the User is attached to the request
- * 4. Your route handlers can access req.user
- */

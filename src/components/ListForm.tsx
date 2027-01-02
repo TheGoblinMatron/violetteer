@@ -43,9 +43,11 @@ function initialFields(list?: PlantList) {
 type Fields = ReturnType<typeof initialFields>;
 
 function ListFieldsForm({
+  wishlist,
   formData,
   setFormData,
 }: {
+  wishlist: boolean;
   formData: Fields;
   setFormData: (fields: Fields) => void;
 }) {
@@ -69,14 +71,20 @@ function ListFieldsForm({
         onChange={handleChange('name')}
         required
         fullWidth
-        helperText="e.g., 'Planted May 2025', 'Grooming for Show'"
-        autoFocus
+        disabled={wishlist}
+        helperText={
+          wishlist
+            ? 'Wishlist cannot be renamed or deleted.'
+            : "e.g., 'Planted May 2025', 'Grooming for Show'"
+        }
+        autoFocus={!wishlist}
       />
 
       <TextField
         label="Description (Optional)"
         value={formData.description}
         onChange={handleChange('description')}
+        autoFocus={wishlist}
         multiline
         rows={2}
         fullWidth
@@ -147,7 +155,8 @@ function Editor({
   const returnToSource = () =>
     state?.fromApp ? navigate(-1) : navigate(list ? `/list/${list.id}` : '/', { replace: true });
 
-  const canDelete = list && !list.isDefault && list.listPlants.length === 0;
+  const wishlist = list?.name === 'Wishlist';
+  const canDelete = list && !wishlist;
 
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -205,6 +214,7 @@ function Editor({
           {readOnly && <Alert severity="info">Reconnect to {list ? 'edit' : 'create'} a list.</Alert>}
           <Box component="fieldset" disabled={saving || readOnly} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
             <ListFieldsForm
+              wishlist={wishlist}
               formData={fields}
               setFormData={(next) => {
                 setFields(next);
@@ -248,7 +258,8 @@ function Editor({
             return deleted;
           }}
         >
-          Delete <strong>{list.name}</strong>? This cannot be undone.
+          Delete <strong>{list.name}</strong>? This cannot be undone. Your plants, notes and other lists will
+          be kept.
         </ConfirmDialog>
       )}
     </Container>

@@ -1,6 +1,6 @@
 # Product decision log
 
-Last reviewed: 2027-01-01
+Last reviewed: 2027-01-02
 
 | ID | Status | Decision | Rationale |
 |---|---|---|---|
@@ -40,6 +40,7 @@ Last reviewed: 2027-01-01
 | PD-034 | Decided | Return visitors to the protected page they requested after sign-in (ACC-011). | A bookmark or shared link should still reach its destination when a session expires. |
 | PD-035 | Decided | Use consistent save actions for cultivar, list and profile forms (CAT-014, COL-011, ACC-012). | People editing one field should see how to save it and whether their changes are pending, even on a phone. |
 | PD-036 | Decided | Require sign-in by default and explicitly identify public pages (ACC-011). | A new page should automatically bring visitors back after sign-in without requiring a separate return-path entry or a sign-in prompt. |
+| PD-037 | Decided | Reserve one permanent `Wishlist` per account and allow deletion of every other list, even when populated (COL-001, COL-011). | Catalog actions and offline sync need a stable wishlist. Removing a grouping must preserve the collector’s plant history. |
 
 ## Open decisions
 
