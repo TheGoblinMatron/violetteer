@@ -19,3 +19,9 @@ Sync existing personal records, private notes and retained history. Keep NOIDs p
 **Decided.** Enforce [account permissions](access-and-entitlements.md) before downloading or showing data. Normalized aliases and translations may be downloaded for CAT-007 search. Free results display only official names and registration numbers. The last verified subscription end is the offline deadline. On expiry show the free view while preserving personal data. Verify changes when connected.
 
 Explicit sign-out immediately removes personal data and local access, even offline. Keep reusable catalog records and images. Verify the next account online before use. Application checks protect the interface. The browser profile can inspect retained catalog files and search keys because there is no additional encryption.
+
+## OFF-005 — App updates
+
+**Decided.** Check for new releases in the background when opening the app, returning to it or reconnecting. Keep the last complete app available during updates and network failures. A release must pass integrity checks for all app files before activation. Preserve downloaded records and photos across releases.
+
+Untouched tabs can load the completed update automatically. After interaction or during sign-in and recovery, offer a normal reload so the grower can save work first. Never force a reload over a draft.

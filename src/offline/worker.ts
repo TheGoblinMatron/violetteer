@@ -28,12 +28,26 @@ self.addEventListener('activate', (event) => {
     })(),
   );
 });
+const shellRoute = /^\/(?:collections|settings|list\/\d+|plant\/\d+)?\/?$/;
+
+// Activation can finish before the new document listens for controllerchange.
+self.addEventListener('message', (event) => {
+  const client = event.source;
+  if (!client || !('url' in client) || !event.data?.shell || event.data.shell === SHELL) return;
+  // If storage was evicted, a reload would just fetch the same network document.
+  event.waitUntil(
+    caches.match('/index.html', { cacheName: SHELL }).then((cached) => {
+      if (cached)
+        client.postMessage({ shell: SHELL, cachedRoute: shellRoute.test(new URL(client.url).pathname) });
+    }),
+  );
+});
+
 self.addEventListener('fetch', (event) => {
   const request = event.request;
   const url = new URL(request.url);
   if (request.method !== 'GET' || url.origin !== self.location.origin) return;
-  const route = /^\/(?:collections|settings|list\/\d+|plant\/\d+)?\/?$/.test(url.pathname);
-  const key = request.mode === 'navigate' && route ? '/index.html' : url.pathname;
+  const key = request.mode === 'navigate' && shellRoute.test(url.pathname) ? '/index.html' : url.pathname;
   if (!Object.hasOwn(FILES, key)) return;
   event.respondWith(caches.open(SHELL).then(async (cache) => (await cache.match(key)) || fetch(request)));
 });

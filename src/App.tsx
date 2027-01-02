@@ -1,3 +1,4 @@
+import { ShellUpdate } from './components/ShellUpdate.tsx';
 import type { AddPlants, PlantChoice } from './components/props.ts';
 /**
  * App.tsx - Main routing component
@@ -58,6 +59,7 @@ const router = createBrowserRouter([{ path: '*', element: <AppContent /> }]);
 export default function App() {
   return (
     <DesignProvider>
+      <ShellUpdate />
       <AuthProvider>
         <RouterProvider router={router} />
       </AuthProvider>
