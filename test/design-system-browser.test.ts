@@ -1170,3 +1170,54 @@ test(
     });
   },
 );
+
+test(
+  'Azure session recovery offers interactive sign-in after one failed refresh',
+  { skip: !engine },
+  async (t) => {
+    assert.ok(engine && ['chromium', 'firefox', 'webkit'].includes(engine));
+    const browser = await createRequire(import.meta.url)('playwright-core')[engine].launch();
+    t.after(() => browser.close());
+    const page = await browser.newPage({ serviceWorkers: 'block', viewport: { width: 360, height: 720 } });
+    page.setDefaultTimeout(5000);
+    const origin = 'https://fixture.azurewebsites.net';
+    const requests: string[] = [];
+    let denied = true;
+    await page.route(
+      '**/*',
+      async (route: { request(): { url(): string }; fulfill(options: object): Promise<void> }) => {
+        const url = new URL(route.request().url());
+        if (url.origin !== origin) return route.fulfill({ status: 404 });
+        const path = url.pathname;
+        if (path === '/api/auth/get-session' || path === '/.auth/refresh') {
+          requests.push(path);
+          return route.fulfill(denied ? { status: 403, body: 'Forbidden' } : { json: null });
+        }
+        if (path === '/.auth/login/aad') {
+          assert.equal(url.searchParams.get('post_login_redirect_uri'), '/');
+          denied = false;
+          return route.fulfill({ body: 'Microsoft sign-in fixture' });
+        }
+        if (path === '/') return route.fulfill({ path: 'dist/index.html' });
+        if (/^\/assets\/[\w.-]+$/.test(path)) return route.fulfill({ path: 'dist' + path });
+        return route.fulfill({ status: 404 });
+      },
+    );
+    await page.goto(origin);
+    const login = page.getByRole('link', { name: 'Sign in with Microsoft' });
+    await login.waitFor();
+    assert.deepEqual(requests, ['/api/auth/get-session', '/.auth/refresh']);
+    for (const colorScheme of ['light', 'dark']) {
+      await page.emulateMedia({ colorScheme });
+      assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= innerWidth));
+    }
+    await page.keyboard.press('Tab');
+    assert.ok(await login.evaluate((el: HTMLElement) => el === document.activeElement));
+    await page.keyboard.press('Enter');
+    await page.getByText('Microsoft sign-in fixture').waitFor();
+    await page.goto(origin + '/#token=synthetic');
+    await page.getByRole('link', { name: 'Create a free account' }).waitFor();
+    assert.equal(page.url(), origin + '/');
+    assert.equal(await page.locator('a[href*="synthetic"]').count(), 0);
+  },
+);
