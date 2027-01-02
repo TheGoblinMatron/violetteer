@@ -100,7 +100,7 @@ jobs:
   release:
     needs: verify
     if: >-
-      github.repository == 'TheGoblinMatron/violetteer' &&
+      github.repository == 'violetteer/violetteer' &&
       github.ref == 'refs/heads/main' &&
       ((github.event_name == 'push' && vars.STAGING_ENABLED == 'true') ||
       (github.event_name == 'workflow_dispatch' && inputs.digest != '' && vars.PRODUCTION_ENABLED == 'true'))

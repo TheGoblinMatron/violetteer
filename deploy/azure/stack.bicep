@@ -22,8 +22,8 @@ param productionRehearsal bool = false
 param adminObjectId string
 param adminName string
 @description('Repository portion of the GitHub OIDC subject, including immutable IDs where enabled.')
-@allowed(['TheGoblinMatron/violetteer', 'TheGoblinMatron@147907151/violetteer@873767403'])
-param githubRepository string = 'TheGoblinMatron/violetteer'
+@allowed(['violetteer@376574086/violetteer@873767403'])
+param githubRepository string = 'violetteer@376574086/violetteer@873767403'
 param enableSite bool = false
 param useAzureMail bool = false
 @description('Create GitHub trust only after the corresponding environment has been protected.')

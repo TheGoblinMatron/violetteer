@@ -3,7 +3,7 @@
 set -euo pipefail
 cd "$(dirname "$0")/../.."
 export GITHUB_SHA=aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa GITHUB_REF=refs/heads/main
-export GITHUB_REPOSITORY=TheGoblinMatron/violetteer REGISTRY=violetfixture.azurecr.io SITE=violet-test
+export GITHUB_REPOSITORY=violetteer/violetteer REGISTRY=violetfixture.azurecr.io SITE=violet-test
 export AZURE_CLIENT_ID=test AZURE_SUBSCRIPTION_ID=test AZURE_TENANT_ID=test
 export ACTIONS_ID_TOKEN_REQUEST_TOKEN=test ACTIONS_ID_TOKEN_REQUEST_URL=https://example.invalid/
 export GITHUB_STEP_SUMMARY=/dev/null
@@ -66,7 +66,7 @@ run() {
 run
 grep -q "$DIGEST" "$log_file"
 [[ $(wc -l < "$log_file") -eq 1 ]] || exit 1
-for failure in DEFAULT_ACTION=Allow PASSED=other HEAD_SHA=other JOB=Failed JOB=Running GITHUB_REF=refs/heads/topic DIGEST=invalid; do
+for failure in GITHUB_REPOSITORY=other/violetteer DEFAULT_ACTION=Allow PASSED=other HEAD_SHA=other JOB=Failed JOB=Running GITHUB_REF=refs/heads/topic DIGEST=invalid; do
   if run "$failure"; then exit 1; fi
   [[ ! -s $log_file ]] || exit 1
 done

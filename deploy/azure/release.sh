@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Runs only inside a protected GitHub environment. No persistent cloud credentials.
 set -euo pipefail
-[[ $GITHUB_REPOSITORY == TheGoblinMatron/violetteer && $GITHUB_REF == refs/heads/main ]] || exit 1
+[[ $GITHUB_REPOSITORY == violetteer/violetteer && $GITHUB_REF == refs/heads/main ]] || exit 1
 [[ $GITHUB_SHA =~ ^[0-9a-f]{40}$ && $REGISTRY =~ ^violet[a-z0-9]+\.azurecr\.io$ && $SITE =~ ^violet-[a-z0-9]+$ ]] || exit 1
 case "$STAGE:$GITHUB_EVENT_NAME" in
   staging:push) [[ -z ${DIGEST:-} ]] || exit 1 ;;
