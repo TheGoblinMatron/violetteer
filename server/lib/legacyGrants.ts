@@ -3,7 +3,7 @@ import { timingSafeEqual } from 'node:crypto';
 import { readFile, realpath } from 'node:fs/promises';
 import { isAbsolute, relative, resolve, sep } from 'node:path';
 
-const source = 'first-class-provisional';
+export const firstClassSource = 'first-class-provisional';
 const appRoot = resolve(import.meta.dirname, '../..');
 
 function outsideApp(path: string) {
@@ -62,6 +62,11 @@ export async function redeemFirstClass(
   ) {
     return { status: 400, body: { error: 'Provide only the First Class password.' } };
   }
+  if (!path) return unavailable;
+  // A past claimant gets the same result for any password. The locked
+  // check below is still required when two first requests arrive together.
+  const previous = { where: { userId, source: firstClassSource }, select: { id: true } } as const;
+  if (await db.catalogGrant.findFirst(previous)) return alreadyClaimed;
   const startsAt = new Date();
   let accepted;
   try {
@@ -80,12 +85,11 @@ export async function redeemFirstClass(
   return db.$transaction(async (tx) => {
     // Serialize redemptions for this account without blocking other growers.
     await tx.$queryRaw`SELECT "id" FROM "User" WHERE "id" = ${userId} FOR UPDATE`;
-    const prior = await tx.catalogGrant.findFirst({ where: { userId, source }, select: { id: true } });
-    if (prior) return alreadyClaimed;
+    if (await tx.catalogGrant.findFirst(previous)) return alreadyClaimed;
     await tx.catalogGrant.create({
       data: {
         userId,
-        source,
+        source: firstClassSource,
         startsAt,
         expiresAt,
         grantedBy: 'first-class-redemption',
