@@ -76,6 +76,14 @@ app.use((_req, res, next) => {
 });
 if (hosted) app.use(azureGate(process.env));
 
+// The configured browser client must be able to read early rate and registration errors.
+app.use(
+  cors({
+    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
+    credentials: true,
+    exposedHeaders: ['Retry-After', 'X-Record-Limit'],
+  }),
+);
 const limit = createRateLimiters(hosted);
 if (hosted) {
   // Trust only the nearest App Service proxy for network limits.
@@ -121,12 +129,6 @@ const upload = multer({
   },
 });
 
-app.use(
-  cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:5173',
-    credentials: true,
-  }),
-);
 app.post('/api/auth/send-verification-email', limit.verificationEmail);
 app.use('/api/auth', limit.auth, toNodeHandler(auth));
 
