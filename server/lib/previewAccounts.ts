@@ -22,7 +22,7 @@ const emptySignup = {
   otherAffiliation: null,
   sessions: { none: {} },
   catalogGrants: { none: {} },
-  lists: { none: {} },
+  lists: { every: { name: 'Wishlist', listPlants: { none: {} } } },
   userPlants: { none: {} },
   photos: { none: {} },
   reviews: { none: {} },
@@ -63,6 +63,13 @@ export function registerPreviewAccounts(
           SELECT id FROM "User" WHERE current_database() = 'violetteer_preview'
           AND email = ${email} FOR UPDATE`;
           if (!target || target.id === actor.id || (reset && target.id !== userId)) return;
+          // Prevent a concurrent edit to the automatic list during the reset check.
+          const [untouched] = await tx.$queryRaw<{ id: number }[]>`
+            SELECT id FROM "List" WHERE "userId" = ${target.id} AND name = 'Wishlist'
+            AND "createdAt" = "updatedAt" AND NOT "isPublic" AND NOT "isDefault"
+            AND description = 'Varieties I''d love to add to my collection' AND color = '#E91E63'
+            FOR UPDATE`;
+          if (!untouched) return;
           const signup = await tx.user.findFirst({
             where: { id: target.id, email, ...emptySignup },
             select: { accounts: { select: { accountId: true, providerId: true } } },

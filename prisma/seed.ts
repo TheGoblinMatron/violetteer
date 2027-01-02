@@ -21,7 +21,6 @@ async function main() {
   await prisma.plantPhoto.deleteMany();
   await prisma.listPlant.deleteMany();
   await prisma.userPlant.deleteMany();
-  await prisma.list.deleteMany();
   await prisma.plant.deleteMany();
   await prisma.session.deleteMany();
   await prisma.account.deleteMany();
@@ -63,15 +62,8 @@ async function main() {
     },
   });
 
-  const wishlistList = await prisma.list.create({
-    data: {
-      userId: demoUser.id, // Link to the demo user
-      name: 'Wishlist',
-      description: 'Plants I want to acquire',
-      color: '#2196f3',
-      isDefault: true,
-      isPublic: false,
-    },
+  const wishlistList = await prisma.list.findUniqueOrThrow({
+    where: { userId_name: { userId: demoUser.id, name: 'Wishlist' } },
   });
 
   // Add fictional African violets

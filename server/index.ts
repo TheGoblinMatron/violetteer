@@ -1,7 +1,8 @@
+import { registerListMutations } from './lib/listMutations.ts';
 import { registerPreviewAccounts } from './lib/previewAccounts.ts';
 import { registerSync } from './lib/sync.ts';
 import type { Prisma, Review } from '@prisma/client';
-import type { AdminStats, ListFields, ProfileFields, UserPlantFields } from '../shared/api.ts';
+import type { AdminStats, ProfileFields, UserPlantFields } from '../shared/api.ts';
 import { registerNameReviewRoutes } from './lib/nameReviews.ts';
 import { firstClassSource, redeemFirstClass } from './lib/legacyGrants.ts';
 import {
@@ -839,92 +840,7 @@ app.get('/api/lists/:id', requireAuth, async (req, res) => {
   }
 });
 
-/**
- * CREATE new list
- *
- * The userId is set from the authenticated user, not from the request body.
- * This prevents users from creating lists for other users.
- */
-app.post('/api/lists', requireAuth, async (req, res) => {
-  try {
-    const { name, description, color, isPublic }: ListFields = req.body;
-    const list = await prisma.list.create({
-      data: {
-        userId: authenticatedUser(req).id, // Always use authenticated user's ID
-        name,
-        description,
-        color,
-        isPublic: isPublic || false,
-      },
-      include: { listPlants: true },
-    });
-    res.json(list);
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
-});
-
-/**
- * UPDATE list
- *
- * First verifies ownership, then updates.
- */
-app.put('/api/lists/:id', requireAuth, async (req, res) => {
-  try {
-    // Verify ownership
-    const existingList = await prisma.list.findFirst({
-      where: {
-        id: parseInt(String(req.params.id)),
-        userId: authenticatedUser(req).id,
-      },
-    });
-
-    if (!existingList) {
-      return res.status(404).json({ error: 'List not found' });
-    }
-
-    const { name, description, color, isPublic }: ListFields = req.body;
-    const list = await prisma.list.update({
-      where: { id: parseInt(String(req.params.id)) },
-      data: { name, description, color, isPublic },
-    });
-    res.json(list);
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
-});
-
-/**
- * DELETE list
- *
- * Only allows deleting lists you own, and not default lists.
- */
-app.delete('/api/lists/:id', requireAuth, async (req, res) => {
-  try {
-    // Verify ownership and not default
-    const existingList = await prisma.list.findFirst({
-      where: {
-        id: parseInt(String(req.params.id)),
-        userId: authenticatedUser(req).id,
-      },
-    });
-
-    if (!existingList) {
-      return res.status(404).json({ error: 'List not found' });
-    }
-
-    if (existingList.isDefault) {
-      return res.status(400).json({ error: 'Cannot delete default lists' });
-    }
-
-    await prisma.list.delete({
-      where: { id: parseInt(String(req.params.id)) },
-    });
-    res.json({ message: 'List deleted' });
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
-});
+registerListMutations(app, prisma, requireAuth);
 
 // ===== LIST PLANTS =====
 // Managing plants within lists - all require auth and ownership verification

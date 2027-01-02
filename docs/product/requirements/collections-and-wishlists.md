@@ -1,7 +1,7 @@
 # Collections and wishlists
 
 Status: **Core direction decided; details remain open**  
-Last reviewed: 2026-08-18
+Last reviewed: 2027-01-02
 
 ## User outcome
 
@@ -11,7 +11,7 @@ A casual collector can quickly record whether they own or want a cultivar. A pow
 
 ### COL-001 — Default lists
 
-**Decided.** Every new account must automatically receive `My Collection` and `My Wishlist`.
+**Decided.** Every new account must automatically receive `My Collection` and `Wishlist`. Every account must retain exactly one `Wishlist`. Its name and owner are fixed. Users may change its description, color and visibility.
 
 ### COL-002 — Catalog-linked and self-defined plants
 
@@ -58,7 +58,7 @@ Self-defined plants must not become globally searchable cultivars merely because
 
 ### COL-011 — List creation and editing
 
-**Decided.** Keep Cancel and the primary action (Create List or Save Changes) visible while scrolling. Show when list settings differ from their initial values, warn before leaving unsaved edits and retain the draft after a failed save. Keep deletion separate from these actions.
+**Decided.** Keep Cancel and the primary action (Create List or Save Changes) visible while scrolling. Show when list settings differ from their initial values, warn before leaving unsaved edits and retain the draft after a failed save. Keep deletion separate from these actions. Owners may delete any list except `Wishlist`, including a populated `My Collection`. Remove its memberships atomically and preserve personal plants, notes, history and all other lists.
 
 ## Core acceptance journey
 

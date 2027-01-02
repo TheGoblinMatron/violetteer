@@ -813,7 +813,7 @@ test(
         await page.waitForURL(origin + '/list/1/edit');
         await page.getByRole('heading', { name: 'Edit List' }).waitFor();
         assert.equal(await page.getByRole('dialog').count(), 0);
-        assert.equal(await remove.count(), 0);
+        assert.ok(await remove.isEnabled());
         assert.equal(await title.inputValue(), 'Collection');
         assert.ok(await title.evaluate((el: HTMLElement) => el === document.activeElement));
         assert.ok(await save.isDisabled());
@@ -882,9 +882,42 @@ test(
         await page.waitForURL(origin + '/');
         assert.equal(await page.getByRole('tab', { name: 'Summer' }).count(), 0);
         assert.equal(deletes, 2);
+        app.delete('/api/lists/1', (_req, res) => res.json({ message: 'Deleted' }));
+        await page.goto(origin + '/list/1/edit');
+        await remove.click();
+        await dialog.waitFor();
+        assert.match(await dialog.innerText(), /plants, notes and other lists will be kept/);
+        await confirm.click();
+        await page.waitForURL(origin + '/');
+        assert.equal(await page.getByRole('tab', { name: 'Collection', exact: true }).count(), 0);
         await page.goto(origin + '/list/999/edit');
         await page.getByText('List not found').waitFor();
         assert.equal(await title.count(), 0);
+      });
+
+      await t.test('Wishlist settings protect its identity and focus the description', async () => {
+        lists.push({ id: 10, name: 'Wishlist', listPlants: [] });
+        for (const width of [320, 1280]) {
+          await page.setViewportSize({ width, height: 850 });
+          await page.emulateMedia({ colorScheme: width === 320 ? 'dark' : 'light' });
+          await page.goto(origin + '/list/10/edit');
+          const title = page.getByRole('textbox', { name: 'List Name' });
+          assert.ok(await title.isDisabled());
+          assert.equal(await page.getByRole('button', { name: 'Delete List' }).count(), 0);
+          const description = page.getByLabel('Description (Optional)');
+          await page.locator('textarea:focus').waitFor();
+          await page.keyboard.type('Future');
+          assert.equal(await description.inputValue(), 'Future');
+          await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab');
+          assert.ok(
+            await page.getByRole('switch').evaluate((el: HTMLElement) => el === document.activeElement),
+          );
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+          await cancel.click();
+          await page.getByRole('button', { name: 'Discard changes' }).click();
+          await page.waitForURL(origin + '/list/10');
+        }
+        lists.pop();
       });
 
       await t.test('catalog deletion requires confirmation and allows retry', async () => {

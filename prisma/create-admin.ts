@@ -28,7 +28,6 @@ async function createAdmin() {
     console.log('Admin user already exists, deleting and recreating...');
     await prisma.account.deleteMany({ where: { userId: existing.id } });
     await prisma.listPlant.deleteMany({ where: { list: { userId: existing.id } } });
-    await prisma.list.deleteMany({ where: { userId: existing.id } });
     await prisma.user.delete({ where: { id: existing.id } });
   }
 
@@ -56,10 +55,7 @@ async function createAdmin() {
 
   // Create default lists
   await prisma.list.createMany({
-    data: [
-      { userId: user.id, name: 'My Collection', color: '#4CAF50', isDefault: true },
-      { userId: user.id, name: 'Wishlist', color: '#E91E63', isDefault: true },
-    ],
+    data: [{ userId: user.id, name: 'My Collection', color: '#4CAF50', isDefault: true }],
   });
 
   console.log('✓ Created admin user:');

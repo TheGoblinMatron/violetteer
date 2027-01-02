@@ -19,7 +19,6 @@ async function createAdmin() {
     await prisma.session.deleteMany({ where: { userId: existing.id } });
     await prisma.account.deleteMany({ where: { userId: existing.id } });
     await prisma.listPlant.deleteMany({ where: { list: { userId: existing.id } } });
-    await prisma.list.deleteMany({ where: { userId: existing.id } });
     await prisma.user.delete({ where: { id: existing.id } });
   }
 
