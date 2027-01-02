@@ -1,7 +1,17 @@
 import type { PlantList, ListEntry, CatalogPlant } from '../../shared/api.ts';
-import type { ListActions, UserPlants, CreateCustomPlant } from './props.ts';
+import type { ListActions, UserPlants, AddPlants } from './props.ts';
 // ListView.tsx - Display plants in a specific list
-import { Container, Typography, Box, IconButton, TextField, Button, Chip } from '../design-system/index.ts';
+import pottedViolet from '../assets/potted-violet.svg';
+import {
+  EmptyState,
+  Container,
+  Typography,
+  Box,
+  IconButton,
+  TextField,
+  Button,
+  Chip,
+} from '../design-system/index.ts';
 import { Close, Edit, Save, Cancel, Public, Lock, Settings, Add, Print } from '../design-system/icons.ts';
 import { useAuth } from '../context/useAuth.ts';
 import { useState } from 'react';
@@ -15,16 +25,19 @@ export default function ListView({
   allPlants,
   onRemoveFromList,
   onUpdateUserPlant,
-  onAddToList,
-  onCreateCustomPlant,
+  allPlantsError,
+  fetchAllPlants,
+  onAddPlants,
   lists,
   allPlantsLoading,
-}: ListActions & {
+}: Omit<ListActions, 'onAddToList'> & {
+  allPlantsError: boolean;
+  fetchAllPlants: () => Promise<void>;
   list: PlantList;
   allPlants: CatalogPlant[];
   allPlantsLoading: boolean;
   onUpdateUserPlant: UserPlants['updateUserPlant'];
-  onCreateCustomPlant: CreateCustomPlant;
+  onAddPlants: AddPlants;
 }) {
   const { fullCatalog, readOnly } = useAuth();
   const [editingNotes, setEditingNotes] = useState<Record<number, boolean>>({});
@@ -70,69 +83,36 @@ export default function ListView({
     setShowAddPlantDialog(true);
   };
 
-  if (list.listPlants.length === 0) {
-    return (
-      <Container maxWidth="lg">
-        <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
-          <Box>
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
-              <Typography variant="h5" color="text.secondary">
-                {list.name}
-              </Typography>
-              <Chip
-                icon={list.isPublic ? <Public fontSize="small" /> : <Lock fontSize="small" />}
-                label={list.isPublic ? 'Public' : 'Private'}
-                size="small"
-                variant="outlined"
-                color={list.isPublic ? 'primary' : 'default'}
-              />
-              <IconButton size="small" disabled={readOnly} onClick={editList} title="Edit list settings">
-                <Settings fontSize="small" />
-              </IconButton>
-            </Box>
-            {list.description && (
-              <Typography variant="body2" color="text.secondary">
-                {list.description}
-              </Typography>
-            )}
-          </Box>
-
-          <Button
-            variant="contained"
-            color="success"
-            startIcon={<Add />}
-            disabled={readOnly}
-            onClick={handleAddPlantClick}
-          >
-            Add Plants
-          </Button>
-        </Box>
-
-        <Typography variant="body1" color="text.secondary">
-          This list is empty. Add some plants to get started!
-        </Typography>
-
-        {/* Add Plant Dialog */}
-        <AddPlantToListDialog
-          open={showAddPlantDialog}
-          listId={list.id}
-          allPlants={allPlants}
-          allPlantsLoading={allPlantsLoading}
-          onClose={() => setShowAddPlantDialog(false)}
-          onAddExisting={onAddToList}
-          onCreateNew={onCreateCustomPlant}
-        />
-      </Container>
-    );
-  }
+  const empty = list.listPlants.length === 0;
+  const addButton = (
+    <Button
+      variant="contained"
+      color="success"
+      startIcon={<Add />}
+      disabled={readOnly}
+      onClick={handleAddPlantClick}
+    >
+      Add Plants
+    </Button>
+  );
 
   return (
     <Container maxWidth="lg">
-      <Box sx={{ mb: 3, display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start' }}>
+      <Box
+        sx={{
+          mb: 3,
+          display: 'flex',
+          justifyContent: 'space-between',
+          alignItems: 'flex-start',
+          flexWrap: 'wrap',
+          gap: 1,
+        }}
+      >
         <Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', gap: 2, mb: 1 }}>
-            <Typography variant="h5" color="text.secondary">
-              {list.name} ({list.listPlants.length})
+          <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 1 }}>
+            <Typography component="h1" variant="h5" sx={{ overflowWrap: 'anywhere' }} color="text.secondary">
+              {list.name}
+              {!empty && ` (${list.listPlants.length})`}
             </Typography>
             <Chip
               icon={list.isPublic ? <Public fontSize="small" /> : <Lock fontSize="small" />}
@@ -152,30 +132,31 @@ export default function ListView({
           )}
         </Box>
 
-        <Box sx={{ display: 'flex', gap: 1 }}>
-          {fullCatalog && (
-            <Button
-              variant="outlined"
-              startIcon={<Print />}
-              disabled={readOnly}
-              onClick={() => setShowPrintDialog(true)}
-            >
-              Print Labels
-            </Button>
-          )}
-          <Button
-            variant="contained"
-            color="success"
-            startIcon={<Add />}
-            disabled={readOnly}
-            onClick={handleAddPlantClick}
-          >
-            Add Plants
-          </Button>
-        </Box>
+        {!empty && (
+          <Box sx={{ display: 'flex', gap: 1 }}>
+            {fullCatalog && (
+              <Button
+                variant="outlined"
+                startIcon={<Print />}
+                disabled={readOnly}
+                onClick={() => setShowPrintDialog(true)}
+              >
+                Print Labels
+              </Button>
+            )}
+            {addButton}
+          </Box>
+        )}
       </Box>
-
-      <div className="plant-grid personal-grid">
+      {empty && (
+        <EmptyState
+          illustration={pottedViolet}
+          title="Add your first plant"
+          description="Find an African violet in the catalog or give an unidentified plant a name of your own."
+          action={addButton}
+        />
+      )}
+      <div className={empty ? undefined : 'plant-grid personal-grid'}>
         {list.listPlants.map((listPlant) => {
           const getPlantDisplay = (lp: ListEntry) =>
             lp.userPlant.catalogPlant ?? {
@@ -267,16 +248,17 @@ export default function ListView({
       {/* Add Plant Dialog */}
       <AddPlantToListDialog
         open={showAddPlantDialog}
-        listId={list.id}
+        list={list}
+        allPlantsError={allPlantsError}
+        fetchAllPlants={fetchAllPlants}
         allPlants={allPlants}
         allPlantsLoading={allPlantsLoading}
         onClose={() => setShowAddPlantDialog(false)}
-        onAddExisting={onAddToList}
-        onCreateNew={onCreateCustomPlant}
+        onAddPlants={onAddPlants}
       />
 
       {/* Print Labels Dialog */}
-      {fullCatalog && (
+      {!empty && fullCatalog && (
         <PrintLabelsDialog
           open={showPrintDialog}
           onClose={() => setShowPrintDialog(false)}

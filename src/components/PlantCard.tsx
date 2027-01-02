@@ -1,26 +1,10 @@
 import { useAuth } from '../context/useAuth.ts';
-import { useThumbnail } from '../offline/useThumbnail.ts';
-import type { PlantDisplay, Photo } from '../../shared/api.ts';
+import PlantPhoto from './PlantPhoto.tsx';
+import type { PlantDisplay } from '../../shared/api.ts';
 import { namesFor, nameLabel, searchKey, matchName } from '../../shared/cultivarNames.ts';
-import { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { IconButton } from '../design-system/index.ts';
 import { CheckCircle, AddCircleOutlined, Favorite, FavoriteBorder, Close } from '../design-system/icons.ts';
-
-function PlantPhoto({ photo }: { photo?: Photo | null }) {
-  const src = useThumbnail(photo);
-  const [failedSource, setFailedSource] = useState<string | null>(null);
-
-  return (
-    <div className="plant-photo">
-      {src && failedSource !== src ? (
-        <img src={src} alt="" loading="lazy" onError={() => setFailedSource(src)} />
-      ) : (
-        <span className="missing-photo">No photo</span>
-      )}
-    </div>
-  );
-}
 
 export default function PlantCard({
   plant,

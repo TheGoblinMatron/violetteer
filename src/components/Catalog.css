@@ -194,27 +194,16 @@
   width: 11px;
   height: 11px;
 }
-.plant-sort {
-  position: relative;
-}
-.plant-sort svg {
-  position: absolute;
-  right: 6px;
-  top: 7px;
-  pointer-events: none;
-}
-.plant-sort select,
 .view-controls {
   border: 1px solid var(--stroke);
   border-radius: 8px;
   background: var(--surface);
   color: var(--ink);
 }
-.plant-sort select {
+select.plant-sort {
   height: 34px;
-  appearance: none;
-  padding: 0 26px 0 10px;
-  cursor: pointer;
+  padding: 0 28px 0 10px;
+  background-position: right 5px center;
   font-size: 0.85rem;
 }
 .view-controls {
@@ -348,9 +337,16 @@ a.plant-link:hover .plant-photo {
   width: 64px;
   flex: none;
 }
+.plant-photo-compact {
+  width: 40px;
+  height: 40px;
+  flex: none;
+}
+.plant-photo-compact .missing-photo,
 .plant-list .missing-photo {
   font-size: 0;
 }
+.plant-photo-compact .missing-photo::before,
 .plant-list .missing-photo::before {
   width: 32px;
   height: 32px;
@@ -430,7 +426,7 @@ a.plant-link:hover .plant-photo {
   .applied-filters {
     order: 1;
   }
-  .plant-sort select {
+  select.plant-sort {
     width: 112px;
     padding-left: 6px;
     font-size: 0.8rem;

@@ -5,7 +5,7 @@ import type { PlantList, ListFields } from '../../shared/api.ts';
  * After the UserPlant refactor, lists contain UserPlant records rather than
  * Plant records directly. Key changes from the old version:
  *
- * - addUserPlantToList(listId, userPlantId) — replaces addToList
+ * - linkUserPlant(listId, userPlantId) — refresh lists once after a batch
  * - removeUserPlantFromList(listId, userPlantId) — replaces removeFromList
  * - updateNotes is removed — notes now live on UserPlant (use useUserPlants.updateUserPlant)
  * - getListsForPlant(catalogPlantId) still works but now looks through userPlant.catalogPlantId
@@ -104,13 +104,13 @@ export function useLists() {
    * @param {number} listId
    * @param {number} userPlantId — the UserPlant.id (not a catalog Plant.id)
    */
-  const addUserPlantToList = async (listId: number, userPlantId: number) => {
+  const linkUserPlant = async (listId: number, userPlantId: number) => {
     try {
       const response = await catalogFetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
         method: 'POST',
       });
       if (!response.ok) return false;
-      await fetchLists();
+      revision.current++;
       return true;
     } catch (error) {
       console.error('Error adding UserPlant to list:', error);
@@ -166,7 +166,7 @@ export function useLists() {
     createList,
     updateList,
     deleteList,
-    addUserPlantToList,
+    linkUserPlant,
     removeUserPlantFromList,
     getListsForPlant,
     getListPlantForCatalogPlant,
