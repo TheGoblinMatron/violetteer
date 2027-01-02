@@ -58,6 +58,7 @@ model User {
   // Better Auth relations
   sessions Session[]
   accounts Account[]
+  passkeys Passkey[]
 
   // Your app's relations - connect users to their data
   lists      List[]
@@ -411,4 +412,21 @@ model MailAttempt {
   kind String
   createdAt DateTime @default(now())
   @@index([createdAt])
+}
+
+model Passkey {
+  id           String   @id
+  name         String?
+  publicKey    String
+  userId       String
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  credentialID String   @unique
+  counter      Int
+  deviceType   String
+  backedUp     Boolean
+  transports   String?
+  createdAt    DateTime?
+  aaguid       String?
+
+  @@index([userId])
 }

@@ -7,40 +7,47 @@ import {
   useCallback,
   useEffect,
   useSyncExternalStore,
-  useRef,
   useState,
+  useLayoutEffect,
+  useRef,
 } from 'react';
 import { emailCallback } from '../lib/auth-navigation.ts';
-import { sessionDeadline } from '../lib/catalog-session.ts';
-import { useSession, signIn, signUp, signOut } from '../lib/auth-client.ts';
+import { useSessionMonitor } from './useSessionMonitor.ts';
+import { signIn, signUp, signOut } from '../lib/auth-client.ts';
 
 // Create the context with null as default (will be set by Provider)
 export const AuthContext = createContext<ReturnType<typeof useAuthValue>['value'] | null>(null);
 
 export function useAuthValue() {
-  // useSession is a Better Auth hook that:
-  // - Returns current session data if logged in
-  // - Returns null if not logged in
-  // - Handles loading state while checking
-  const { data: remote, isPending, error, refetch } = useSession();
   const [limitNotice, setLimitNotice] = useState<{ scope: string; message: string }>();
-  const [checking, setChecking] = useState(false);
-  const refreshing = useRef(false);
   const offline = useSyncExternalStore(subscribe, getStatus);
-  const unavailable = isPending || (error && ![401, 403].includes(error.status));
+  const {
+    remote,
+    error,
+    isPending,
+    isRefetching,
+    unavailable,
+    failure,
+    forbidden,
+    unauthorized,
+    denied,
+    timedOut,
+    refresh,
+    invalidate,
+  } = useSessionMonitor(offline.online, offline.signedOut);
   const cached = offline.meta;
   const session =
-    offline.signedOut || (!unavailable && error)
+    offline.signedOut || denied || forbidden || unauthorized
       ? null
-      : unavailable && cached
-        ? {
-            user: { id: cached.account, name: 'Collector', email: '', isAdmin: false },
-            session: undefined,
-            catalog: cached,
-          }
-        : remote;
+      : (remote ??
+        (unavailable && cached
+          ? {
+              user: { id: cached.account, name: 'Collector', email: '', isAdmin: false },
+              session: undefined,
+              catalog: cached,
+            }
+          : null));
   const account = session?.user.id;
-  const deadline = session?.session ? sessionDeadline(remote) : Infinity;
   const [expired, setExpired] = useState<string | Date | null>(null);
   const grant = session?.catalog?.expiresAt;
   const fullCatalog =
@@ -49,35 +56,20 @@ export function useAuthValue() {
     grant !== expired &&
     (session.session ? true : offline.full);
   const scope = session?.session ? `${session.session.id}/${fullCatalog}` : 'guest';
-  const readOnly = !offline.online || !session?.session || Boolean(error);
+  const readOnly = !offline.online || !session?.session || unavailable;
   const reader = cached?.account === account && offline.full === fullCatalog ? offline.read : null;
-  const loading = !offline.signedOut && (offline.loading || (isPending && !reader));
-
-  // Drop the old tree while revalidating an expired or mismatched session.
-  const revalidate = useCallback(async () => {
-    if (refreshing.current) return;
-    refreshing.current = true;
-    setChecking(true);
-    try {
-      await refetch();
-    } finally {
-      refreshing.current = false;
-      setChecking(false);
-    }
-  }, [refetch]);
-
-  // Polling and Better Auth's focus refresh handle early revocations and new
-  // grants. Clear an open page at the known deadline even without interaction.
-  useEffect(() => {
-    const delay = deadline - Date.now();
-    if (!Number.isFinite(delay)) return;
-    const timer = setTimeout(revalidate, Math.min(2147483647, Math.max(0, delay) + 10));
-    return () => clearTimeout(timer);
-  }, [deadline, revalidate]);
+  // A background check must not unmount a verified guest's sign-in form.
+  // Only a confirmed guest response can enable this startup exception.
+  const [guestReady, setGuestReady] = useState(false);
+  if (!isPending && !isRefetching && (!error || forbidden || unauthorized)) {
+    const guest = !session && !forbidden;
+    if (guestReady !== guest) setGuestReady(guest);
+  }
+  const loading = !offline.signedOut && (offline.loading || (isPending && !reader && !guestReady));
 
   useEffect(() => {
-    if (!offline.signedOut && !unavailable && !offline.loading) connect(error ? null : remote, revalidate);
-  }, [remote, error, unavailable, offline.loading, offline.signedOut, revalidate]);
+    if (!offline.signedOut && !unavailable && !offline.loading && !isRefetching) connect(remote, invalidate);
+  }, [remote, unavailable, offline.loading, offline.signedOut, isRefetching, invalidate]);
 
   useEffect(() => {
     if (!fullCatalog || !grant) return;
@@ -86,6 +78,7 @@ export function useAuthValue() {
       if (expiry <= Date.now()) {
         setExpired(grant);
         if (offline.full) restrict();
+        if (session?.session) void refresh();
       }
     };
     const timer = setInterval(check, 30000);
@@ -96,12 +89,7 @@ export function useAuthValue() {
       clearTimeout(exact);
       window.removeEventListener('focus', check);
     };
-  }, [offline.full, fullCatalog, grant]);
-
-  useEffect(() => {
-    window.addEventListener('online', revalidate);
-    return () => window.removeEventListener('online', revalidate);
-  }, [revalidate]);
+  }, [offline.full, fullCatalog, grant, session?.session, refresh]);
 
   useEffect(() => {
     if (!offline.signedOut) return;
@@ -114,7 +102,7 @@ export function useAuthValue() {
       try {
         const result = await signOut();
         if (!result.error) {
-          await refetch();
+          await refresh();
           if (!cancelled) allowLogin();
           return;
         }
@@ -131,7 +119,17 @@ export function useAuthValue() {
       cancelled = true;
       clearTimeout(retry);
     };
-  }, [offline.online, offline.signedOut, refetch]);
+  }, [offline.online, offline.signedOut, refresh]);
+
+  // A connectivity change must not trigger every mounted view to reload
+  // and discard its results. Check permission at the point of dispatch.
+  const networkScope = useRef<string | null>(null);
+  useLayoutEffect(() => {
+    networkScope.current = readOnly ? null : scope;
+    return () => {
+      networkScope.current = null;
+    };
+  }, [readOnly, scope]);
 
   const catalogFetch = useCallback(
     async (
@@ -148,7 +146,7 @@ export function useAuthValue() {
         const local = latest.read(url);
         if (local) return local;
       }
-      if (readOnly) return new Response(null, { status: 503 });
+      if (networkScope.current !== scope) return new Response(null, { status: 503 });
       const response = await fetch(url, {
         ...options,
         credentials: 'include',
@@ -159,7 +157,7 @@ export function useAuthValue() {
       const scopeConflict =
         response.status === 409 && response.headers.get('X-Catalog-Conflict') !== 'review';
       if (response.status === 401 || scopeConflict) {
-        await revalidate();
+        await invalidate();
       }
       if (write && !inlineLimits && (response.headers.has('X-Record-Limit') || response.status === 429)) {
         const body = await response
@@ -171,10 +169,16 @@ export function useAuthValue() {
       if (write && response.ok) await sync(true);
       return response;
     },
-    [scope, revalidate, reader, readOnly, account, fullCatalog],
+    [scope, invalidate, reader, account, fullCatalog],
   );
 
   // Wrapper functions for signing in/out with better error handling
+  const signInWithPasskey = async () => {
+    if (offline.signedOut) throw new Error('Reconnect to finish signing out first.');
+    const result = await signIn.passkey();
+    if (result.error) throw new Error('Passkey sign-in didn’t finish. Try again or use your password.');
+  };
+
   const handleSignIn = async (email: string, password: string) => {
     if (offline.signedOut) throw new Error('Reconnect to finish signing out first.');
     let retryMs: number = rateLimits.failedSignIns.windowMs;
@@ -212,22 +216,13 @@ export function useAuthValue() {
     return result.data;
   };
 
-  const handleSignOut = async () => {
-    if (offline.preference) {
-      await configure(null, null, 'logout');
-      return;
-    }
-    setChecking(true);
-    try {
-      await signOut();
-      await refetch();
-    } finally {
-      setChecking(false);
-    }
-  };
+  // Clear local access immediately even when the server cannot be reached.
+  const handleSignOut = async () => configure(null, null, 'logout');
 
   // The value object that will be available to all consumers
   const value = {
+    limitNotice: limitNotice?.scope === scope ? limitNotice.message : '',
+    clearLimitNotice: () => setLimitNotice(undefined),
     // User data (null if not logged in)
     user: session?.user ?? null,
 
@@ -248,22 +243,25 @@ export function useAuthValue() {
     catalogExpiresAt: grant,
     canResetPreviewAccounts: !readOnly && remote?.canResetPreviewAccounts === true,
     firstClassClaimsEnabled: !readOnly && remote?.firstClassClaimsEnabled === true,
-    refreshSession: revalidate,
+    refreshSession: refresh,
+    connection: failure && !offline.signedOut ? failure : null,
+    retrying: isRefetching,
 
     // Auth functions
     signIn: handleSignIn,
+    signInWithPasskey,
     signUp: handleSignUp,
     signOut: handleSignOut,
   };
 
   return {
-    limitNotice: limitNotice?.scope === scope ? limitNotice.message : '',
-    clearLimitNotice: () => setLimitNotice(undefined),
-    checking: checking && !reader,
-    isPending: loading,
-    error: !reader && !offline.signedOut && error,
-    revalidate,
-    scope: (session?.session?.id || account) + '/' + fullCatalog,
+    isPending: loading && !failure,
+    blocked:
+      !offline.signedOut &&
+      !session &&
+      (forbidden || (!guestReady && !timedOut && (failure || (error && !unauthorized)))),
+    forbidden,
+    scope: (session?.session?.id || account) + '/' + fullCatalog + '/' + Boolean(session?.user.isAdmin),
     value,
   };
 }

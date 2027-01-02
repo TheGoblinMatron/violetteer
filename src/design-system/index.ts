@@ -37,7 +37,6 @@ export { default as Paper } from '@mui/material/Paper';
 export { default as Popover } from '@mui/material/Popover';
 export { default as Radio } from '@mui/material/Radio';
 export { default as RadioGroup } from '@mui/material/RadioGroup';
-export { default as Snackbar } from '@mui/material/Snackbar';
 export { default as Stack } from '@mui/material/Stack';
 export { default as Switch } from '@mui/material/Switch';
 export { default as Tab } from '@mui/material/Tab';

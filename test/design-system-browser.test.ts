@@ -846,6 +846,7 @@ test(
       });
 
       await t.test('profile changes stay visible through retries and reset after saving', async () => {
+        app.get('/api/auth/passkey/list-user-passkeys', (_req, res) => res.json([]));
         const profile = { displayName: 'Grower', username: 'grower' };
         app.get('/api/users/me', (_req, res) => res.json(profile));
         let inventoryStatus = 'error';
@@ -905,7 +906,13 @@ test(
         await page.getByText('Try saving again.').waitFor();
         assert.equal(await displayName.inputValue(), 'New grower');
         await save.click();
-        await page.getByText('Profile saved successfully!').waitFor();
+        const confirmation = page.getByRole('status').filter({ hasText: 'Profile saved.' });
+        await confirmation.waitFor();
+        const header = await page.getByRole('banner').boundingBox();
+        const notice = await confirmation.boundingBox();
+        assert.ok(header && notice && notice.y >= header.y + header.height);
+        await page.getByRole('button', { name: 'Dismiss notification' }).click();
+        await confirmation.waitFor({ state: 'hidden' });
         assert.ok(await save.isDisabled());
         await displayName.fill('Second draft');
         await cancel.click();

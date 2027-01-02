@@ -11,14 +11,27 @@ import { afterAuth, authLink } from '../lib/auth-navigation.ts';
 
 export default function AuthPage({ register = false }: { register?: boolean }) {
   const location = useLocation();
-  const { isAuthenticated, signIn, signUp } = useAuth();
+  const { isAuthenticated, signIn, signInWithPasskey, signUp } = useAuth();
   const [error, setError] = useState('');
-  const [loading, setLoading] = useState(false);
   const { seconds, start } = useRetryCountdown();
+  const [pending, setPending] = useState<'password' | 'passkey' | null>(null);
+  const loading = pending !== null;
   const navigate = useNavigate();
 
   // AuthProvider remounts the router when the session changes.
   if (isAuthenticated) return <Navigate replace to={afterAuth(location)} />;
+
+  async function handlePasskey() {
+    setError('');
+    setPending('passkey');
+    try {
+      await signInWithPasskey();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Passkey sign-in failed. Try your password.');
+    } finally {
+      setPending(null);
+    }
+  }
 
   async function handleSubmit(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -27,7 +40,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
     const email = String(fields.get('email')).trim();
     const password = String(fields.get('password'));
     setError('');
-    setLoading(true);
+    setPending('password');
     try {
       if (register) {
         const name = String(fields.get('name')).trim();
@@ -42,7 +55,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
     } catch (err) {
       setError((err instanceof Error && err.message) || 'Something went wrong. Please try again.');
     } finally {
-      setLoading(false);
+      setPending(null);
     }
   }
 
@@ -103,10 +116,15 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
               ? loading
                 ? 'Creating account…'
                 : 'Create account'
-              : loading
+              : pending === 'password'
                 ? 'Signing in…'
                 : 'Sign in'}
           </Button>
+          {!register && window.PublicKeyCredential && (
+            <Button size="large" variant="outlined" type="button" disabled={loading} onClick={handlePasskey}>
+              {pending === 'passkey' ? 'Waiting for your device…' : 'Sign in with a passkey'}
+            </Button>
+          )}
           <div className="auth-switch">
             {register ? 'Already have an account?' : 'New to Violetteer?'}{' '}
             <Link replace to={authLink(register ? 'login' : 'register', location)}>

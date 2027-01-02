@@ -61,3 +61,35 @@ test(
     assert.equal(await prisma.catalogGrant.count({ where: { revokedAt: null } }), 0);
   },
 );
+
+test('invalid session payloads are temporary failures and only probes observe the cooldown', async (t) => {
+  const origin = 'https://fixture.invalid';
+  Object.defineProperty(globalThis, 'window', { configurable: true, value: { location: { origin } } });
+  t.after(() => {
+    Reflect.deleteProperty(globalThis, 'window');
+  });
+  const url = origin + '/api/auth/get-session';
+  let now = Date.now();
+  t.mock.method(Date, 'now', () => now);
+  let count = 0;
+  let result = new Response('<html>Sign in to Wi-Fi</html>');
+  t.mock.method(globalThis, 'fetch', async () => {
+    count++;
+    return result.clone();
+  });
+  assert.equal((await sessionFetch(url)).status, 502);
+  result = Response.json({ user: { id: 'fixture' }, session: { id: 'incomplete' } });
+  assert.equal((await sessionFetch(url)).status, 502);
+  result = new Response('null');
+  assert.equal((await sessionFetch(url)).status, 200);
+  result = new Response(null, { status: 503, headers: { 'Retry-After': '20' } });
+  assert.equal((await sessionFetch(url)).status, 503);
+  result = Response.json(null);
+  assert.equal((await sessionFetch(url)).status, 429);
+  assert.equal(count, 4);
+  await sessionFetch(origin + '/api/auth/sign-out', { method: 'POST' });
+  assert.equal(count, 5);
+  now += 20000;
+  assert.equal((await sessionFetch(url)).status, 200);
+  assert.equal(count, 6);
+});

@@ -1,7 +1,7 @@
 # Access and entitlements
 
 Status: **Initial consumer policy decided**  
-Last reviewed: 2027-01-01
+Last reviewed: 2027-01-02
 
 ## Model
 
@@ -107,6 +107,16 @@ Show usage in Settings and warn at 80% of either limit. Block uploads that would
 When sign-in or a collection save is throttled, show one inline countdown and keep entered values editable. Prevent resubmission until the wait expires. Never retry automatically or persist a password for this purpose.
 
 Verified administrators can pause and resume new registrations without interrupting existing sign-ins. They can suspend and restore non-administrator accounts. Record each change with actor, time and affected account when applicable. Suspension revokes sessions and prevents new ones. Preserve personal records and require a fresh sign-in after restoration. See the [operating guide](../../storage-and-rate-limits.md).
+
+### ACC-015 — Optional passkeys
+
+**Decided.** Any signed-in grower can add and remove passkeys in Settings. Require a recent sign-in to register a passkey and device verification to register or sign in with one. Passkey sign-in opens the same account and follows ACC-011. Email and password sign-in and password recovery remain available to everyone, including administrators. Enrollment is optional and does not change access or require a second step after a password.
+
+### ACC-016 — Recover interrupted session checks
+
+**Decided.** Session checks have a separate request budget from sign-in. Retry temporary failures automatically and respect server cooldowns. Preserve open drafts and the current page while the same verified session and permissions remain valid. Pause changes and administrative actions until verification succeeds. Show a persistent notice for sustained interruptions and a recovery screen on startup when there is no usable session or [offline copy](offline-access.md). Never replay a submission.
+
+Clear private views on confirmed loss of access or account change. Preserve the intended destination for sign-in under ACC-011. A failed check never extends session or subscription deadlines. OFF-002 and OFF-004 still govern downloaded records.
 
 ## Legacy distinction
 

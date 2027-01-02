@@ -37,7 +37,15 @@ test('network, tester and account limits use independent counters', async (t) =>
     await response.body?.cancel();
     return response;
   };
-  for (const key of ['verificationEmail', 'auth', 'firstClassClaims', 'hosted'] as const) {
+  for (const key of [
+    'verificationEmail',
+    'sessionChecks',
+    'passkeyLogin',
+    'passkeyManagement',
+    'auth',
+    'firstClassClaims',
+    'hosted',
+  ] as const) {
     for (let i = 0; i < rateLimits[key].limit; i++) assert.equal((await request(key)).status, 204, key);
     const blocked = await request(key, 'first', '192.0.2.2');
     assert.equal(blocked.status, 429, key);

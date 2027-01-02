@@ -1,6 +1,7 @@
+import { useNotification } from '../design-system/useNotification.tsx';
 import type { CatalogPlant } from '../../shared/api.ts';
 import { useState } from 'react';
-import { Button, IconButton, Snackbar, Tooltip } from '../design-system/index.ts';
+import { Button, IconButton, Tooltip } from '../design-system/index.ts';
 import { LocalOfferOutlined, ContentCopyRounded, OpenInNewRounded } from '../design-system/icons.ts';
 import { nameLabel, namesFor } from '../../shared/cultivarNames.ts';
 import PrintLabelsDialog from './PrintLabelsDialog.tsx';
@@ -9,7 +10,7 @@ import './CultivarNames.css';
 export default function CultivarNames({ plant }: { plant: CatalogPlant }) {
   const { listing, additional } = namesFor(plant);
   const [preview, setPreview] = useState(false);
-  const [message, setMessage] = useState('');
+  const notify = useNotification();
 
   const copyButton = (label: string, text: string) => (
     <Tooltip title={`Copy ${label}`}>
@@ -19,9 +20,9 @@ export default function CultivarNames({ plant }: { plant: CatalogPlant }) {
         onClick={async () => {
           try {
             await navigator.clipboard.writeText(text);
-            setMessage('Name copied');
+            notify('Name copied.');
           } catch {
-            setMessage('Select the name and copy it manually.');
+            notify('Couldn’t copy the name. Select it and copy it manually.', 'error');
           }
         }}
       >
@@ -82,7 +83,6 @@ export default function CultivarNames({ plant }: { plant: CatalogPlant }) {
         </div>
       )}
       {preview && <PrintLabelsDialog open previewOnly plants={[plant]} onClose={() => setPreview(false)} />}
-      <Snackbar open={!!message} message={message} autoHideDuration={2000} onClose={() => setMessage('')} />
     </section>
   );
 }

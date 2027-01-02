@@ -27,6 +27,7 @@
     "azure:check": "sh deploy/azure/check.sh"
   },
   "dependencies": {
+    "@better-auth/passkey": "1.7.32",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@mui/icons-material": "^9.6.0",

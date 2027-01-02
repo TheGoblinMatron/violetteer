@@ -1,4 +1,5 @@
 import PhotoStorage from './PhotoStorage.tsx';
+import { useNotification } from '../design-system/useNotification.tsx';
 import StickyFormActions from './StickyFormActions.tsx';
 import { fieldsChanged, useUnsavedChanges } from '../hooks/useUnsavedChanges.ts';
 import { OfflineSettings } from './OfflineAccess.tsx';
@@ -22,7 +23,6 @@ import {
   Alert,
   CircularProgress,
   InputAdornment,
-  Snackbar,
 } from '../design-system/index.ts';
 import {
   Person,
@@ -38,6 +38,7 @@ import {
 import { useAuth } from '../context/useAuth.ts';
 import { useProfile } from '../hooks/useProfile.ts';
 import AvatarUpload from './AvatarUpload.tsx';
+import PasskeySettings from './PasskeySettings.tsx';
 import FirstClassAccess from './FirstClassAccess.tsx';
 
 function profileFields(profile: ReturnType<typeof useProfile>['profile']) {
@@ -70,9 +71,9 @@ export default function SettingsPage() {
   const [draft, setDraft] = useState<typeof initial | null>(null);
   const formData = draft ?? initial;
   const dirty = !!profile && fieldsChanged(initial, formData);
-  const { blocker } = useUnsavedChanges(dirty && !readOnly);
+  const { blocker } = useUnsavedChanges(dirty);
 
-  const [showSuccess, setShowSuccess] = useState(false);
+  const notify = useNotification();
   const [checked, setChecked] = useState<{ username: string; available: boolean }>();
   const username = formData.username !== initial.username ? formData.username : '';
   const availability = username && checked?.username === username ? checked.available : undefined;
@@ -112,15 +113,15 @@ export default function SettingsPage() {
     const result = await updateProfile(formData);
     if (result) {
       setDraft(null);
-      setShowSuccess(true);
+      notify('Profile saved.');
     }
   };
 
-  if (readOnly) {
+  if (readOnly && !profile) {
     return (
       <Box sx={{ py: 4 }}>
         <OfflineSettings />
-        <PhotoStorage />
+        {!readOnly && <PhotoStorage />}
         <Alert severity="info">Reconnect to edit your profile.</Alert>
       </Box>
     );
@@ -135,7 +136,11 @@ export default function SettingsPage() {
 
   const profileForm = profile && (
     <form onSubmit={handleSubmit}>
-      <Box component="fieldset" disabled={saving || claiming} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
+      <Box
+        component="fieldset"
+        disabled={saving || claiming || readOnly}
+        sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}
+      >
         {/* Profile Section */}
         <Paper sx={{ p: 3, mb: 3 }}>
           <Box
@@ -403,7 +408,7 @@ export default function SettingsPage() {
       <StickyFormActions
         dirty={dirty}
         saving={saving}
-        disabled={invalidUsername}
+        disabled={invalidUsername || readOnly}
         error={error ?? undefined}
         onCancel={() => navigate('/')}
         blocker={blocker}
@@ -418,28 +423,23 @@ export default function SettingsPage() {
       </Typography>
 
       <OfflineSettings />
-      <PhotoStorage />
+      {!readOnly && <PhotoStorage />}
+      {!readOnly && <PasskeySettings />}
       {!profile && error && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {error}
         </Alert>
       )}
 
-      <FirstClassAccess
-        claimed={profile?.firstClassClaimed === true}
-        profileBusy={dirty || saving}
-        pending={claiming}
-        setPending={setClaiming}
-      />
+      {!readOnly && (
+        <FirstClassAccess
+          claimed={profile?.firstClassClaimed === true}
+          profileBusy={dirty || saving}
+          pending={claiming}
+          setPending={setClaiming}
+        />
+      )}
       {profileForm}
-
-      {/* Success Snackbar */}
-      <Snackbar
-        open={showSuccess}
-        autoHideDuration={3000}
-        onClose={() => setShowSuccess(false)}
-        message="Profile saved successfully!"
-      />
     </Box>
   );
 }

@@ -9,7 +9,10 @@ The [request middleware](../server/middleware/rateLimits.ts) counts attempts, in
 | Key in `rateLimits` | Scope                                                        | Current allowance                                                                         |
 | ------------------- | ------------------------------------------------------------ | ----------------------------------------------------------------------------------------- |
 | `hosted`            | Signed tester across hosted requests after health checks     | 600/min                                                                                   |
-| `auth`              | Tester across authentication routes                          | 100/15 min                                                                                |
+| `sessionChecks`     | Tester checking the current session                          | 60/min                                                                                    |
+| `passkeyLogin`      | Tester requesting or verifying a passkey challenge           | 30/min                                                                                    |
+| `passkeyManagement` | Tester listing, registering or managing passkeys             | 30/min                                                                                    |
+| `auth`              | Tester across remaining authentication routes                | 100/15 min                                                                                |
 | `verificationEmail` | Tester requesting another verification link                  | 5/15 min                                                                                  |
 | `failedSignIns`     | Password sign-in failures (HTTP 401)                         | 5 per normalized email and 30 per network address in 15 min                               |
 | `writes`            | Authenticated application changes, separate from auth routes | Free 60/min, full 120/min                                                                 |

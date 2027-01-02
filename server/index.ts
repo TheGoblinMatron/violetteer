@@ -130,7 +130,20 @@ const upload = multer({
 });
 
 app.post('/api/auth/send-verification-email', limit.verificationEmail);
-app.use('/api/auth', limit.auth, toNodeHandler(auth));
+const authHandler = toNodeHandler(auth);
+app.get('/api/auth/get-session', limit.sessionChecks, authHandler);
+app.get('/api/auth/passkey/generate-authenticate-options', limit.passkeyLogin, authHandler);
+app.post('/api/auth/passkey/verify-authentication', limit.passkeyLogin, authHandler);
+// If another tab changed accounts, stop before the browser creates a passkey.
+// The plugin still verifies ownership and session freshness itself.
+app.get('/api/auth/passkey/generate-register-options', requireAuth, (req, res, next) => {
+  if (req.query.context !== undefined && req.query.context !== authenticatedUser(req).id) {
+    return res.status(409).json({ error: 'Account changed' });
+  }
+  next();
+});
+app.use('/api/auth/passkey', limit.passkeyManagement, authHandler);
+app.use('/api/auth', limit.auth, authHandler);
 
 app.use(express.json());
 const validateText: express.RequestHandler = (req, res, next) => {

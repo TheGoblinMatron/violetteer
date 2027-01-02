@@ -8,6 +8,9 @@ const MiB = 1024 * 1024;
 export const rateLimits = {
   // Signed tester in hosted environments. Auth routes use IP locally.
   hosted: { limit: 600, windowMs: minute },
+  sessionChecks: { limit: 60, windowMs: minute },
+  passkeyLogin: { limit: 30, windowMs: minute },
+  passkeyManagement: { limit: 30, windowMs: minute },
   auth: { limit: 100, windowMs: 15 * minute },
   failedSignIns: { account: 5, ip: 30, windowMs: 15 * minute },
   mail: { perKindPerRecipient: 3, recipientWindowMs: hour, total: 500, windowMs: 24 * hour, warning: 0.8 },

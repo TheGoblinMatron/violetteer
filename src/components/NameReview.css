@@ -149,15 +149,10 @@
 .review-editor footer p {
   margin-top: 12px;
 }
-.name-review .review-notice,
 .name-review [role='alert'] {
   padding: 12px 16px;
   margin: 12px 0;
   border-radius: 8px;
-  color: var(--success);
-  background: var(--success-surface);
-}
-.name-review [role='alert'] {
   background: var(--error-surface);
   color: var(--ink);
 }
