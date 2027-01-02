@@ -23,7 +23,7 @@ param adminName string
 @allowed(['TheGoblinMatron/violetteer', 'TheGoblinMatron@147907151/violetteer@873767403'])
 param githubRepository string = 'TheGoblinMatron/violetteer'
 param enableSite bool = false
-param disableStagingEmail bool = false
+param useAzureMail bool = false
 @description('Create GitHub trust only after the corresponding environment has been protected.')
 param enableGithub bool = false
 
@@ -83,7 +83,7 @@ module app 'main.bicep' = {
     adminName: adminName
     githubRepository: githubRepository
     enableSite: enableSite
-    disableStagingEmail: disableStagingEmail
+    useAzureMail: useAzureMail
     enableGithub: enableGithub
   }
 }

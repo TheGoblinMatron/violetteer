@@ -88,15 +88,20 @@ Provision staging first. Infrastructure changes stay under operator review. The 
    ```
 
 3. Create a single-tenant Entra web app registration per stage. Copy the example into `.deploy/staging.parameters.json` or `.deploy/production.parameters.json`. Supply the registration client ID, tester object IDs in this tenant, admin group name and object ID, both budget emails, fixed budget start and the 64 hex digest characters without the prefix. Leave `enableSite` false for bootstrap. For production use the exact successful staging image. Preview again with those parameters. Only after approval apply with the same arguments using `az deployment sub create` in place of `az deployment sub what-if` and omit `--validation-level Provider`. Record the nonsecret outputs.
-4. Add the web redirect URI `https://<siteName>.azurewebsites.net/.auth/login/aad/callback`. With a temporary Key Vault Secrets Officer grant, enter these three values directly in that environment's vault. Use a restricted sending key and verify the sending domain for `noreply@violetteer.com` in Resend. Keep unrelated secrets elsewhere because the app can read the entire vault.
+4. Add the web redirect URI `https://<siteName>.azurewebsites.net/.auth/login/aad/callback` and enable ID tokens. Follow [Microsoft's secretless App Service configuration](https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-provider-aad#use-a-managed-identity-instead-of-a-secret). On the web app registration federate the runtime identity's principal ID as the subject with issuer `https://login.microsoftonline.com/<tenant-id>/v2.0` and audience `api://AzureADTokenExchange`. Bicep selects the runtime identity's client ID for the assertion. Keep this separate from GitHub trust.
 
-   | Vault name for the secret | Value                                                                                        |
-   | ------------------------- | -------------------------------------------------------------------------------------------- |
-   | `auth-secret`             | Fresh random 32 bytes or more, for example 64 hex characters generated in a password manager |
-   | `entra-secret`            | Client secret value from this stage's Entra web registration, with a rotation reminder       |
-   | `resend-api-key`          | Separate sending credential for this stage                                                   |
+   Initialize `auth-secret` once in the new vault through [bootstrap-auth.bicep](../deploy/azure/bootstrap-auth.bicep). Regenerating it invalidates sessions. From a trusted shell without tracing, after verifying the new group and subscription, run
 
-   Staging can start with `disableStagingEmail=true` while the Resend key is unavailable. This suppresses email and keeps verification mandatory. New signups cannot finish until delivery is enabled. This setting has no effect on production. Use different values in each stage. Keep a recovery copy in a shared password manager if needed. No PostgreSQL, GitHub deployment or storage passwords are needed. Never paste secrets into the repository, workflow inputs, terminal history or chat. Check [Key Vault reference resolution](https://learn.microsoft.com/en-us/azure/app-service/app-service-key-vault-references) after rotation.
+   ```sh
+   set -o pipefail
+   openssl rand -hex 32 | tr -d '\n' | jq -Rs '{parameters:{authSecret:{value:.}}}' |
+     az deployment group create --subscription "$SUBSCRIPTION_ID" -g "$GROUP" \
+       --name bootstrap-auth --template-file .deploy/bootstrap-auth.json --parameters @/dev/stdin -o none
+   ```
+
+   Staging uses `useAzureMail=true`. [email.bicep](../deploy/azure/email.bicep) provisions a dedicated Azure-managed sender and stores its delivery key in the stage vault. No external DNS changes are required. The first staging delivery reached Gmail's spam folder. Check spam during signup. Treat the key as sensitive since it controls that Communication Services resource.
+
+   **Before public launch** coordinate with the domain owner to verify DKIM and SPF for `violetteer.com`, provision a separate sending-only Resend key per environment in `resend-api-key`, then select `useAzureMail=false` for that environment. Check [Key Vault references](https://learn.microsoft.com/en-us/azure/app-service/app-service-key-vault-references), verify sender and reply-to addresses, and test inbox placement for verification and reset. Retire the old service only after confirming delivery. The default Resend provider requires its key and sends from `noreply@violetteer.com`. Never copy secrets or action links into deployment logs or Git.
 
 5. For private production use an admin host connected to its VNet with private DNS. For F1 bootstrap, temporarily allow only the operator's exact public IP and remove that rule immediately after setup, including on failure. Use Azure CLI and psql with your OS trust bundle. Sign in as an admin group member and use the actual group display name, database host and managed identity **principal** IDs from this stage. Run once on the empty server. Verify each target before executing.
 

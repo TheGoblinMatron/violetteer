@@ -19,9 +19,18 @@ const preview = {
 
 test('Azure fails closed with incomplete or unsafe settings', () => {
   validateRuntime(preview);
-  const disabled = { ...preview, RESEND_API_KEY: '', STAGING_EMAIL_DISABLED: 'true' };
-  validateRuntime({ ...disabled, DEPLOY_ENV: 'staging' });
-  assert.throws(() => validateRuntime({ ...disabled, DEPLOY_ENV: 'production' }));
+  const mail = {
+    ...preview,
+    RESEND_API_KEY: '',
+    AZURE_MAIL_HOST: 'test.unitedstates.communication.azure.com',
+    AZURE_MAIL_SENDER: 'DoNotReply@demo.azurecomm.net',
+    AZURE_MAIL_KEY: 'A'.repeat(44),
+  };
+  validateRuntime(mail);
+  assert.throws(() =>
+    validateRuntime({ ...mail, AZURE_MAIL_KEY: '@Microsoft.KeyVault(VaultName=test;SecretName=test)' }),
+  );
+  assert.throws(() => validateRuntime({ ...mail, AZURE_MAIL_HOST: 'wrong.invalid' }));
   for (const key of Object.keys(preview).filter((k) => k !== 'NODE_ENV'))
     assert.throws(() => validateRuntime({ ...preview, [key]: '' }));
   for (const change of [

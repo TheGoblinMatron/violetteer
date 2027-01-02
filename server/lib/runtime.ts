@@ -1,3 +1,4 @@
+import { validateMailSettings } from './azureEmail.ts';
 import { createRemoteJWKSet, jwtVerify } from 'jose';
 import process from 'node:process';
 
@@ -9,11 +10,12 @@ declare module 'express-serve-static-core' {
 
 export function validateRuntime(env: NodeJS.ProcessEnv) {
   if (env.NODE_ENV !== 'production') return;
+  if (env.AZURE_MAIL_HOST) validateMailSettings(env);
   for (const key of [
     'DATABASE_URL',
     'FRONTEND_URL',
     'BETTER_AUTH_SECRET',
-    ...(env.DEPLOY_ENV === 'staging' && env.STAGING_EMAIL_DISABLED === 'true' ? [] : ['RESEND_API_KEY']),
+    ...(env.AZURE_MAIL_HOST ? [] : ['RESEND_API_KEY']),
     'AZURE_TENANT_ID',
     'AZURE_CLIENT_ID',
     'AZURE_TESTER_IDS',

@@ -21,7 +21,7 @@ param adminName string
 @allowed(['TheGoblinMatron/violetteer', 'TheGoblinMatron@147907151/violetteer@873767403'])
 param githubRepository string = 'TheGoblinMatron/violetteer'
 param enableSite bool = false
-param disableStagingEmail bool = false
+param useAzureMail bool = false
 @description('Create GitHub trust only after the corresponding environment has been protected.')
 param enableGithub bool = false
 var location = 'westus2'
@@ -29,6 +29,11 @@ var dedicated = stage == 'production' && !productionRehearsal
 var prefix = '10.62'
 var suffix = uniqueString(resourceGroup().id)
 var siteName = 'violet-${suffix}'
+
+module mail 'email.bicep' = if (useAzureMail) {
+  name: 'staging-mail'
+  dependsOn: [vault]
+}
 
 resource runtime 'Microsoft.ManagedIdentity/userAssignedIdentities@2023-01-31' = {
   name: 'violet-${stage}-runtime'
@@ -295,13 +300,15 @@ resource site 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'MANAGED_IDENTITY_CLIENT_ID', value: runtime.properties.clientId }
         { name: 'DATABASE_URL', value: 'postgresql://violet_runtime@${endpoint}' }
         { name: 'BETTER_AUTH_SECRET', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=auth-secret)' }
-        { name: 'STAGING_EMAIL_DISABLED', value: string(stage == 'staging' && disableStagingEmail) }
-        { name: 'RESEND_API_KEY', value: stage == 'staging' && disableStagingEmail ? '' : '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=resend-api-key)' }
+        { name: 'AZURE_MAIL_HOST', value: useAzureMail ? mail!.outputs.host : '' }
+        { name: 'AZURE_MAIL_SENDER', value: useAzureMail ? mail!.outputs.address : '' }
+        { name: 'AZURE_MAIL_KEY', value: useAzureMail ? '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=email-delivery-key)' : '' }
+        { name: 'RESEND_API_KEY', value: useAzureMail ? '' : '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=resend-api-key)' }
         { name: 'AZURE_STORAGE_ACCOUNT', value: storage.name }
         { name: 'AZURE_TENANT_ID', value: tenant().tenantId }
         { name: 'AZURE_CLIENT_ID', value: entraClientId }
         { name: 'AZURE_TESTER_IDS', value: join(testerObjectIds, ',') }
-        { name: 'ENTRA_SECRET', value: '@Microsoft.KeyVault(VaultName=${vault.name};SecretName=entra-secret)' }
+        { name: 'OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID', value: runtime.properties.clientId }
         { name: 'DISABLE_UPLOADS', value: string(pauseUploads) }
       ]
     }
@@ -327,6 +334,12 @@ resource writer 'Microsoft.Authorization/roleAssignments@2022-04-01' = {
   }
 }
 
+resource settings 'Microsoft.Web/sites/config@2023-12-01' = {
+  parent: site
+  name: 'slotConfigNames'
+  properties: { appSettingNames: ['OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID'] }
+}
+
 resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
   parent: site
   name: 'authsettingsV2'
@@ -343,7 +356,7 @@ resource auth 'Microsoft.Web/sites/config@2023-12-01' = {
         enabled: true
         registration: {
           clientId: entraClientId
-          clientSecretSettingName: 'ENTRA_SECRET'
+          clientSecretSettingName: 'OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID'
           openIdIssuer: '${environment().authentication.loginEndpoint}${tenant().tenantId}/v2.0'
         }
         login: { loginParameters: ['scope=openid profile email offline_access'] }
