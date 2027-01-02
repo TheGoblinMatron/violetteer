@@ -1,5 +1,7 @@
 import assert from 'node:assert/strict';
 import { randomUUID } from 'node:crypto';
+import { writeFileSync } from 'node:fs';
+import { join } from 'node:path';
 import { once } from 'node:events';
 import { createServer } from 'node:http';
 import test from 'node:test';
@@ -12,7 +14,8 @@ test(
     skip: process.env.CATALOG_ROUTE_TESTS !== '1',
   },
   async (t) => {
-    isolatedDatabase(t, { preview: true });
+    const directory = isolatedDatabase(t, { preview: true });
+    const fixture = join(directory, 'synthetic.dat');
     const server = createServer().listen(0, '127.0.0.1');
     t.after(() => {
       server.close();
@@ -28,6 +31,7 @@ test(
       BETTER_AUTH_URL: origin,
       BETTER_AUTH_SECRET: randomUUID(),
       RESEND_API_KEY: 'synthetic',
+      FIRST_CLASS_POWER_FILE: fixture,
       VIOLETTEER_ENV: '',
       PREVIEW_RESET_EMAILS: '',
     });
@@ -161,7 +165,8 @@ test(
         expiresAt: new Date(),
       },
     });
-    assert.equal((await remove()).status, 204);
+    const resets = await Promise.all([remove(), remove()]);
+    assert.deepEqual(resets.map((r) => r.status).sort(), [204, 422]);
     assert.equal(await prisma.verification.count({ where: { id: recovery.id } }), 0);
     assert.equal(await prisma.account.count({ where: { userId } }), 0);
     assert.equal(await prisma.user.count({ where: { email } }), 0);
@@ -175,9 +180,53 @@ test(
     assert.equal(replacement.emailVerified, false);
     assert.equal(await prisma.user.count(), 3);
 
-    for (let i = 0; i < 6; i++) {
+    await t.test('verification protects an inspected sign-up before and after redemption', async () => {
+      const candidate = await post(inspect, { email }, admin);
+      assert.equal(candidate.status, 200);
+      const confirmation = { email, ...(await candidate.json()) };
+      assert.equal(confirmation.userId, replacement.id);
+      mail.shift(); // Lose the initial link. Use the replacement from the resend form.
+      assert.ok((await post('auth/send-verification-email', { email })).ok);
+      const verify = mail.shift()?.match(/https?:\/\/\S+/)?.[0];
+      assert.ok(verify?.startsWith(origin + '/api/auth/'));
+      const verified = await request(verify!, { redirect: 'manual' });
+      assert.equal(verified.status, 302);
+      const cookie = verified.headers
+        .getSetCookie()
+        .map((c) => c.split(';')[0])
+        .join('; ');
+      assert.ok(cookie);
+      const session = async () =>
+        (await request(origin + '/api/auth/get-session', { headers: { cookie } })).json();
+      assert.equal((await session()).user.emailVerified, true);
+      assert.equal((await post(reset, confirmation, admin)).status, 422);
+      assert.equal((await post(inspect, { email }, admin)).status, 422);
+
+      const month = new Date().toISOString().slice(2, 7).replace('-', '');
+      const current = month + 'eligible'.padEnd(12);
+      const claim = (password: string) => post('v1/me/first-class', { password }, cookie);
+      writeFileSync(fixture, current + 'truncated');
+      assert.equal((await claim('eligible')).status, 503);
+      writeFileSync(fixture, '0101' + 'expired'.padEnd(12) + current);
+      assert.equal((await claim('expired')).status, 400);
+      assert.equal((await session()).catalog.full, false);
+      assert.equal(await prisma.catalogGrant.count({ where: { userId: replacement.id } }), 0);
+      const granted = await claim(' ELIGIBLE ');
+      assert.equal(granted.status, 201);
+      const access = await session();
+      assert.equal(access.user.id, replacement.id);
+      assert.equal(access.user.isAdmin, false);
+      assert.equal(access.canResetPreviewAccounts, false);
+      assert.equal(access.catalog.full, true);
+      assert.equal(access.catalog.expiresAt, (await granted.json()).expiresAt);
+      assert.equal((await post(reset, confirmation, admin)).status, 422);
+      assert.equal((await session()).catalog.full, true);
+      assert.equal(await prisma.catalogGrant.count({ where: { userId: replacement.id } }), 1);
+    });
+
+    for (let i = 0; i < 5; i++) {
       const response = await post('auth/send-verification-email', { email: 'unknown@example.invalid' });
-      assert.equal(response.status, i === 5 ? 429 : 200);
+      assert.equal(response.status, i === 4 ? 429 : 200);
     }
   },
 );

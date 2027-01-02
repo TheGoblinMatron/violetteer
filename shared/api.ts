@@ -107,10 +107,8 @@ export interface ProfileFields {
   showEmail: boolean;
 }
 
-// The profile update response omits the three affiliation fields.
-type Affiliations = 'isAvsaMember' | 'localClub' | 'otherAffiliation';
-export interface Profile
-  extends Omit<ProfileFields, Affiliations>, Partial<Pick<ProfileFields, Affiliations>> {
+export interface Profile extends ProfileFields {
+  firstClassClaimed: boolean;
   id: string;
   name: string | null;
   email: string;
@@ -118,7 +116,10 @@ export interface Profile
   createdAt: string;
 }
 
-export interface PublicProfile extends Omit<Profile, 'email' | 'name' | 'profileIsPublic' | 'showEmail'> {
+export interface PublicProfile extends Omit<
+  Profile,
+  'firstClassClaimed' | 'email' | 'name' | 'profileIsPublic' | 'showEmail'
+> {
   email?: string;
   isOwnProfile: boolean;
   stats: { totalPlants: number; publicLists: number; photosContributed: number; reviewsWritten: number };

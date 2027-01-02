@@ -697,11 +697,56 @@ test(
         await page.getByRole('heading', { name: 'Add your first plant' }).waitFor();
       });
 
+      await t.test('profile drafts and pending First Class claims stay separate', async () => {
+        session = { ...admin, catalog: { full: false, expiresAt: null }, firstClassClaimsEnabled: true };
+        let claimed = false;
+        await page.route('**/api/users/me', (route: { fulfill(options: { json: object }): Promise<void> }) =>
+          route.fulfill({ json: { displayName: 'Grower', firstClassClaimed: claimed } }),
+        );
+        let release!: () => void;
+        const pending = new Promise<void>((resolve) => {
+          release = resolve;
+        });
+        app.post('/api/v1/me/first-class', async (_req, res) => {
+          await pending;
+          res.status(400).json({ error: 'Ineligible' });
+        });
+        try {
+          await page.goto(origin + '/settings');
+          const name = page.getByLabel('Display Name');
+          const code = page.locator('input[name=firstClass]');
+          const claim = page.getByRole('button', { name: 'Claim my year' });
+          await name.fill('Draft');
+          await page.getByText(/Save or undo/).waitFor();
+          assert.ok(await code.isDisabled());
+          assert.ok(await claim.isDisabled());
+          assert.equal(await name.inputValue(), 'Draft');
+          await name.fill('Grower');
+          await code.fill('expired');
+          await claim.click();
+          await page.getByText('Checking…', { exact: true }).waitFor();
+          assert.ok(await name.isDisabled());
+          assert.equal(await code.inputValue(), '');
+          release();
+          await page.getByText(/Check your First Class/).waitFor();
+          assert.ok(await name.isEnabled());
+          claimed = true;
+          await page.reload();
+          await page.getByText(/already used its provisional year/).waitFor();
+          assert.equal(await code.count(), 0);
+        } finally {
+          release();
+          await page.unroute('**/api/users/me');
+          session = admin;
+        }
+      });
+
       await t.test('profile changes stay visible through retries and reset after saving', async () => {
         const profile = { displayName: 'Grower', username: 'grower' };
         app.get('/api/users/me', (_req, res) => res.json(profile));
         let attempts = 0;
         app.put('/api/users/me', (req, res) => {
+          if (req.get('X-Catalog-Scope') !== admin.session.id + '/true') return res.sendStatus(409);
           if (++attempts === 1) return res.status(400).json({ error: 'Try saving again.' });
           res.json({ ...profile, ...req.body });
         });

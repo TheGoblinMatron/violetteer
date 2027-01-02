@@ -340,6 +340,34 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     });
   }
 
+  await t.test('two new accounts can save settings without choosing a username', async () => {
+    for (const actor of ['free', 'claimant']) {
+      const saved = await request<{ username: string | null }>(actor, '/users/me', 200, 'PUT', {
+        username: '',
+      });
+      assert.equal(saved.username, null);
+    }
+    for (const body of [{ username: ['invalid'] }, { showEmail: 'false' }, { bio: { set: 'invalid' } }, []]) {
+      const invalid = await request<{ error: string }>('free', '/users/me', 400, 'PUT', body);
+      assert.doesNotMatch(invalid.error, /Prisma|node_modules/i);
+    }
+    const username = 'sharedname';
+    const results = await Promise.all(
+      ['free', 'claimant'].map((actor) =>
+        fetch(base + '/users/me', {
+          method: 'PUT',
+          headers: { cookie: cookies[actor], 'Content-Type': 'application/json' },
+          body: JSON.stringify({ username }),
+        }),
+      ),
+    );
+    assert.deepEqual(results.map((r) => r.status).sort(), [200, 400]);
+    assert.deepEqual(await results.find((r) => r.status === 400)!.json(), {
+      error: 'Username already taken',
+    });
+    for (const actor of ['free', 'claimant']) await request(actor, '/users/me', 200, 'PUT', { username: '' });
+  });
+
   await t.test('profile writes, membership and client claims cannot grant access', async () => {
     await request('free', '/users/me', 200, 'PUT', {
       isAvsaMember: true,
@@ -510,8 +538,56 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     await db.catalogGrant.updateMany({ where: { source: row.source }, data: { revokedAt: new Date() } });
     await request('claimant', path, 422, 'POST', { password: 'second' });
     assert.deepEqual(await request('claimant', '/plants/1'), identity);
-    for (let i = 0; i < 4; i++) await request('claimant', path, 400, 'POST', { password: 'wrong' });
+    // After redemption, even invalid words receive the same already-used response.
+    for (let i = 0; i < 4; i++) await request('claimant', path, 422, 'POST', { password: 'wrong' });
     await request('claimant', path, 429, 'POST', claim);
+  });
+
+  await t.test('a stale tab cannot read a different profile or write a draft or claim to it', async () => {
+    const session = await request<Session>('expired', '/auth/get-session');
+    const headers = { 'X-Catalog-Scope': session.session.id + '/false' };
+    const before = await request('free', '/users/me');
+    await request('free', '/users/me', 409, 'GET', undefined, headers);
+    await request('free', '/users/me', 409, 'PUT', { displayName: 'Wrong account' }, headers);
+    await request('free', '/v1/me/first-class', 409, 'POST', { password: 'sample' }, headers);
+    assert.deepEqual(await request('free', '/users/me'), before);
+  });
+
+  await t.test('only the owner sees prior claims, including expired and revoked years', async () => {
+    const profile = '/users/me';
+    const previous = await db.catalogGrant.findFirstOrThrow({
+      where: { userId: 'expired', source: 'first-class-provisional' },
+    });
+    await db.catalogGrant.update({
+      where: { id: previous.id },
+      data: { startsAt: past, expiresAt: new Date(), revokedAt: null },
+    });
+    for (const actor of ['expired', 'claimant']) {
+      const me = await request<Record<string, unknown>>(actor, profile);
+      assert.equal(me.firstClassClaimed, true);
+      assert.ok(!('catalogGrants' in me || '_count' in me));
+      const body = {
+        username: actor,
+        isAvsaMember: true,
+        localClub: 'Test club',
+        otherAffiliation: 'Test',
+        firstClassClaimed: false,
+      };
+      const saved = await request<Record<string, unknown>>(actor, profile, 200, 'PUT', body);
+      assert.deepEqual(saved, { ...me, ...body, firstClassClaimed: true });
+      assert.deepEqual(await request(actor, profile), saved);
+      for (const viewer of [null, 'admin', actor]) {
+        const visible = await request<Record<string, unknown>>(viewer, '/users/' + actor);
+        assert.ok(!('firstClassClaimed' in visible || '_count' in visible || 'catalogGrants' in visible));
+      }
+    }
+    for (const actor of ['free', 'paid', 'admin']) {
+      const me = await request<{ firstClassClaimed: boolean }>(actor, profile);
+      assert.equal(me.firstClassClaimed, false);
+    }
+    await request('expired', '/v1/me/first-class', 422, 'POST', { password: 'second' });
+    assert.deepEqual(await request('expired', '/plants/1'), identity);
+    assert.equal(await db.catalogGrant.count({ where: { userId: 'expired', source: previous.source } }), 1);
   });
 
   await t.test('expiry preserves personal history, isolates owners and clears nested data', async (t) => {

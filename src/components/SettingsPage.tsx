@@ -63,6 +63,9 @@ export default function SettingsPage() {
   const { readOnly } = useAuth();
   const { profile, loading, error, saving, updateProfile, checkUsername, refetch } = useProfile();
 
+  // A grant changes the session scope and remounts Settings. Keep the two
+  // submissions separate so that refresh cannot discard a profile draft.
+  const [claiming, setClaiming] = useState(false);
   const initial = profileFields(profile);
   const [draft, setDraft] = useState<typeof initial | null>(null);
   const formData = draft ?? initial;
@@ -105,7 +108,7 @@ export default function SettingsPage() {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (!dirty || saving || invalidUsername || readOnly) return;
+    if (!dirty || saving || claiming || invalidUsername || readOnly) return;
     const result = await updateProfile(formData);
     if (result) {
       setDraft(null);
@@ -131,7 +134,7 @@ export default function SettingsPage() {
 
   const profileForm = profile && (
     <form onSubmit={handleSubmit}>
-      <Box component="fieldset" disabled={saving} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
+      <Box component="fieldset" disabled={saving || claiming} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
         {/* Profile Section */}
         <Paper sx={{ p: 3, mb: 3 }}>
           <Box
@@ -420,7 +423,12 @@ export default function SettingsPage() {
         </Alert>
       )}
 
-      <FirstClassAccess />
+      <FirstClassAccess
+        claimed={profile?.firstClassClaimed === true}
+        profileBusy={dirty || saving}
+        pending={claiming}
+        setPending={setClaiming}
+      />
       {profileForm}
 
       {/* Success Snackbar */}

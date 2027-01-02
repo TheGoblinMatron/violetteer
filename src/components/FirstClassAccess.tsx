@@ -2,9 +2,16 @@ import { useState } from 'react';
 import { Alert, Button, Paper, TextField, Typography } from '../design-system/index.ts';
 import { useAuth } from '../context/useAuth.ts';
 
-export default function FirstClassAccess() {
+interface Props {
+  claimed: boolean;
+  profileBusy: boolean;
+  pending: boolean;
+  setPending: (pending: boolean) => void;
+}
+
+export default function FirstClassAccess({ claimed, profileBusy, pending, setPending }: Props) {
   const { catalogFetch, refreshSession, firstClassClaimsEnabled, fullCatalog, catalogExpiresAt } = useAuth();
-  const [pending, setPending] = useState(false);
+  const [alreadyUsed, setAlreadyUsed] = useState(false);
   const [error, setError] = useState('');
 
   if (fullCatalog && catalogExpiresAt) {
@@ -15,9 +22,17 @@ export default function FirstClassAccess() {
     );
   }
   if (!firstClassClaimsEnabled) return null;
+  if (claimed || alreadyUsed) {
+    return (
+      <Alert severity="info" sx={{ mb: 3 }}>
+        This account has already used its provisional year of First Class access.
+      </Alert>
+    );
+  }
 
   async function claim(event: React.FormEvent<HTMLFormElement>) {
     event.preventDefault();
+    if (profileBusy || pending) return;
     const form = event.currentTarget;
     const password = new FormData(form).get('firstClass');
     form.reset();
@@ -31,7 +46,7 @@ export default function FirstClassAccess() {
       });
       if (response.status === 201) await refreshSession();
       else if (response.status === 400) setError('Check your First Class update password and try again.');
-      else if (response.status === 422) setError('This account has already used its provisional year.');
+      else if (response.status === 422) setAlreadyUsed(true);
       else if (response.status === 429) setError('Too many attempts. Please try again in 15 minutes.');
       else setError('We couldn’t check your password right now. Please try again later.');
     } catch {
@@ -53,20 +68,24 @@ export default function FirstClassAccess() {
       <TextField
         fullWidth
         required
-        disabled={pending}
+        disabled={pending || profileBusy}
         margin="normal"
         type="password"
         autoComplete="off"
         label="First Class update password"
         name="firstClass"
-        helperText="Use the update password AVSA sent you."
+        helperText={
+          profileBusy
+            ? 'Save or undo your profile changes before claiming access.'
+            : 'Use the update password AVSA sent you.'
+        }
       />
       {error && (
         <Alert severity="error" sx={{ my: 1 }}>
           {error}
         </Alert>
       )}
-      <Button type="submit" variant="contained" disabled={pending} sx={{ mt: 1 }}>
+      <Button type="submit" variant="contained" disabled={pending || profileBusy} sx={{ mt: 1 }}>
         {pending ? 'Checking…' : 'Claim my year'}
       </Button>
     </Paper>

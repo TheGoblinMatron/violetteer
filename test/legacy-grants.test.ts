@@ -37,3 +37,16 @@ test('a provisional year starts at redemption and uses the UTC calendar annivers
   assert.deepEqual(anniversary(new Date('2027-11-30T08:30:12.345Z')), new Date('2028-11-30T08:30:12.345Z'));
   assert.deepEqual(anniversary(new Date('2028-02-29T12:00:00Z')), new Date('2029-02-28T12:00:00Z'));
 });
+
+test('the full rolling window moves at UTC midnight across year and leap-month boundaries', () => {
+  for (let m = 0; m < 48; m++) {
+    const current = new Date(Date.UTC(2026, m, 1));
+    const previous = new Date(current.getTime() - 1);
+    for (let offset = -26; offset <= 26; offset++) {
+      const code = new Date(Date.UTC(2026, m + offset, 1)).toISOString().slice(2, 7).replace('-', '');
+      const file = record(code, 'abcdefghijkl');
+      assert.equal(acceptsFirstClass(file, 'ABCDEFGHIJKL', current), Math.abs(offset) <= 24);
+      assert.equal(acceptsFirstClass(file, 'abcdefghijkl', previous), Math.abs(offset + 1) <= 24);
+    }
+  }
+});

@@ -3,7 +3,7 @@ import { registerSync } from './lib/sync.ts';
 import type { Prisma, Review } from '@prisma/client';
 import type { AdminStats, ListFields, ProfileFields, UserPlantFields } from '../shared/api.ts';
 import { registerNameReviewRoutes } from './lib/nameReviews.ts';
-import { redeemFirstClass } from './lib/legacyGrants.ts';
+import { firstClassSource, redeemFirstClass } from './lib/legacyGrants.ts';
 import {
   changesListing,
   findCatalogPage,
@@ -189,6 +189,34 @@ if (usesR2 || useLocalMedia) {
 
 // ===== USER PROFILES =====
 
+// Reads and saves must establish the same baseline for the Settings form.
+// A past grant still counts after expiry or revocation. Never send grant records.
+const ownerProfileSelect = {
+  id: true,
+  name: true,
+  email: true,
+  image: true,
+  displayName: true,
+  bio: true,
+  location: true,
+  website: true,
+  username: true,
+  socialInstagram: true,
+  socialFacebook: true,
+  socialTwitter: true,
+  profileIsPublic: true,
+  showEmail: true,
+  isAvsaMember: true,
+  localClub: true,
+  otherAffiliation: true,
+  createdAt: true,
+  _count: { select: { catalogGrants: { where: { source: firstClassSource } } } },
+} satisfies Prisma.UserSelect;
+
+function ownerProfile({ _count, ...profile }: Prisma.UserGetPayload<{ select: typeof ownerProfileSelect }>) {
+  return { ...profile, firstClassClaimed: _count.catalogGrants > 0 };
+}
+
 /**
  * GET current user's profile
  *
@@ -199,35 +227,16 @@ app.get('/api/users/me', requireAuth, async (req, res) => {
   try {
     const user = await prisma.user.findUnique({
       where: { id: authenticatedUser(req).id },
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        image: true,
-        displayName: true,
-        bio: true,
-        location: true,
-        website: true,
-        username: true,
-        socialInstagram: true,
-        socialFacebook: true,
-        socialTwitter: true,
-        profileIsPublic: true,
-        showEmail: true,
-        isAvsaMember: true,
-        localClub: true,
-        otherAffiliation: true,
-        createdAt: true,
-      },
+      select: ownerProfileSelect,
     });
 
     if (!user) {
       return res.status(404).json({ error: 'User not found' });
     }
 
-    res.json(user);
-  } catch (error) {
-    res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    res.json(ownerProfile(user));
+  } catch {
+    res.status(500).json({ error: 'Could not load profile' });
   }
 });
 
@@ -241,6 +250,9 @@ app.put('/api/users/me', requireAuth, async (req, res) => {
   try {
     // Only allow updating these specific fields
     const body: Partial<ProfileFields> = req.body;
+    if (!body || typeof body !== 'object' || Array.isArray(body)) {
+      return res.status(400).json({ error: 'Invalid profile fields' });
+    }
     const allowedFields = [
       'displayName',
       'bio',
@@ -261,29 +273,24 @@ app.put('/api/users/me', requireAuth, async (req, res) => {
       allowedFields.filter((field) => body[field] !== undefined).map((field) => [field, body[field]]),
     );
 
-    // Validate username format and uniqueness if being changed
-    if (updateData.username !== undefined) {
-      if (updateData.username) {
-        // Validate format: lowercase alphanumeric and underscores only
-        const usernameRegex = /^[a-z0-9_]+$/;
-        if (!usernameRegex.test(updateData.username)) {
-          return res.status(400).json({
-            error: 'Username can only contain lowercase letters, numbers, and underscores',
-          });
-        }
-        if (updateData.username.length < 3 || updateData.username.length > 30) {
-          return res.status(400).json({
-            error: 'Username must be between 3 and 30 characters',
-          });
-        }
+    for (const [key, value] of Object.entries(updateData)) {
+      const flag = ['profileIsPublic', 'showEmail', 'isAvsaMember'].includes(key);
+      if (flag ? typeof value !== 'boolean' : value !== null && typeof value !== 'string') {
+        return res.status(400).json({ error: 'Invalid profile fields' });
+      }
+    }
 
-        // Check uniqueness
-        const existing = await prisma.user.findUnique({
-          where: { username: updateData.username },
+    // Optional usernames share no value. Let the unique index arbitrate
+    // concurrent saves of a chosen username.
+    if (updateData.username === '') updateData.username = null;
+    if (updateData.username) {
+      if (!/^[a-z0-9_]+$/.test(updateData.username)) {
+        return res.status(400).json({
+          error: 'Username can only contain lowercase letters, numbers, and underscores',
         });
-        if (existing && existing.id !== userId) {
-          return res.status(400).json({ error: 'Username already taken' });
-        }
+      }
+      if (updateData.username.length < 3 || updateData.username.length > 30) {
+        return res.status(400).json({ error: 'Username must be between 3 and 30 characters' });
       }
     }
 
@@ -299,28 +306,15 @@ app.put('/api/users/me', requireAuth, async (req, res) => {
     const user = await prisma.user.update({
       where: { id: userId },
       data: updateData,
-      select: {
-        id: true,
-        name: true,
-        email: true,
-        image: true,
-        displayName: true,
-        bio: true,
-        location: true,
-        website: true,
-        username: true,
-        socialInstagram: true,
-        socialFacebook: true,
-        socialTwitter: true,
-        profileIsPublic: true,
-        showEmail: true,
-        createdAt: true,
-      },
+      select: ownerProfileSelect,
     });
 
-    res.json(user);
+    res.json(ownerProfile(user));
   } catch (error) {
-    res.status(500).json({ error: error instanceof Error ? error.message : String(error) });
+    if (error instanceof Error && 'code' in error && error.code === 'P2002') {
+      return res.status(400).json({ error: 'Username already taken' });
+    }
+    res.status(500).json({ error: 'Could not save profile' });
   }
 });
 

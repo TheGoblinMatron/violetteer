@@ -15,7 +15,7 @@ const API_URL = '/api';
 
 export function useProfile() {
   const [profile, setProfile] = useState<Profile | null>(null);
-  const { isAuthenticated, readOnly } = useAuth();
+  const { isAuthenticated, readOnly, catalogFetch } = useAuth();
   const [loading, setLoading] = useState(isAuthenticated && !readOnly);
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
@@ -25,9 +25,8 @@ export function useProfile() {
    */
   const fetchProfile = useCallback(async () => {
     if (!isAuthenticated || readOnly) return;
-    return fetch(`${API_URL}/users/me`, {
-      credentials: 'include',
-    })
+    // Bind private profile and claim status to the same session as Settings.
+    return catalogFetch(`${API_URL}/users/me`, {}, true)
       .then(async (response) => {
         if (!response.ok) {
           throw new Error('Failed to fetch profile');
@@ -44,7 +43,7 @@ export function useProfile() {
       .finally(() => {
         setLoading(false);
       });
-  }, [isAuthenticated, readOnly]);
+  }, [isAuthenticated, readOnly, catalogFetch]);
 
   // Fetch profile when auth state changes
   useEffect(() => {
@@ -62,10 +61,9 @@ export function useProfile() {
     setError(null);
 
     try {
-      const response = await fetch(`${API_URL}/users/me`, {
+      const response = await catalogFetch(`${API_URL}/users/me`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
-        credentials: 'include',
         body: JSON.stringify(updates),
       });
 
