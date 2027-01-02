@@ -85,3 +85,7 @@ After the pull succeeds, Codex runs `node scripts/setup-worktree.ts`. It install
 If the primary checkout has no `.env`, setup warns and skips the copy. After creating it, rerun `node scripts/setup-worktree.ts` in the linked worktree. Reruns preserve existing `.env` files and skip installation when `node_modules` exists. Copies are independent, so later edits do not sync.
 
 For a shared local demo database, keep synthetic catalog images in `demo-photos.local/` at the primary checkout root. Setup links this optional directory into each worktree without replacing existing files. Vite serves these files at `/demo-photos.local/` during development without requiring sign-in. Use only non-sensitive test images here. Git ignores the directory and the production build excludes it.
+
+## Storage and rate limits
+
+Edit [shared/limits.ts](shared/limits.ts) to tune application limits. See the [storage and rate limit guide](docs/storage-and-rate-limits.md) for counter scopes, moderation, rollout, measuring older files, incident response and verification.

@@ -1,3 +1,4 @@
+import PhotoStorage from './PhotoStorage.tsx';
 import StickyFormActions from './StickyFormActions.tsx';
 import { fieldsChanged, useUnsavedChanges } from '../hooks/useUnsavedChanges.ts';
 import { OfflineSettings } from './OfflineAccess.tsx';
@@ -119,6 +120,7 @@ export default function SettingsPage() {
     return (
       <Box sx={{ py: 4 }}>
         <OfflineSettings />
+        <PhotoStorage />
         <Alert severity="info">Reconnect to edit your profile.</Alert>
       </Box>
     );
@@ -416,6 +418,7 @@ export default function SettingsPage() {
       </Typography>
 
       <OfflineSettings />
+      <PhotoStorage />
       {!profile && error && (
         <Alert severity="error" sx={{ mb: 2 }}>
           {error}

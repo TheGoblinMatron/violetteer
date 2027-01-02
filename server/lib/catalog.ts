@@ -32,7 +32,7 @@ export function editableFields(body: Record<string, unknown>): EditableFields {
 // PlantPhoto.USER is a catalog contribution with display permission, distinct
 // from a grower's private records. Never infer visibility from uploader role,
 // primary-photo status or the absence of a known source.
-const community = { source: PHOTO_SOURCES.USER, userId: { not: null } };
+const community = { pending: false, source: PHOTO_SOURCES.USER, userId: { not: null } };
 const official = { source: { in: [PHOTO_SOURCES.ARCHIVE, PHOTO_SOURCES.AVSA_SEEDED] } };
 const thumbnail = {
   id: true,

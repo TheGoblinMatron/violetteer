@@ -87,6 +87,19 @@ Only a verified administrator in private preview may reset a disposable sign-up.
 
 **Decided.** Keep profile save and cancel actions visible within the profile form. Indicate unsaved changes, warn before leaving with them and preserve edits after a failed save. Saving establishes the new baseline for further edits. Avatar uploads, offline settings and access claims remain separate actions.
 
+### ACC-013 — Personal photo storage
+
+**Decided.** Require a verified account. Allow five community submissions during the first 24 hours after verification, then apply the usual rolling 24-hour limit. Count pending and published photos against both storage limits. Measure the optimized image and thumbnail together. Keep one replaceable avatar separately. Use a separate administrative archive budget.
+
+| Account | Stored bytes | Photos | Submissions per 24 hours | Upload attempts per minute |
+| --- | ---: | ---: | ---: | ---: |
+| Free | 100 MB | 500 | 25 | 5 |
+| Full catalog access | 1 GB | 5,000 | 200 | 15 |
+
+Show usage in Settings and warn at 80% of either limit. Block uploads that would exceed either limit. Preserve access and deletion when a grant ends, even above the lower limits (ACC-003). Deletion restores storage and photo slots without restoring daily submissions. Apply network limits to registrations and uploads, and bound text fields.
+
+**Prototype for review.** Active catalog grants qualify for the higher tier, including ACC-009. Use decimal storage units. Avatar replacements share the minute limit. Budget 10 GB and 50,000 photos for archive uploads.
+
 ## Legacy distinction
 
 The current system is a perpetual local catalog snapshot with time-limited updates. The proposed system is active/inactive service access: an expired user retains personal data but loses restricted catalog details. This difference must be disclosed clearly during transition.

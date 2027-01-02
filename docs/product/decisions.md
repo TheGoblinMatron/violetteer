@@ -43,6 +43,7 @@ Last reviewed: 2027-01-02
 | PD-037 | Decided | Reserve one permanent `Wishlist` per account and allow deletion of every other list, even when populated (COL-001, COL-011). | Catalog actions and offline sync need a stable wishlist. Removing a grouping must preserve the collector’s plant history. |
 | PD-038 | Decided | Group named collections in a gallery and keep Wishlist separate (COL-012). | A tab per collection crowds out navigation as a collection grows. A labeled New collection action distinguishes creating a group from adding plants. |
 | PD-039 | Decided | Summarize memberships on cultivar details and manage them in a searchable picker (COL-013). | Showing every collection obscures where a plant belongs. A single note editor makes clear that the note follows the personal plant across lists. |
+| PD-040 | Decided | Limit community photo bytes, counts and upload rates (ACC-013), and review submissions before publication (CAT-015). | Open registration creates storage and moderation risks. Separate limits protect processing capacity and preserve collector history through changes in paid access. |
 
 ## Open decisions
 
@@ -52,4 +53,4 @@ Last reviewed: 2027-01-02
 - Detailed registry correction and publication workflow
 - Club officer privileges and organizational entitlements
 - Show rules, judging model, offline multi-device behavior, and conflict handling
-- Scope and moderation policy for public grower notes and community photos
+- Reporting, appeals and moderation policy beyond initial community photo review, and scope for public grower notes

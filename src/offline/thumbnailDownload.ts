@@ -1,3 +1,5 @@
+import { rateLimits, thumbnailIntervalMs } from '../../shared/limits.ts';
+
 function wait(ms: number, signal: AbortSignal) {
   signal.throwIfAborted();
   return new Promise<void>((resolve, reject) => {
@@ -22,7 +24,7 @@ function retryDelay(response: Response, fallback: number) {
 
 // One scheduler per sync so concurrent workers share the same request budget.
 export function thumbnailDownloader(signal: AbortSignal) {
-  // Hosted media shares the 600/minute API budget with interactive requests.
+  // Hosted media shares the API budget with interactive requests.
   // Space starts across all workers and honor throttling across the whole queue.
   let nextStart = 0;
   let stopped = false;
@@ -32,7 +34,7 @@ export function thumbnailDownloader(signal: AbortSignal) {
       while (!stopped && nextStart > Date.now()) await wait(nextStart - Date.now(), signal);
       signal.throwIfAborted();
       if (stopped) return;
-      if (/^(?:https?:\/\/[^/]+)?\/api\/media\//i.test(url)) nextStart = Date.now() + 125;
+      if (/^(?:https?:\/\/[^/]+)?\/api\/media\//i.test(url)) nextStart = Date.now() + thumbnailIntervalMs;
       const round = throttles;
       const backoff = 500 * 2 ** attempt;
       let response: Response;
@@ -56,18 +58,18 @@ export function thumbnailDownloader(signal: AbortSignal) {
       void response.body?.cancel().catch(() => {});
       if (response.status === 404) return 'missing';
       if (response.status === 429 || (response.status === 503 && response.headers.has('Retry-After'))) {
-        const delay = retryDelay(response, 60_000);
+        const delay = retryDelay(response, rateLimits.thumbnailMaxWaitMs);
         // Concurrent requests from the same round share a single retry.
         if (round === throttles) throttles++;
         // Leave long outages for manual retry instead of holding the sync lock.
-        if (throttles >= 3 || delay > 60_000) {
+        if (throttles >= 3 || delay > rateLimits.thumbnailMaxWaitMs) {
           stopped = true;
           return;
         }
         nextStart = Math.max(nextStart, Date.now() + delay);
       } else if (response.status >= 500 || response.status === 408) {
         const delay = retryDelay(response, backoff);
-        if (attempt === 2 || delay > 60_000) return;
+        if (attempt === 2 || delay > rateLimits.thumbnailMaxWaitMs) return;
         await wait(delay, signal);
       } else break;
     }

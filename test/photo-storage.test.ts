@@ -50,7 +50,8 @@ test('private Blob requests use managed identity and reject arbitrary paths', as
 test('failed paired writes compensate and thumbnail repair is opt-in', async (t) => {
   process.env.NODE_ENV = 'test';
   process.env.AZURE_STORAGE_ACCOUNT = 'fixture';
-  const { uploadImageVersions, checkThumbnail } = await import('../server/lib/media.ts');
+  const { prepareImageVersions, uploadImageVersions, checkThumbnail } =
+    await import('../server/lib/media.ts');
   const bytes = await sharp({ create: { width: 5, height: 5, channels: 3, background: 'purple' } })
     .png()
     .toBuffer();
@@ -59,7 +60,10 @@ test('failed paired writes compensate and thumbnail repair is opt-in', async (t)
   const put = t.mock.method(blobs, 'put', async (key: string) => {
     if (key.endsWith('abc-thumb.webp')) throw new Error('failed');
   });
-  await assert.rejects(uploadImageVersions(bytes, 'user-photos/42/abc'), /failed/);
+  await assert.rejects(
+    uploadImageVersions(await prepareImageVersions(bytes), 'user-photos/42/abc'),
+    /failed/,
+  );
   assert.deepEqual(removed, ['user-photos/42/abc-main.webp']);
   t.mock.method(blobs, 'exists', async () => true);
   t.mock.method(blobs, 'read', async () => bytes);
@@ -68,4 +72,35 @@ test('failed paired writes compensate and thumbnail repair is opt-in', async (t)
   assert.equal(put.mock.callCount(), 2);
   assert.equal((await checkThumbnail(photo, true)).status, 'generated');
   assert.equal(put.mock.callCount(), 3);
+});
+
+test('optimized photos bound both axes, preserve small originals and strip metadata', async () => {
+  const { prepareImageVersions, InvalidImageError } = await import('../server/lib/media.ts');
+  for (const [width, height, expectedWidth, expectedHeight] of [
+    [3200, 800, 1600, 400],
+    [800, 3200, 400, 1600],
+    [35, 35, 35, 35],
+  ]) {
+    const source = await sharp({ create: { width, height, channels: 3, background: 'purple' } })
+      .withMetadata()
+      .jpeg()
+      .toBuffer();
+    const { main, thumb, storedBytes } = await prepareImageVersions(source);
+    assert.equal(storedBytes, main.length + thumb.length);
+    for (const [image, w, h] of [
+      [main, expectedWidth, expectedHeight],
+      [thumb, 300, 300],
+    ] as const) {
+      const metadata = await sharp(image).metadata();
+      assert.deepEqual(
+        [metadata.format, metadata.width, metadata.height, metadata.exif],
+        ['webp', w, h, undefined],
+      );
+    }
+  }
+  const gif = await sharp({ create: { width: 10, height: 10, channels: 3, background: 'red' } })
+    .gif()
+    .toBuffer();
+  await assert.rejects(prepareImageVersions(gif), InvalidImageError);
+  await assert.rejects(prepareImageVersions(Buffer.from('invalid')), InvalidImageError);
 });

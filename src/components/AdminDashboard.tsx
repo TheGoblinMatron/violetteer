@@ -1,3 +1,4 @@
+import PhotoStorage from './PhotoStorage.tsx';
 import type { AdminStats } from '../../shared/api.ts';
 /**
  * AdminDashboard.tsx - Admin-only dashboard with statistics
@@ -148,6 +149,7 @@ export default function AdminDashboard() {
       </Box>
 
       {/* Cache indicator */}
+      <PhotoStorage review />
       {stats?.cached && stats.cachedAt && (
         <Alert severity="info" sx={{ mb: 3 }}>
           Showing cached data from {new Date(stats.cachedAt).toLocaleString()}. Click Refresh to update.

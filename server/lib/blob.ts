@@ -43,6 +43,10 @@ export const blobs = {
     const response = await request('GET', key);
     return response ? Buffer.from(await response.arrayBuffer()) : null;
   },
+  async size(key: string) {
+    const length = (await request('HEAD', key))?.headers.get('content-length');
+    return length && Number.isSafeInteger(Number(length)) && Number(length) > 0 ? Number(length) : null;
+  },
   async exists(key: string) {
     return Boolean(await request('HEAD', key));
   },

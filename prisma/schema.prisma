@@ -24,6 +24,8 @@ model User {
   id            String    @id
   name          String?
   email         String    @unique
+  verifiedAt    DateTime?
+  photoUploads   DateTime[] @default([])
   emailVerified Boolean   @default(false)
   image         String?
   isAdmin       Boolean   @default(false)
@@ -275,6 +277,8 @@ model PlantPhoto {
   imageUrl     String
   thumbnailUrl String?  // Required for primary photos (enforced by pipeline, not schema)
   caption      String?
+  pending      Boolean  @default(false)
+  storedBytes  Int?
   uploadedAt   DateTime @default(now())
 
   // Attribution + provenance
@@ -289,6 +293,7 @@ model PlantPhoto {
   primaryFor  Plant?   @relation("PlantPrimaryPhoto")
 
   @@index([plantId, source])
+  @@index([source, userId])
 }
 
 model Review {

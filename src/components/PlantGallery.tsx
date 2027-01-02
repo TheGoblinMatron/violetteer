@@ -175,12 +175,7 @@ export default function PlantGallery({
               onUploaded={showArchivePhoto}
             />
           ) : (
-            <CommunityPhotoUpload
-              plantId={plant.id}
-              compact={!!coverUrl}
-              removed={removed}
-              onUploaded={addPhoto}
-            />
+            <CommunityPhotoUpload plantId={plant.id} compact={!!coverUrl} />
           )}
         </Box>
       )}

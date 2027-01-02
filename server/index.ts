@@ -17,12 +17,15 @@ import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import express from 'express';
 import cors from 'cors';
-import { rateLimit } from 'express-rate-limit';
+import { createRateLimiters } from './middleware/rateLimits.ts';
+import { photoLimits, textLimits } from '../shared/limits.ts';
 import { prisma } from './lib/prisma.ts';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './lib/auth.ts';
 import { requireAuth, optionalAuth, requireAdmin, requireCatalogEditor } from './middleware/auth.ts';
-import { authenticatedUser, canSetCoverPhoto } from './lib/auth-helpers.ts';
+import { PhotoLimitError } from './lib/photoLimits.ts';
+import { registerPhotoRoutes } from './lib/photoRoutes.ts';
+import { authenticatedUser, canCurateArchive } from './lib/auth-helpers.ts';
 import {
   catalogPhotos,
   catalogReadSelect,
@@ -44,7 +47,6 @@ import {
   useLocalMedia,
   uploadAvatar,
 } from './lib/media.ts';
-import { addPlantPhoto, removePlantPhoto } from './lib/plantPhotos.ts';
 import multer from 'multer';
 
 type ReviewInput = Pick<Review, 'content'> & Partial<Pick<Review, 'userName' | 'rating' | 'title'>>;
@@ -71,39 +73,36 @@ app.use((_req, res, next) => {
 });
 if (hosted) app.use(azureGate(process.env));
 
-// Key hosted limits by a signed tester identity, never a caller-supplied IP.
-function requestLimit(max: number, windowMs: number) {
-  return rateLimit({
-    max,
-    windowMs,
-    standardHeaders: true,
-    legacyHeaders: false,
-    ...(hosted && { keyGenerator: (req) => req.tester! }),
-    message: { error: 'Too many requests, please try again later.' },
-  });
+const limit = createRateLimiters(hosted);
+if (hosted) {
+  // Trust only the nearest App Service proxy for network limits.
+  app.set('trust proxy', 1);
+  app.use(limit.hosted);
 }
+app.post('/api/auth/sign-up/email', limit.registrationsByIp);
 
-if (hosted) app.use(requestLimit(600, 60_000));
-const uploadLimit = requestLimit(30, 60_000);
 function allowUpload(req: express.Request, res: express.Response, next: express.NextFunction) {
   if (process.env.DISABLE_UPLOADS === 'true') {
     return res.status(503).json({ error: 'Uploads temporarily disabled' });
   }
-  return hosted ? uploadLimit(req, res, next) : next();
+  if (!authenticatedUser(req).emailVerified)
+    return res.status(403).json({ error: 'Verify your email before uploading.' });
+  return limit.uploadsByIp(req, res, next);
 }
 
 // Configure multer for handling file uploads (memory storage)
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB max
+    fileSize: photoLimits.uploadBytes,
+    ...photoLimits.multipart,
   },
   fileFilter: (req, file, cb) => {
     // Only allow images
-    if (file.mimetype.startsWith('image/')) {
+    if (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Only image files are allowed'));
+      cb(new InvalidImageError('Unsupported image format'));
     }
   },
 });
@@ -114,16 +113,37 @@ app.use(
     credentials: true,
   }),
 );
-const authLimiter = requestLimit(100, 15 * 60_000);
-app.post('/api/auth/send-verification-email', requestLimit(5, 15 * 60_000));
-app.use('/api/auth', authLimiter, toNodeHandler(auth));
+app.post('/api/auth/send-verification-email', limit.verificationEmail);
+app.use('/api/auth', limit.auth, toNodeHandler(auth));
 
 app.use(express.json());
+const validateText: express.RequestHandler = (req, res, next) => {
+  const fields: Record<string, unknown> = req.body ?? {};
+  for (const [key, value] of Object.entries(fields)) {
+    const limit = ['notes', 'customNotes', 'sourceNotes', 'content'].includes(key)
+      ? textLimits.notes
+      : ['description', 'bio', 'attributionNote'].includes(key)
+        ? textLimits.description
+        : textLimits.short;
+    if (req.is('multipart/form-data') && typeof value !== 'string')
+      return res.status(400).json({ error: 'Expected one value per field.' });
+    if (typeof value === 'string' && value.length > limit)
+      return res.status(400).json({ error: `${key} must be at most ${limit} characters.` });
+    if (value && typeof value === 'object' && 'set' in value)
+      return res.status(400).json({ error: 'Invalid field value.' });
+  }
+  next();
+};
+app.use(validateText);
 registerPreviewAccounts(app, prisma, requireAdmin, () => {
   adminStatsCache.data = null;
 });
 registerNameReviewRoutes(app, prisma, requireAdmin);
 registerSync(app, prisma, requireAuth);
+registerPhotoRoutes(app, prisma, {
+  personal: [requireAuth, allowUpload, limit.uploadAttempts, upload.single('photo'), validateText],
+  archive: [...requireAdmin, allowUpload, upload.single('photo'), validateText],
+});
 
 if (useLocalMedia) {
   app.get('/api/local-avatars/:userId/:version.webp', requireAuth, async (req, res) => {
@@ -141,15 +161,7 @@ if (useLocalMedia) {
   });
 }
 
-const claimLimit = rateLimit({
-  windowMs: 15 * 60_000,
-  max: 10,
-  keyGenerator: (req) => authenticatedUser(req).id,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many attempts. Please try again later.' },
-});
-app.post('/api/v1/me/first-class', requireAuth, claimLimit, async (req, res) => {
+app.post('/api/v1/me/first-class', requireAuth, limit.firstClassClaims, async (req, res) => {
   const user = authenticatedUser(req);
   if (!user.emailVerified) return res.status(403).json({ error: 'Verify your email first.' });
   const result = await redeemFirstClass(prisma, user.id, req.body, process.env.FIRST_CLASS_POWER_FILE);
@@ -171,7 +183,16 @@ app.get('/api/media/*path', requireAuth, async (req, res) => {
     : await prisma.plantPhoto.findFirst({
         where: {
           AND: [
-            catalogPhotos(req.fullCatalog === true).where,
+            {
+              OR: [
+                catalogPhotos(req.fullCatalog === true).where,
+                {
+                  source: 'USER',
+                  pending: true,
+                  ...(canCurateArchive(req.user) ? {} : { userId: authenticatedUser(req).id }),
+                },
+              ],
+            },
             { OR: [{ imageUrl: url }, { thumbnailUrl: url }] },
           ],
           plant: publishedPlant,
@@ -349,9 +370,15 @@ app.get('/api/users/check-username/:username', async (req, res) => {
  * Accepts multipart form data with an image file.
  * Stores a 200×200 WebP and updates user.image.
  */
-app.post('/api/users/me/avatar', requireAuth, allowUpload, upload.single('avatar'), async (req, res) => {
-  const userId = authenticatedUser(req).id;
-  try {
+app.post(
+  '/api/users/me/avatar',
+  requireAuth,
+  allowUpload,
+  limit.uploadAttempts,
+  upload.single('avatar'),
+  async (req, res) => {
+    const userId = authenticatedUser(req).id;
+
     if (!req.file) {
       return res.status(400).json({ error: 'No image file provided' });
     }
@@ -369,11 +396,8 @@ app.post('/api/users/me/avatar', requireAuth, allowUpload, upload.single('avatar
     });
 
     res.json({ image: user.image });
-  } catch (error) {
-    console.error('Avatar upload error:', error);
-    res.status(500).json({ error: 'Failed to upload avatar' });
-  }
-});
+  },
+);
 
 /**
  * DELETE avatar image
@@ -444,7 +468,7 @@ app.get('/api/users/:username', optionalAuth, async (req, res) => {
       }),
       // Photos contributed
       prisma.plantPhoto.count({
-        where: { userId: user.id },
+        where: { userId: user.id, pending: false },
       }),
       // Reviews written
       prisma.review.count({
@@ -1093,190 +1117,6 @@ app.delete('/api/user-plants/:id', requireAuth, async (req, res) => {
   }
 });
 
-// ===== PLANT PHOTOS =====
-
-// GET photos for a plant
-app.get('/api/plants/:plantId/photos', requireAuth, async (req, res) => {
-  const fullCatalog = req.fullCatalog === true;
-  try {
-    const photos = catalogPhotos(fullCatalog);
-    const rows = await prisma.plantPhoto.findMany({
-      ...photos,
-      where: { ...photos.where, plantId: parseInt(String(req.params.plantId)), plant: publishedPlant },
-    });
-    res.json(galleryFor(authenticatedUser(req), rows));
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
-});
-
-// An arbitrary URL cannot establish community provenance for a catalog asset.
-app.post('/api/plants/:plantId/photos', requireAuth, (req, res) => {
-  res.status(410).json({ error: 'Use the photo upload endpoint' });
-});
-
-/**
- * UPLOAD photo for a plant
- *
- * Accepts multipart form data with an image file.
- * Creates main (1024px) and thumbnail (300x300) versions.
- * Uploads to object storage and creates PlantPhoto record.
- */
-app.post(
-  '/api/plants/:plantId/photos/upload',
-  requireAuth,
-  allowUpload,
-  upload.single('photo'),
-  async (req, res) => {
-    try {
-      const plantId = Number(req.params.plantId);
-      if (!Number.isSafeInteger(plantId) || plantId <= 0)
-        return res.status(400).json({ error: 'Invalid plant ID' });
-
-      if (!req.file) {
-        return res.status(400).json({ error: 'No image file provided' });
-      }
-
-      // Defense in depth: client also gates submit, but trust nothing from client.
-      // Boolean parsed from multipart form data may arrive as string 'true'.
-      const affirmed = req.body.affirmedOwnWork === true || req.body.affirmedOwnWork === 'true';
-      if (!affirmed) {
-        return res.status(400).json({ error: 'You must affirm this is your own photo to upload.' });
-      }
-
-      const actor = authenticatedUser(req);
-      const photo = await addPlantPhoto(prisma, req.file.buffer, {
-        plantId,
-        userId: actor.id,
-        source: 'USER',
-        caption: req.body.caption || null,
-      });
-      if (!photo) return res.status(404).json({ error: 'Plant not found' });
-      res.json(galleryFor(actor, [photo])[0]);
-    } catch (error) {
-      if (error instanceof InvalidImageError) {
-        return res.status(422).json({ error: 'Try a JPEG, PNG or WebP photo under 50 megapixels.' });
-      }
-      console.error('Photo upload error:', error);
-      res.status(500).json({ error: 'Failed to upload photo' });
-    }
-  },
-);
-
-/**
- * UPLOAD an archive photo (admin only).
- *
- * Used for historical / permissioned photos where the photographer is not
- * the uploader. Requires photographerName + attributionNote (free text).
- */
-app.post(
-  '/api/admin/photos/archive',
-  ...requireAdmin,
-  allowUpload,
-  upload.single('photo'),
-  async (req, res) => {
-    try {
-      if (!req.file) {
-        return res.status(400).json({ error: 'No image file provided' });
-      }
-      const {
-        plantId,
-        photographerName,
-        attributionNote,
-        caption,
-      }: {
-        plantId?: string;
-        photographerName?: string;
-        attributionNote?: string;
-        caption?: string;
-      } = req.body;
-      if (
-        typeof plantId !== 'string' ||
-        !Number.isSafeInteger(Number(plantId)) ||
-        Number(plantId) <= 0 ||
-        Number(plantId) > 2147483647
-      )
-        return res.status(400).json({ error: 'plantId is required' });
-      if (typeof photographerName !== 'string' || !photographerName.trim()) {
-        return res.status(400).json({ error: 'photographerName is required for archive uploads' });
-      }
-      if (typeof attributionNote !== 'string' || !attributionNote.trim()) {
-        return res.status(400).json({ error: 'attributionNote is required for archive uploads' });
-      }
-
-      const photo = await addPlantPhoto(prisma, req.file.buffer, {
-        plantId: Number(plantId),
-        userId: authenticatedUser(req).id,
-        source: 'ARCHIVE',
-        caption: caption || null,
-        photographerName: photographerName.trim(),
-        attributionNote: attributionNote.trim(),
-      });
-      if (!photo) return res.status(404).json({ error: 'Plant not found' });
-      // Archive curation alone does not grant access to official photos.
-      res.json(req.fullCatalog ? galleryFor(authenticatedUser(req), [photo])[0] : { id: photo.id });
-    } catch (error) {
-      if (error instanceof InvalidImageError) {
-        return res.status(422).json({ error: 'Try a JPEG, PNG or WebP photo under 50 megapixels.' });
-      }
-      console.error('Archive photo upload error:', error);
-      res.status(500).json({ error: 'Failed to upload archive photo' });
-    }
-  },
-);
-
-/**
- * Set the primary (cover) photo for a plant.
- * Body: { photoId }
- */
-app.patch('/api/plants/:id/primary-photo', requireAuth, async (req, res) => {
-  try {
-    const plantId = parseInt(String(req.params.id));
-    const { photoId }: { photoId?: string | number } = req.body;
-    if (!photoId) return res.status(400).json({ error: 'photoId is required' });
-
-    const plant = await prisma.plant.findUnique({ where: { id: plantId } });
-    if (!plant) return res.status(404).json({ error: 'Plant not found' });
-
-    if (!canSetCoverPhoto(authenticatedUser(req), plant)) {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-
-    // Confirm the photo belongs to this plant
-    const photo = await prisma.plantPhoto.findUnique({
-      where: { id: parseInt(String(photoId)) },
-      select: { id: true, plantId: true },
-    });
-    if (!photo || photo.plantId !== plantId) {
-      return res.status(400).json({ error: 'Photo does not belong to this plant' });
-    }
-
-    const updated = await prisma.plant.update({
-      where: { id: plantId },
-      data: { primaryPhotoId: parseInt(String(photoId)) },
-      select: { id: true },
-    });
-    res.json(updated);
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
-});
-
-// DELETE photo
-app.delete('/api/photos/:id', requireAuth, async (req, res) => {
-  try {
-    const photoId = Number(req.params.id);
-    if (!Number.isSafeInteger(photoId) || photoId <= 0)
-      return res.status(400).json({ error: 'Invalid photo ID' });
-    const result = await removePlantPhoto(prisma, authenticatedUser(req), photoId);
-    if (result === 'missing') return res.status(404).json({ error: 'Photo not found' });
-    if (result === 'forbidden') return res.status(403).json({ error: 'Forbidden' });
-    res.json({ message: 'Photo deleted' });
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
-});
-
 // ===== REVIEWS =====
 
 // GET reviews for a plant
@@ -1535,6 +1375,12 @@ if (hosted) {
 const handleError: express.ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
   if (error.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Image too large' });
+  if (error instanceof PhotoLimitError) return res.status(error.status).json({ error: error.message });
+  if (error instanceof InvalidImageError)
+    return res.status(422).json({
+      error: `Choose a JPEG, PNG or WebP image under ${photoLimits.maxPixels / 1_000_000} megapixels.`,
+    });
+  if (error instanceof multer.MulterError) return res.status(400).json({ error: 'Invalid upload fields.' });
   if (error.code === 'P2025') return res.status(404).json({ error: 'Record not found' });
   res.status(error.status || 500).json({ error: 'Request failed' });
 };

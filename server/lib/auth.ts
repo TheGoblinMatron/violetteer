@@ -18,9 +18,11 @@
  *    are allowed to make authentication requests
  */
 
+import { textLimits } from '../../shared/limits.ts';
 import { issueStagingGrant } from './staging-grant.ts';
 import { customSession } from 'better-auth/plugins';
 import { canResetPreviewAccounts, catalogAccess } from './auth-helpers.ts';
+import { APIError } from 'better-auth/api';
 import { betterAuth } from 'better-auth';
 import { prismaAdapter } from 'better-auth/adapters/prisma';
 import { prisma } from './prisma.ts';
@@ -44,6 +46,14 @@ const userOptions = {
     },
   },
 } as const;
+
+// Profile images must go through the authenticated image processor.
+async function validateAccountFields(user: { name?: string; image?: string | null }) {
+  if (user.image != null || (user.name?.length ?? 0) > textLimits.short)
+    throw new APIError('BAD_REQUEST', {
+      message: `Use a name up to ${textLimits.short} characters and upload your avatar in Settings.`,
+    });
+}
 
 export const auth = betterAuth({
   ...userOptions,
@@ -75,6 +85,7 @@ export const auth = betterAuth({
   ],
 
   databaseHooks: {
+    user: { create: { before: validateAccountFields }, update: { before: validateAccountFields } },
     session: {
       create: {
         after: async (session) => issueStagingGrant(prisma, session.userId, process.env),

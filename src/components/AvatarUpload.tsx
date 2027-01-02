@@ -1,3 +1,4 @@
+import { photoLimits, uploadSizeMB } from '../../shared/limits.ts';
 import { FileInput } from '../design-system/FileInput.tsx';
 /**
  * AvatarUpload - Component for uploading and managing avatar images
@@ -57,14 +58,13 @@ export default function AvatarUpload({
     if (!file) return;
 
     // Validate file type
-    if (!file.type.startsWith('image/')) {
-      setError('Please select an image file');
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      setError('Choose a JPEG, PNG or WebP image');
       return;
     }
 
-    // Validate file size (5MB max)
-    if (file.size > 5 * 1024 * 1024) {
-      setError('Image must be less than 5MB');
+    if (file.size > photoLimits.uploadBytes) {
+      setError(`Image must be ${uploadSizeMB} MB or less`);
       return;
     }
 
@@ -200,7 +200,7 @@ export default function AvatarUpload({
       </Box>
 
       {/* Hidden file input */}
-      <FileInput ref={fileInputRef} onChange={handleFileSelect} accept="image/*" />
+      <FileInput ref={fileInputRef} onChange={handleFileSelect} accept="image/jpeg,image/png,image/webp" />
 
       {/* Info text */}
       <Box>
@@ -213,7 +213,7 @@ export default function AvatarUpload({
           </Typography>
         ) : (
           <Typography variant="caption" color="text.secondary">
-            Click to {currentImage ? 'change' : 'upload'}. Max 5MB.
+            Click to {currentImage ? 'change' : 'upload'}. Max {uploadSizeMB}MB.
           </Typography>
         )}
       </Box>

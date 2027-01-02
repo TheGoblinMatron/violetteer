@@ -9,7 +9,7 @@ export default function DeletePhoto({
   onDeleted,
 }: {
   id: number;
-  preview: string | File;
+  preview: string | File | null;
   onDeleted: (id: number) => void;
 }) {
   const { catalogFetch, readOnly } = useAuth();
@@ -52,18 +52,20 @@ export default function DeletePhoto({
               : 'Could not delete this photo. Please try again.'
           }
         >
-          <Box
-            component="img"
-            alt="Photo to delete"
-            src={typeof preview === 'string' ? preview : undefined}
-            ref={(image: HTMLImageElement | null) => {
-              if (!image || typeof preview === 'string') return;
-              const url = URL.createObjectURL(preview);
-              image.src = url;
-              return () => URL.revokeObjectURL(url);
-            }}
-            sx={{ width: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 1, mb: 1 }}
-          />
+          {preview !== null && (
+            <Box
+              component="img"
+              alt="Photo to delete"
+              src={typeof preview === 'string' ? preview : undefined}
+              ref={(image: HTMLImageElement | null) => {
+                if (!image || typeof preview === 'string') return;
+                const url = URL.createObjectURL(preview);
+                image.src = url;
+                return () => URL.revokeObjectURL(url);
+              }}
+              sx={{ width: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 1, mb: 1 }}
+            />
+          )}
           <Typography>
             This removes the photo from the catalog for everyone and permanently deletes its stored image and
             thumbnail unless another photo uses them. The plant and its other photos will stay.

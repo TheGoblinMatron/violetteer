@@ -1,5 +1,6 @@
+import { photoLimits } from '../../shared/limits.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
@@ -46,8 +47,13 @@ export class InvalidImageError extends Error {}
 async function optimizeImage(buffer: Buffer, options: ResizeOptions & { quality?: number }) {
   const { width, height, fit = 'cover', quality = 80 } = options;
 
-  // Process with Sharp
-  let processed = sharp(buffer, { limitInputPixels: 50_000_000 }).autoOrient();
+  const decoded = sharp(buffer, { limitInputPixels: photoLimits.maxPixels });
+  const info = await decoded.metadata().catch((cause) => {
+    throw new InvalidImageError('Invalid image', { cause });
+  });
+  if (!['jpeg', 'png', 'webp'].includes(info.format) || (info.pages ?? 1) > 1)
+    throw new InvalidImageError('Unsupported image format');
+  let processed = decoded.autoOrient();
 
   if (width || height) {
     processed = processed.resize({
@@ -55,6 +61,7 @@ async function optimizeImage(buffer: Buffer, options: ResizeOptions & { quality?
       height,
       fit,
       // 'attention' focuses on the most interesting part of the image
+      withoutEnlargement: fit === 'inside',
       position: fit === 'cover' ? 'attention' : undefined,
     });
   }
@@ -68,7 +75,10 @@ async function optimizeImage(buffer: Buffer, options: ResizeOptions & { quality?
 }
 
 async function uploadSingleImage(buffer: Buffer, key: string, options: ResizeOptions & { quality?: number }) {
-  const optimizedBuffer = await optimizeImage(buffer, options);
+  return storeImage(await optimizeImage(buffer, options), key);
+}
+
+async function storeImage(optimizedBuffer: Buffer, key: string) {
   if (useLocalMedia) {
     const path = localPhotoPath(key);
     await mkdir(dirname(path), { recursive: true, mode: 0o700 });
@@ -79,23 +89,28 @@ async function uploadSingleImage(buffer: Buffer, key: string, options: ResizeOpt
   return `/api/media/${key}`;
 }
 
-// Use a fresh base key for each upload. Let both writes settle before
-// compensating a partial failure so a late write cannot recreate an orphan.
-export async function uploadImageVersions(buffer: Buffer, baseKey: string) {
-  const [main, thumb] = await Promise.allSettled([
-    // Main image: max 1024px wide, preserve aspect ratio
-    uploadSingleImage(buffer, `${baseKey}-main.webp`, {
-      width: 1024,
-      fit: 'inside', // Preserves aspect ratio, fits within dimensions
+export async function prepareImageVersions(buffer: Buffer) {
+  const [main, thumb] = await Promise.all([
+    optimizeImage(buffer, {
+      width: photoLimits.maxEdge,
+      height: photoLimits.maxEdge,
+      fit: 'inside',
       quality: 80,
     }),
-    // Thumbnail: 300x300, cropped to fill square
-    uploadSingleImage(buffer, `${baseKey}-thumb.webp`, {
-      width: 300,
-      height: 300,
-      fit: 'cover', // Crops to fill the dimensions
-      quality: 70,
-    }),
+    optimizeImage(buffer, { width: 300, height: 300, fit: 'cover', quality: 70 }),
+  ]);
+  return { main, thumb, storedBytes: main.length + thumb.length };
+}
+
+// Use a fresh base key for each upload. Let both writes settle before
+// compensating a partial failure so a late write cannot recreate an orphan.
+export async function uploadImageVersions(
+  versions: Awaited<ReturnType<typeof prepareImageVersions>>,
+  baseKey: string,
+) {
+  const [main, thumb] = await Promise.allSettled([
+    storeImage(versions.main, `${baseKey}-main.webp`),
+    storeImage(versions.thumb, `${baseKey}-thumb.webp`),
   ]);
 
   if (main.status === 'rejected') {
@@ -106,7 +121,7 @@ export async function uploadImageVersions(buffer: Buffer, baseKey: string) {
     await removeDerivative(`${baseKey}-main.webp`);
     throw thumb.reason;
   }
-  return { main: main.value, thumb: thumb.value };
+  return { main: main.value, thumb: thumb.value, storedBytes: versions.storedBytes };
 }
 
 /**
@@ -156,6 +171,27 @@ async function removeDerivative(key: string) {
 
 function getKeyFromUrl(url: string) {
   return url.startsWith('/api/media/') ? url.slice('/api/media/'.length) : null;
+}
+
+export async function measurePhoto(photo: Pick<PlantPhoto, 'imageUrl' | 'thumbnailUrl'>) {
+  let total = 0;
+  for (const url of new Set([photo.imageUrl, photo.thumbnailUrl])) {
+    if (url === null) continue;
+    const key = getKeyFromUrl(url);
+    if (!key || !photoKey.test(key)) return null;
+    const size = useLocalMedia
+      ? await stat(localPhotoPath(key)).then(
+          (file) => file.size,
+          (error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') return null;
+            throw error;
+          },
+        )
+      : await blobs.size(key);
+    if (!size) return null;
+    total += size;
+  }
+  return total;
 }
 
 export async function checkThumbnail(

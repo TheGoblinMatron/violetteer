@@ -170,6 +170,17 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
   }
   await db.plant.update({ where: { id: 1 }, data: { primaryPhotoId: 1 } });
 
+  await t.test('uploads require verified accounts and constrained text', async () => {
+    await request('free', '/users/me', 400, 'PUT', { bio: 'x'.repeat(2001) });
+    await request('free', '/users/me', 400, 'PUT', { bio: { set: 'x'.repeat(2001) } });
+    assert.equal(
+      (await fetch(base + '/admin/photos/pending', { headers: { cookie: cookies.free } })).status,
+      403,
+    );
+    await request('free', '/users/me/photos', 200);
+    await request(null, '/users/me/photos', 401);
+  });
+
   await t.test('only the owner can read a private avatar until deletion', async (t) => {
     const objects = new Map<string, Buffer>();
     t.mock.method(blobs, 'put', async (key: string, body: Buffer) => objects.set(key, body));

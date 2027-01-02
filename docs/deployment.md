@@ -4,6 +4,8 @@ See the [staging operations runbook](staging-operations.md) for monitoring, reco
 
 Local development still uses `npm run dev`, local PostgreSQL and local media. Both Azure environments require invitation through Entra and a separate application login. A production deployment does not open public registration or authorize importing AVSA records. Use synthetic data in staging. Keep the legacy password file out of the image and repository.
 
+See [storage and rate limits](storage-and-rate-limits.md#rollout-and-incident-response) for the upload pause switch, legacy measurement and Azure alerts.
+
 ## Staging sign-in
 
 Keep `stagingCatalogHashes` and `stagingCatalogGrantor` in the private staging parameters when redeploying the stack. Supply the lowercase SHA-256 hex digest of each approved email address after trimming and lowercasing it, and the name of the person authorizing access. Treat the hashes as private. Both settings default to empty and production ignores them.
