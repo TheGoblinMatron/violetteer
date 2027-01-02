@@ -908,7 +908,7 @@ test(
           await page.locator('textarea:focus').waitFor();
           await page.keyboard.type('Future');
           assert.equal(await description.inputValue(), 'Future');
-          await page.keyboard.press('Tab');
+          await page.keyboard.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab');
           assert.ok(
             await page.getByRole('switch').evaluate((el: HTMLElement) => el === document.activeElement),
           );
