@@ -11,7 +11,6 @@ import { OfflineSettings } from './OfflineAccess.tsx';
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
-  Container,
   Paper,
   Typography,
   TextField,
@@ -118,17 +117,17 @@ export default function SettingsPage() {
 
   if (readOnly) {
     return (
-      <Container maxWidth="sm" sx={{ py: 4 }}>
+      <Box sx={{ py: 4 }}>
         <OfflineSettings />
         <Alert severity="info">Reconnect to edit your profile.</Alert>
-      </Container>
+      </Box>
     );
   }
   if (loading && !profile) {
     return (
-      <Container maxWidth="sm" sx={{ py: 4, textAlign: 'center' }}>
+      <Box sx={{ py: 4, textAlign: 'center' }}>
         <CircularProgress />
-      </Container>
+      </Box>
     );
   }
 
@@ -411,7 +410,7 @@ export default function SettingsPage() {
   );
 
   return (
-    <Container maxWidth="sm" sx={{ py: 4 }}>
+    <Box sx={{ py: 4 }}>
       <Typography variant="h4" gutterBottom>
         Settings
       </Typography>
@@ -438,6 +437,6 @@ export default function SettingsPage() {
         onClose={() => setShowSuccess(false)}
         message="Profile saved successfully!"
       />
-    </Container>
+    </Box>
   );
 }

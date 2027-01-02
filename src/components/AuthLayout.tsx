@@ -12,7 +12,7 @@ export function AuthLayout({
   children: ReactNode;
 }) {
   return (
-    <main className="auth-page">
+    <main className="auth-page page-medium">
       <img src={`/${artwork}-violets.webp`} width="1536" height="1024" alt="" />
       {children}
     </main>

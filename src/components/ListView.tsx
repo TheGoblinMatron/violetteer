@@ -2,16 +2,7 @@ import type { PlantList, ListEntry, CatalogPlant } from '../../shared/api.ts';
 import type { ListActions, UserPlants, AddPlants } from './props.ts';
 // ListView.tsx - Display plants in a specific list
 import pottedViolet from '../assets/potted-violet.svg';
-import {
-  EmptyState,
-  Container,
-  Typography,
-  Box,
-  IconButton,
-  TextField,
-  Button,
-  Chip,
-} from '../design-system/index.ts';
+import { EmptyState, Typography, Box, IconButton, TextField, Button, Chip } from '../design-system/index.ts';
 import { Close, Edit, Save, Cancel, Public, Lock, Settings, Add, Print } from '../design-system/icons.ts';
 import { useAuth } from '../context/useAuth.ts';
 import { useState } from 'react';
@@ -53,11 +44,9 @@ export default function ListView({
 
   if (!list || !list.listPlants) {
     return (
-      <Container maxWidth="lg">
-        <Typography variant="h5" color="text.secondary">
-          List not found
-        </Typography>
-      </Container>
+      <Typography variant="h5" color="text.secondary">
+        List not found
+      </Typography>
     );
   }
 
@@ -97,7 +86,7 @@ export default function ListView({
   );
 
   return (
-    <Container maxWidth="lg">
+    <>
       <Box
         sx={{
           mb: 3,
@@ -274,6 +263,6 @@ export default function ListView({
           )}
         />
       )}
-    </Container>
+    </>
   );
 }

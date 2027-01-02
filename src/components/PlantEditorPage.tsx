@@ -7,7 +7,6 @@ import { Navigate, useNavigate, useLocation, useParams } from 'react-router-dom'
 import { useEffect, useState, useRef } from 'react';
 import {
   Alert,
-  Container,
   Paper,
   Button,
   TextField,
@@ -83,12 +82,12 @@ function ExistingPlant({ id, onSave }: Props & { id: string }) {
 
   if (error)
     return (
-      <Container maxWidth="md">
+      <>
         <Alert severity="error">{error}</Alert>
         <Button className="neutral-action" onClick={() => navigate('/')}>
           Back to Catalog
         </Button>
-      </Container>
+      </>
     );
   if (!plant) return <div role="status">Loading cultivar…</div>;
   return <Editor plant={plant} onSave={onSave} />;
@@ -169,7 +168,7 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
     }
   };
   return (
-    <Container maxWidth="md" sx={{ pb: 4 }}>
+    <Box sx={{ pb: 4 }}>
       <Typography component="h1" variant="h4" tabIndex={-1} ref={heading}>
         {plant ? 'Edit Cultivar' : 'Add Cultivar to Catalog'}
       </Typography>
@@ -346,6 +345,6 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
           blocker={blocker}
         />
       </Paper>
-    </Container>
+    </Box>
   );
 }

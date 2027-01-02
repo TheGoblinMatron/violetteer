@@ -24,6 +24,7 @@ import {
   createBrowserRouter,
   RouterProvider,
   Navigate,
+  Outlet,
   Routes,
   Route,
   useParams,
@@ -251,8 +252,19 @@ function SignedInApp() {
             />
           }
         />
-        <Route path="/list/new" element={listEditor} />
-        <Route path="/list/:id/edit" element={listEditor} />
+        <Route
+          element={
+            <div className="page-medium">
+              <Outlet />
+            </div>
+          }
+        >
+          <Route path="/list/new" element={listEditor} />
+          <Route path="/list/:id/edit" element={listEditor} />
+          <Route path="/plant/new" element={<PlantEditorPage onSave={savePlant} />} />
+          <Route path="/plant/:id/edit" element={<PlantEditorPage onSave={savePlant} />} />
+          <Route path="/settings" element={<SettingsPage />} />
+        </Route>
 
         {/* List view - uses URL param to find the list */}
         <Route
@@ -271,9 +283,6 @@ function SignedInApp() {
           }
         />
 
-        <Route path="/plant/new" element={<PlantEditorPage onSave={savePlant} />} />
-        <Route path="/plant/:id/edit" element={<PlantEditorPage onSave={savePlant} />} />
-
         {/* Plant detail page */}
         <Route
           path="/plant/:id"
@@ -289,9 +298,6 @@ function SignedInApp() {
             />
           }
         />
-
-        {/* User settings page (private) */}
-        <Route path="/settings" element={<SettingsPage />} />
 
         {/* Admin dashboard (admin only) */}
         <Route path="/admin" element={<AdminDashboard />} />

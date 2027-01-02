@@ -10,7 +10,6 @@ import { useState, useRef } from 'react';
 import {
   Alert,
   ConfirmDialog,
-  Container,
   Paper,
   Button,
   TextField,
@@ -195,14 +194,14 @@ function Editor({
 
   if (partialList)
     return (
-      <Container maxWidth="sm">
+      <>
         <Alert severity="warning">List created, but the plant could not be added.</Alert>
         <Button onClick={() => navigate(`/list/${partialList}`, { replace: true })}>Open List</Button>
-      </Container>
+      </>
     );
 
   return (
-    <Container maxWidth="sm">
+    <>
       <Paper component="form" ref={form} onSubmit={submit}>
         <Box sx={{ px: { xs: 2, sm: 3 }, pt: { xs: 2, sm: 3 } }}>
           <Typography component="h1" variant="h4" gutterBottom>
@@ -262,6 +261,6 @@ function Editor({
           be kept.
         </ConfirmDialog>
       )}
-    </Container>
+    </>
   );
 }

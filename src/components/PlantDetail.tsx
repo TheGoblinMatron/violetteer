@@ -17,7 +17,6 @@ import CultivarNames from './CultivarNames.tsx';
 import { useState, useEffect, useRef } from 'react';
 import {
   ConfirmDialog,
-  Container,
   Typography,
   Button,
   Box,
@@ -86,7 +85,7 @@ export default function PlantDetail({
 
   if (failure?.id === id) {
     return (
-      <Container maxWidth="lg" sx={{ py: 4 }}>
+      <Box sx={{ py: 4 }}>
         <Typography variant="h5" color="text.secondary">
           {failure.status === 404 ? 'Cultivar not found' : 'Could not load this cultivar.'}
         </Typography>
@@ -98,7 +97,7 @@ export default function PlantDetail({
         >
           Back to Catalog
         </Button>
-      </Container>
+      </Box>
     );
   }
 
@@ -123,7 +122,7 @@ export default function PlantDetail({
           undone.
         </ConfirmDialog>
       )}
-      <Container maxWidth="lg">
+      <Box>
         {/* Header with back button and actions */}
         <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
           <Button
@@ -298,7 +297,7 @@ export default function PlantDetail({
             )}
           </div>
         </div>
-      </Container>
+      </Box>
     </>
   );
 }

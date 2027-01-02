@@ -76,7 +76,7 @@ export default function CollectionGallery({
     );
 
   return (
-    <main className="browse-width collection-gallery">
+    <main className="collection-gallery">
       <div className="collection-bar">
         <Typography
           component="h1"

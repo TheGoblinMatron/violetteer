@@ -61,6 +61,15 @@ test(
     const register = page.getByRole('link', { name: 'Create a free account' });
     await register.waitFor();
     assert.equal(await signIn.count(), 2);
+    await page.setViewportSize({ width: 1600, height: 850 });
+    const pageBounds = (element: HTMLElement) => [element.offsetLeft, element.offsetWidth];
+    assert.deepEqual(await page.locator('.site-nav').evaluate(pageBounds), [160, 1280]);
+    assert.deepEqual(await page.locator('.landing').evaluate(pageBounds), [160, 1280]);
+    await signIn.first().click();
+    await focused('email');
+    assert.deepEqual(await page.locator('.auth-page').evaluate(pageBounds), [320, 960]);
+    await page.goBack();
+    await register.waitFor();
     for (const width of [320, 1280]) {
       await page.setViewportSize({ width, height: 850 });
       for (const colorScheme of ['light', 'dark']) {
@@ -202,6 +211,19 @@ test(
       await page.waitForURL(origin + '/' + search);
       await page.getByRole('button', { name: 'Add plant' }).waitFor();
       const collectionsLink = page.getByRole('link', { name: 'Collections', exact: true });
+      for (const [width, gutter] of [
+        [320, 16],
+        [600, 24],
+        [900, 32],
+        [1600, 160],
+      ]) {
+        await page.setViewportSize({ width, height: 820 });
+        const bounds = [gutter, width - 2 * gutter];
+        assert.deepEqual(await page.locator('.site-nav').evaluate(pageBounds), bounds);
+        assert.deepEqual(await page.locator('.catalog').evaluate(pageBounds), bounds);
+        assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+      }
+      await page.setViewportSize({ width: 390, height: 820 });
       session = null;
       const destination = '/plant/1/edit?tab=details#registration';
       for (const path of [
