@@ -1,24 +1,20 @@
-import type { PlantList, ListFields, UserPlant } from '../../shared/api.ts';
-/**
- * useLists - Custom hook for managing user lists
- *
- * After the UserPlant refactor, lists contain UserPlant records rather than
- * Plant records directly. Key changes from the old version:
- *
- * - linkUserPlant(listId, userPlant) — apply a confirmed membership
- * - removeUserPlantFromList(listId, userPlantId) — replaces removeFromList
- * - updateNotes is removed — notes now live on UserPlant (use useUserPlants.updateUserPlant)
- * - getListsForPlant(catalogPlantId) still works but now looks through userPlant.catalogPlantId
- */
-
+import type { PlantList, ListFields, UserPlant, UserPlantFields } from '../../shared/api.ts';
+import { useUserPlants } from './useUserPlants.ts';
 import { useState, useRef, useEffect, useCallback } from 'react';
 import { useAuth } from '../context/useAuth.ts';
 
 const API_URL = '/api';
 
 export function useLists() {
+  const {
+    findOrCreateUserPlant,
+    createCustomUserPlant,
+    getUserPlantForCatalogPlant,
+    updateUserPlant: saveUserPlant,
+  } = useUserPlants();
   const [lists, setLists] = useState<PlantList[]>([]);
   const { catalogFetch, isAuthenticated, loading: authLoading } = useAuth();
+  const [error, setError] = useState(false);
   const [loading, setLoading] = useState(isAuthenticated);
 
   // A read started before a successful write must not roll back the local result.
@@ -30,17 +26,25 @@ export function useLists() {
     async function read(): Promise<PlantList[] | undefined> {
       const startedAt = revision.current;
       const response = await catalogFetch(`${API_URL}/lists`);
-      if (response.status >= 500) throw new Error('Could not refresh lists');
-      const data: PlantList[] = response.ok ? await response.json() : [];
+      if (!response.ok) {
+        if ([401, 403, 409].includes(response.status) && request === latestRead.current) setLists([]);
+        throw new Error('Could not refresh lists');
+      }
+      const data: PlantList[] = await response.json();
       if (request !== latestRead.current) return;
       // Retry an overlapping read so other membership changes are not lost.
       return startedAt === revision.current ? data : read();
     }
     return read()
       .then((data) => {
-        if (data && request === latestRead.current) setLists(data);
+        if (data && request === latestRead.current) {
+          setLists(data);
+          setError(false);
+        }
       })
-      .catch((error) => console.error('Error fetching lists:', error))
+      .catch(() => {
+        if (request === latestRead.current) setError(true);
+      })
       .finally(() => setLoading(false));
   }, [isAuthenticated, catalogFetch]);
 
@@ -108,8 +112,8 @@ export function useLists() {
         method: 'POST',
       });
       if (!response.ok) return false;
-      const { id }: { id: number } = await response.json();
-      const entry = { id, userPlantId: userPlant.id, userPlant };
+      const { id, dateAdded }: { id: number; dateAdded: string } = await response.json();
+      const entry = { id, dateAdded, userPlantId: userPlant.id, userPlant };
       revision.current++;
       setLists((current) =>
         current.map((list) =>
@@ -131,14 +135,21 @@ export function useLists() {
    * @param {number} listId
    * @param {number} userPlantId — the UserPlant.id (not a catalog Plant.id)
    */
-  const removeUserPlantFromList = async (listId: number, userPlantId: number) => {
+  const removeUserPlantFromList = async (listId: number, userPlantId: number, refresh = true) => {
     try {
       const response = await catalogFetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
         method: 'DELETE',
       });
       if (!response.ok) return false;
-      // The DELETE is complete. Keep navigation available while the list refreshes.
-      void fetchLists();
+      revision.current++;
+      setLists((current) =>
+        current.map((list) =>
+          list.id === listId
+            ? { ...list, listPlants: list.listPlants.filter((entry) => entry.userPlantId !== userPlantId) }
+            : list,
+        ),
+      );
+      if (refresh) void fetchLists();
       return true;
     } catch (error) {
       console.error('Error removing UserPlant from list:', error);
@@ -146,37 +157,59 @@ export function useLists() {
     }
   };
 
-  /**
-   * Find which lists contain a specific catalog plant.
-   * Looks through listPlant.userPlant.catalogPlantId to find matches.
-   * @param {number} catalogPlantId — a catalog Plant.id
-   * @returns {number[]} array of list IDs
-   */
-  const getListsForPlant = (catalogPlantId: number) => {
-    return lists
-      .filter((list) => list.listPlants?.some((lp) => lp.userPlant?.catalogPlantId === catalogPlantId))
-      .map((list) => list.id);
-  };
+  // Do not remove a plant from its original collections if a destination failed.
+  // Each successful write refreshes offline data, so serialize requests and
+  // refresh the list view once after all confirmed removals.
+  async function saveMemberships(catalogId: number, changes: ReadonlyMap<number, boolean>) {
+    const additions: number[] = [];
+    const removals: number[] = [];
+    for (const [id, add] of changes) (add ? additions : removals).push(id);
+    const pending: number[] = [];
+    if (additions.length) {
+      const plant = await findOrCreateUserPlant(catalogId);
+      if (!plant) return [...changes.keys()];
+      for (const id of additions) if (!(await linkUserPlant(id, plant))) pending.push(id);
+      if (pending.length) return [...pending, ...removals];
+    }
+    for (const id of removals) {
+      const entry = lists
+        .find((list) => list.id === id)
+        ?.listPlants.find((item) => item.userPlant.catalogPlantId === catalogId);
+      if (!entry || !(await removeUserPlantFromList(id, entry.userPlantId, false))) pending.push(id);
+    }
+    if (removals.length > pending.length) void fetchLists();
+    return pending;
+  }
 
-  /**
-   * Find the UserPlant entry for a catalog plant within a specific list.
-   * Returns the listPlant object (which contains userPlant) or undefined.
-   */
-  const getListPlantForCatalogPlant = (listId: number, catalogPlantId: number) => {
-    const list = lists.find((l) => l.id === listId);
-    return list?.listPlants?.find((lp) => lp.userPlant?.catalogPlantId === catalogPlantId);
-  };
+  async function updateUserPlant(id: number, fields: Partial<UserPlantFields>) {
+    const plant = await saveUserPlant(id, fields);
+    if (!plant) return null;
+    revision.current++;
+    setLists((current) =>
+      current.map((list) => ({
+        ...list,
+        listPlants: list.listPlants.map((entry) =>
+          entry.userPlantId === plant.id ? { ...entry, userPlant: plant } : entry,
+        ),
+      })),
+    );
+    return plant;
+  }
 
   return {
+    findOrCreateUserPlant,
+    createCustomUserPlant,
+    getUserPlantForCatalogPlant,
     lists,
     loading,
+    error,
     createList,
     updateList,
     deleteList,
     linkUserPlant,
     removeUserPlantFromList,
-    getListsForPlant,
-    getListPlantForCatalogPlant,
+    saveMemberships,
+    updateUserPlant,
     refetch: fetchLists,
   };
 }

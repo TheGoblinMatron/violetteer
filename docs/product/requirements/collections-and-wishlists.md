@@ -60,6 +60,16 @@ Self-defined plants must not become globally searchable cultivars merely because
 
 **Decided.** Keep Cancel and the primary action (Create List or Save Changes) visible while scrolling. Show when list settings differ from their initial values, warn before leaving unsaved edits and retain the draft after a failed save. Keep deletion separate from these actions. Owners may delete any list except `Wishlist`, including a populated `My Collection`. Remove its memberships atomically and preserve personal plants, notes, history and all other lists.
 
+### COL-012 — Collection gallery
+
+**Decided.** Keep Browse Plants, Collections and Wishlist as fixed destinations. Show named collections in a searchable gallery with a visible New collection action. Support sorting by recency or name. Show the name, plant count, visibility and available cover photos for each collection, with a fallback when photos are unavailable. Use compact rows on phones. Wishlist opens directly and is excluded from the gallery.
+
+### COL-013 — Personal panel on cultivar details
+
+**Decided.** Place My plants above Community. Keep a one-click Wishlist toggle separate from collection management. Show the collection count and up to three linked memberships, or Add to collection when there are none. Show one private notes editor for the personal plant shared across lists.
+
+Manage opens a searchable checklist, presented as a bottom sheet on phones. Start with memberships first and sort each group alphabetically. Keep the creation action and Save and Cancel visible as the list scrolls. Cancel discards pending choices. Save applies changes, preserves personal history and lets the grower retry failed changes without repeating successful ones.
+
 ## Core acceptance journey
 
 ```text
@@ -73,7 +83,6 @@ Find cultivar
 
 ## Later capabilities
 
-- Multiple named collections
 - Optional specimen and propagation tracking
 - Structured growing-condition context for shared notes
 - Wishlist following, trades, and offers

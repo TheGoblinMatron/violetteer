@@ -1,0 +1,55 @@
+.membership-summary,
+.membership-name,
+.membership-option {
+  display: flex;
+  align-items: center;
+  gap: 9px;
+}
+.membership-summary {
+  justify-content: space-between;
+  margin-top: 10px;
+}
+.membership-name {
+  overflow-wrap: anywhere;
+  line-height: 1.35;
+}
+.membership-name > span {
+  width: 10px;
+  height: 10px;
+  flex: none;
+  border-radius: 50%;
+}
+.membership-link {
+  display: block;
+  color: var(--ink);
+  font-size: 0.9rem;
+  padding-block: 6px;
+  text-decoration: none;
+}
+.membership-link:hover {
+  text-decoration: underline;
+  color: var(--plum);
+}
+.membership-search {
+  padding: 2px 24px 16px;
+}
+.membership-search .search-field {
+  margin-top: 12px;
+  padding-right: 10px;
+}
+.membership-option {
+  min-height: 46px;
+  gap: 4px;
+  cursor: pointer;
+  border-radius: 8px;
+}
+.membership-option:hover,
+.membership-option:focus-within {
+  background: var(--wash);
+}
+.membership-create {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  padding: 8px 20px 0;
+}

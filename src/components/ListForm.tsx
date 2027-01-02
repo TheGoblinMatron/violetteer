@@ -152,7 +152,7 @@ function Editor({
   const [error, setError] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
   const returnToSource = () =>
-    state?.fromApp ? navigate(-1) : navigate(list ? `/list/${list.id}` : '/', { replace: true });
+    state?.fromApp ? navigate(-1) : navigate(list ? `/list/${list.id}` : '/collections', { replace: true });
 
   const wishlist = list?.name === 'Wishlist';
   const canDelete = list && !wishlist;
@@ -205,7 +205,7 @@ function Editor({
       <Paper component="form" ref={form} onSubmit={submit}>
         <Box sx={{ px: { xs: 2, sm: 3 }, pt: { xs: 2, sm: 3 } }}>
           <Typography component="h1" variant="h4" gutterBottom>
-            {list ? 'Edit List' : 'Create New List'}
+            {list ? 'Edit List' : 'New collection'}
           </Typography>
           {!list && state?.plantId && (
             <Typography>Creating this list will add {state.plantName} to it.</Typography>
@@ -253,7 +253,7 @@ function Editor({
           onConfirm={async () => {
             const deleted = await deleteList(list.id);
             if (deleted) markSaved();
-            if (deleted && form.current) navigate('/', { replace: true });
+            if (deleted && form.current) navigate('/collections', { replace: true });
             return deleted;
           }}
         >
