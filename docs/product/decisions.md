@@ -49,6 +49,7 @@ Last reviewed: 2027-01-02
 | PD-043 | Decided | Offer optional passkeys alongside email and password for all accounts (ACC-015). | Growers can sign in with a device they already use without a messaging provider or a separate code app. Password access keeps accounts usable after device loss. |
 | PD-044 | Decided | Separate session checks from sign-in limits and recover transient failures in place (ACC-016). | Background tabs sharing a request budget could lock growers out and discard drafts. Pausing changes preserves work while the server is unreachable. |
 | PD-045 | Decided | Restrict public counts to visible plants, label self-reported membership and allow only HTTPS profile links (COL-006, ACC-012). | Aggregate counts can reveal private activity. Growers cannot verify their own membership. Requiring HTTPS keeps profile links from sending visitors over an unencrypted connection. |
+| PD-046 | Decided | Refresh untouched tabs after a verified app update and offer reload in active tabs (OFF-005). | A cached app can hide fixes even after a deployment. Background checks keep offline startup available and let growers finish work before reloading. |
 
 ## Open decisions
 
