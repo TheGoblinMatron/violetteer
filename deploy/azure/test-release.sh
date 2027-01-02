@@ -45,7 +45,7 @@ az() {
     *-migrate/config/web*ipSecurityRestrictionsDefaultAction*) echo "${DEFAULT_ACTION:-Deny}" ;;
     *-migrate*publicNetworkAccess*) ;;
     *-migrate/config/web*)
-      [[ $* == *"$FIXTURE_DIGEST"* && $* == *"node deploy/migrate.mjs"* ]] || return 1 ;;
+      [[ $* == *"$FIXTURE_DIGEST"* && $* == *"node deploy/migrate.mts"* ]] || return 1 ;;
     *-migrate/stop*|*-migrate/start*) ;;
     "storage blob list"*)
       local prefix

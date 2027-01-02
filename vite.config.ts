@@ -2,6 +2,7 @@ import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 import { createHash } from 'node:crypto';
 import { readFile, writeFile, readdir } from 'node:fs/promises';
+import { stripTypeScriptTypes } from 'node:module';
 import sharp from 'sharp';
 import { checkPackage } from './scripts/check-package.ts';
 
@@ -22,7 +23,7 @@ function offlineShell(): import('vite').Plugin {
             name,
           ) && !name.endsWith('.map'),
       );
-      const worker = await readFile('src/offline/worker.js', 'utf8');
+      const worker = stripTypeScriptTypes(await readFile('src/offline/worker.ts', 'utf8'));
       const hash = createHash('sha256').update(worker);
       for (const name of files.sort()) hash.update(name).update(await readFile(dir + '/' + name));
       const version = 'violetteer-shell-' + hash.digest('hex').slice(0, 16);

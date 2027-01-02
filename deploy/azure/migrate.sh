@@ -8,7 +8,7 @@ set -euo pipefail
 runner="https://management.azure.com/subscriptions/$AZURE_SUBSCRIPTION_ID/resourceGroups/rg-violetteer-$STAGE/providers/Microsoft.Web/sites/$SITE-migrate"
 api='api-version=2023-12-01'
 run=$(openssl rand -hex 16)
-command='node deploy/migrate.mjs'
+command='node deploy/migrate.mts'
 configure() {
   az rest -m patch -u "$runner/config/web?$api" -o none --body \
     "$(jq -nc --arg fx "DOCKER|$IMAGE" --arg cmd "$1" '{properties:{linuxFxVersion:$fx, appCommandLine:$cmd}}')"

@@ -12,5 +12,6 @@
     "erasableSyntaxOnly": true,
     "isolatedModules": true
   },
-  "include": ["*.ts", "src", "shared", "server", "prisma", "scripts", "test"]
+  "include": ["*.ts", "src", "shared", "server", "prisma", "scripts", "test", "deploy"],
+  "exclude": ["src/offline/worker.ts"]
 }
