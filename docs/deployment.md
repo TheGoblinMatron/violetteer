@@ -4,7 +4,7 @@ Local development still uses `npm run dev`, local PostgreSQL and local media. Bo
 
 ## Architecture
 
-[stack.bicep](../deploy/azure/stack.bicep) targets one subscription and one stage at a time. Use East US 2 for both. Each stage gets a dedicated resource group named `rg-violetteer-staging` or `rg-violetteer-production`. The only shared application infrastructure is a private container registry in `rg-violetteer-images`. Staging publishes images. Production can only pull them.
+[stack.bicep](../deploy/azure/stack.bicep) targets one subscription and one stage at a time. Use West US 2 for both. Each stage gets a dedicated resource group named `rg-violetteer-staging` or `rg-violetteer-production`. The only shared application infrastructure is a private container registry in `rg-violetteer-images`. Staging publishes images. Production can only pull them.
 
 | Per environment            | Configuration                                                                                                          |
 | -------------------------- | ---------------------------------------------------------------------------------------------------------------------- |
@@ -20,7 +20,7 @@ Local development still uses `npm run dev`, local PostgreSQL and local media. Bo
 
 Provision **staging only** first. Keep production automation disabled until you actually need the second environment. Each deployment targets one stage and never creates the other. To rehearse the production workflow cheaply, set `productionRehearsal` to `true` in the production parameters **before creating the server**. That uses a separate F1 plan and firewall-restricted server with the same approval gate. Use synthetic data. The default production profile keeps a dedicated Basic plan and private networking.
 
-| Running in East US 2                   | Approximate monthly fixed cost at retail | With both eligible introductory offers |
+| Running in West US 2                   | Approximate monthly fixed cost at retail | With both eligible introductory offers |
 | -------------------------------------- | ---------------------------------------: | -------------------------------------: |
 | F1 staging only                        |                                      $21 |                                     $0 |
 | F1 staging and F1 rehearsal            |                                      $37 |                                    $16 |
@@ -58,7 +58,7 @@ For a provider preview only, verify the subscription first. The [example paramet
 
 ```sh
 az account show --subscription "$SUBSCRIPTION_ID" --query '{name:name,id:id,tenant:tenantId}'
-az deployment sub what-if --subscription "$SUBSCRIPTION_ID" --location eastus2 \
+az deployment sub what-if --subscription "$SUBSCRIPTION_ID" --location westus2 \
   --template-file .deploy/stack.json --parameters @deploy/azure/example.json stage=staging \
   --validation-level Provider
 ```
@@ -69,14 +69,14 @@ Repeat with `stage=production productionRehearsal=true` for the low-cost rehears
 
 A repository administrator should protect main against direct pushes, require verification and review changes to deployments, workflows and migrations. In Settings → Environments create `staging` and `production`. Restrict both to the main branch only, exclude tags, disable bypass and require a second reviewer for production with self-review disabled. Ensure both operators can approve. Keep repository variables `STAGING_ENABLED` and `PRODUCTION_ENABLED` unset until each stage is ready.
 
-The workflow uses [GitHub OIDC](https://docs.github.com/en/actions/reference/security/oidc) without Azure client secrets. Confirm the subject format before provisioning. For the original repository the expected staging subject is `repo:TheGoblinMatron/violetteer:environment:staging`. If immutable subjects are enabled, use the ID-qualified `githubRepository` option from the stack. Repeat for production. Protect environments even when the rollout variables are unset, since the federated credential trusts the environment itself.
+The workflow uses [GitHub OIDC](https://docs.github.com/en/actions/reference/security/oidc) without Azure client secrets. Confirm the subject format before provisioning. For the original repository the expected staging subject is `repo:TheGoblinMatron/violetteer:environment:staging`. If immutable subjects are enabled, use the ID-qualified `githubRepository` option from the stack. Repeat for production. Set `enableGithub=true` in Bicep only after protecting the environment. Removing a parameter in an incremental deployment does not revoke an existing credential. Delete the federated credential explicitly to revoke trust.
 
 ## One-time setup after explicit approval
 
 Provision staging first. Infrastructure changes stay under operator review. The workflow can release code but cannot provision the stack. Azure resource creation starts billing.
 
 1. Confirm provider registrations, regional quota and permission to assign RBAC roles. Use a separate Entra security group for PostgreSQL administrators with MFA-protected human members. Keep the GitHub identities out of that group. Confirm Sara's subscription access separately.
-2. Create `rg-violetteer-images` in East US 2 and deploy [registry.bicep](../deploy/azure/registry.bicep) at group scope. With a human AcrPush grant, publish a reviewed, tested Linux AMD64 bootstrap image from clean main. Keep the digest from the push. Use the same repository and registry as the workflow.
+2. Create `rg-violetteer-images` in West US 2 and deploy [registry.bicep](../deploy/azure/registry.bicep) at group scope. With a human AcrPush grant, publish a reviewed, tested Linux AMD64 bootstrap image from clean main. Keep the digest from the push. Use the same repository and registry as the workflow.
 
    ```sh
    sha=$(git rev-parse HEAD)
@@ -96,7 +96,7 @@ Provision staging first. Infrastructure changes stay under operator review. The 
    | `entra-secret`            | Client secret value from this stage's Entra web registration, with a rotation reminder       |
    | `resend-api-key`          | Separate sending credential for this stage                                                   |
 
-   Use different values in each stage. Keep a recovery copy in a shared password manager if needed. No PostgreSQL, GitHub deployment or storage passwords are needed. Never paste secrets into the repository, workflow inputs, terminal history or chat. Check [Key Vault reference resolution](https://learn.microsoft.com/en-us/azure/app-service/app-service-key-vault-references) after rotation.
+   Staging can start with `disableStagingEmail=true` while the Resend key is unavailable. This suppresses email and keeps verification mandatory. New signups cannot finish until delivery is enabled. This setting has no effect on production. Use different values in each stage. Keep a recovery copy in a shared password manager if needed. No PostgreSQL, GitHub deployment or storage passwords are needed. Never paste secrets into the repository, workflow inputs, terminal history or chat. Check [Key Vault reference resolution](https://learn.microsoft.com/en-us/azure/app-service/app-service-key-vault-references) after rotation.
 
 5. For private production use an admin host connected to its VNet with private DNS. For F1 bootstrap, temporarily allow only the operator's exact public IP and remove that rule immediately after setup, including on failure. Use Azure CLI and psql with your OS trust bundle. Sign in as an admin group member and use the actual group display name, database host and managed identity **principal** IDs from this stage. Run once on the empty server. Verify each target before executing.
 

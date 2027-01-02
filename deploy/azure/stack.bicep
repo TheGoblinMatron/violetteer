@@ -23,6 +23,9 @@ param adminName string
 @allowed(['TheGoblinMatron/violetteer', 'TheGoblinMatron@147907151/violetteer@873767403'])
 param githubRepository string = 'TheGoblinMatron/violetteer'
 param enableSite bool = false
+param disableStagingEmail bool = false
+@description('Create GitHub trust only after the corresponding environment has been protected.')
+param enableGithub bool = false
 
 // Both stages reconcile the same unfiltered subscription budget.
 @minValue(1)
@@ -51,7 +54,7 @@ param registrySku string = 'Basic'
 
 resource images 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: 'rg-violetteer-images'
-  location: 'eastus2'
+  location: 'westus2'
 }
 module registry 'registry.bicep' = {
   name: 'registry-${stage}'
@@ -60,7 +63,7 @@ module registry 'registry.bicep' = {
 }
 resource target 'Microsoft.Resources/resourceGroups@2024-03-01' = {
   name: 'rg-violetteer-${stage}'
-  location: 'eastus2'
+  location: 'westus2'
 }
 module app 'main.bicep' = {
   name: 'violetteer-${stage}'
@@ -80,6 +83,8 @@ module app 'main.bicep' = {
     adminName: adminName
     githubRepository: githubRepository
     enableSite: enableSite
+    disableStagingEmail: disableStagingEmail
+    enableGithub: enableGithub
   }
 }
 output registryHost string = registry.outputs.loginServer

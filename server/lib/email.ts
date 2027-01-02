@@ -16,10 +16,11 @@ import { Resend } from 'resend';
 const FROM_ADDRESS = 'Violetteer <noreply@violetteer.com>';
 const REPLY_TO = 'hello@violetteer.com';
 
-const apiKey = process.env.RESEND_API_KEY;
+const disabled = process.env.DEPLOY_ENV === 'staging' && process.env.STAGING_EMAIL_DISABLED === 'true';
+const apiKey = disabled ? undefined : process.env.RESEND_API_KEY;
 const resend = apiKey ? new Resend(apiKey) : null;
 
-if (!resend) {
+if (!resend && process.env.NODE_ENV !== 'production' && !disabled) {
   console.warn(
     '[email] RESEND_API_KEY not set — emails will be logged to console instead of sent. ' +
       'Set RESEND_API_KEY in .env to enable real email delivery.',
@@ -118,6 +119,8 @@ function renderEmail(kind: Kind, name: string, url: string, contentId?: string) 
 }
 
 async function send(kind: Kind, to: string, user: Recipient, url: string) {
+  if (disabled || (!resend && process.env.NODE_ENV === 'production'))
+    return { ok: false, error: 'Email disabled' };
   const image = resend ? await artwork(kind) : undefined;
   const { subject, html, text } = renderEmail(kind, greetingName(user || to), url, image?.contentId);
   // Dev fallback: no API key configured

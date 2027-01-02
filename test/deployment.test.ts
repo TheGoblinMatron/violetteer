@@ -19,6 +19,9 @@ const preview = {
 
 test('Azure fails closed with incomplete or unsafe settings', () => {
   validateRuntime(preview);
+  const disabled = { ...preview, RESEND_API_KEY: '', STAGING_EMAIL_DISABLED: 'true' };
+  validateRuntime({ ...disabled, DEPLOY_ENV: 'staging' });
+  assert.throws(() => validateRuntime({ ...disabled, DEPLOY_ENV: 'production' }));
   for (const key of Object.keys(preview).filter((k) => k !== 'NODE_ENV'))
     assert.throws(() => validateRuntime({ ...preview, [key]: '' }));
   for (const change of [

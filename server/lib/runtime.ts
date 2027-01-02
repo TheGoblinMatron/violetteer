@@ -13,7 +13,7 @@ export function validateRuntime(env: NodeJS.ProcessEnv) {
     'DATABASE_URL',
     'FRONTEND_URL',
     'BETTER_AUTH_SECRET',
-    'RESEND_API_KEY',
+    ...(env.DEPLOY_ENV === 'staging' && env.STAGING_EMAIL_DISABLED === 'true' ? [] : ['RESEND_API_KEY']),
     'AZURE_TENANT_ID',
     'AZURE_CLIENT_ID',
     'AZURE_TESTER_IDS',
