@@ -21,6 +21,7 @@ export function useAuthValue() {
   // - Returns null if not logged in
   // - Handles loading state while checking
   const { data: remote, isPending, error, refetch } = useSession();
+  const [limitNotice, setLimitNotice] = useState<{ scope: string; message: string }>();
   const [checking, setChecking] = useState(false);
   const refreshing = useRef(false);
   const offline = useSyncExternalStore(subscribe, getStatus);
@@ -154,6 +155,13 @@ export function useAuthValue() {
       if (response.status === 401 || scopeConflict) {
         await revalidate();
       }
+      if (write && (response.headers.has('X-Record-Limit') || response.status === 429)) {
+        const body = await response
+          .clone()
+          .json()
+          .catch(() => null);
+        if (typeof body?.error === 'string') setLimitNotice({ scope, message: body.error });
+      }
       if (write && response.ok) await sync(true);
       return response;
     },
@@ -236,6 +244,8 @@ export function useAuthValue() {
   };
 
   return {
+    limitNotice: limitNotice?.scope === scope ? limitNotice.message : '',
+    clearLimitNotice: () => setLimitNotice(undefined),
     checking: checking && !reader,
     isPending: loading,
     error: !reader && !offline.signedOut && error,

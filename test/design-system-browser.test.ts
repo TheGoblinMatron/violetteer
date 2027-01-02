@@ -488,7 +488,68 @@ test(
         plant.photos.push(community);
         res.json({ id: 1 });
       });
+      let paused = false;
+      let suspended = false;
+      const testAccount = 'grower@example.invalid';
+      let failAccess = true;
+      app.get('/api/admin/access', (_req, res) =>
+        failAccess ? res.sendStatus(503) : res.json({ paused, revision: 0, mail: 420 }),
+      );
+      app.use('/api/admin/access', express.json());
+      app.post('/api/admin/access/registration', (req, res) => {
+        paused = req.body.paused;
+        res.json({ paused, revision: 1 });
+      });
+      app.post('/api/admin/access/inspect', (req, res) => {
+        if (req.body.email !== testAccount) return res.sendStatus(404);
+        res.json({ id: 'synthetic-account', email: testAccount, suspended, updatedAt: new Date() });
+      });
+      app.post('/api/admin/access/suspension', (req, res) => {
+        suspended = req.body.suspended;
+        res.sendStatus(204);
+      });
       await page.goto(origin + '/admin');
+      await page.getByText('Could not load access controls.').waitFor();
+      failAccess = false;
+      await page.getByRole('button', { name: 'Retry', exact: true }).first().click();
+      await page.getByText(/approaching the daily limit/).waitFor();
+      const controls = page.getByRole('heading', { name: 'Account access' }).locator('..');
+      const confirmAccess = page.getByRole('alertdialog');
+      for (const [width, colorScheme] of [
+        [320, 'dark'],
+        [1280, 'light'],
+      ] as const) {
+        await page.setViewportSize({ width, height: 810 });
+        await page.emulateMedia({ colorScheme });
+        const toggle = paused ? 'Resume registration' : 'Pause registration';
+        await controls.getByRole('button', { name: toggle }).click();
+        await confirmAccess.getByRole('button', { name: 'Cancel' }).click();
+        await confirmAccess.waitFor({ state: 'hidden' });
+        await controls.getByRole('button', { name: toggle }).click();
+        await confirmAccess.getByRole('button', { name: toggle, exact: true }).click();
+        await confirmAccess.waitFor({ state: 'hidden' });
+        await controls.getByText(paused ? /Registration is paused/ : /Registration is open/).waitFor();
+        assert.ok(await controls.evaluate((el: HTMLElement) => el.scrollWidth <= el.clientWidth));
+        await controls.getByRole('button', { name: 'Manage account access' }).click();
+        const accountDialog = page.getByRole('dialog', { name: 'Manage account access' });
+        const input = accountDialog.getByLabel('Account email');
+        await input.waitFor();
+        assert.ok(await input.evaluate((el: HTMLElement) => el === document.activeElement));
+        await input.fill('unknown@example.invalid');
+        await input.press('Enter');
+        await accountDialog.getByText('No eligible account found.').waitFor();
+        await input.fill(testAccount);
+        await input.press('Tab');
+        assert.ok(await input.evaluate((el: HTMLElement) => el !== document.activeElement));
+        await accountDialog.getByRole('button', { name: 'Check account' }).click();
+        await confirmAccess.getByText(testAccount).waitFor();
+        const change = suspended ? 'Restore access' : 'Suspend account';
+        await confirmAccess.getByRole('button', { name: change, exact: true }).click();
+        await confirmAccess.waitFor({ state: 'hidden' });
+        await controls.getByText(suspended ? /Account suspended/ : /Access restored/).waitFor();
+      }
+      assert.equal(paused, false);
+      assert.equal(suspended, false);
       await page.getByText('Review submissions (1)').click();
       await page.getByRole('button', { name: 'Approve', exact: true }).click();
       await page.getByText('No photos awaiting review.').waitFor();

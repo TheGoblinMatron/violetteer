@@ -99,6 +99,10 @@ Aliases improve matching but are not official alternatives. Alias records should
 
 **Prototype for review.** The contributor and administrators can see pending images. Contributors can withdraw them in Settings. Administrators approve or delete submissions in the dashboard. Approval can fill an empty cover. It preserves community attribution and does not confer official status.
 
+### CAT-016 — Community review limits
+
+**Decided.** Allow one editable review per account per cultivar. Allow 10 new reviews per rolling 24 hours, or 25 with full catalog access. Edits do not consume a submission. Deleting a review does not refund one.
+
 ## Open areas
 
 - Exact lifecycle for submission, review, correction, approval, and publication

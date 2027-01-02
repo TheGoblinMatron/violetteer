@@ -1,3 +1,4 @@
+import AccessControls from './admin/AccessControls.tsx';
 import PhotoStorage from './PhotoStorage.tsx';
 import type { AdminStats } from '../../shared/api.ts';
 /**
@@ -149,6 +150,7 @@ export default function AdminDashboard() {
       </Box>
 
       {/* Cache indicator */}
+      <AccessControls />
       <PhotoStorage review />
       {stats?.cached && stats.cachedAt && (
         <Alert severity="info" sx={{ mb: 3 }}>

@@ -1,3 +1,4 @@
+import { createPersonalRecord, RecordLimitError } from './recordLimits.ts';
 import type { Express, RequestHandler, Response } from 'express';
 import type { PrismaClient } from '@prisma/client';
 import { authenticatedUser } from './auth-helpers.ts';
@@ -35,12 +36,18 @@ export function registerListMutations(app: Express, prisma: PrismaClient, requir
     const data = fields(req.body);
     if (!data?.name) return res.status(400).json({ error: 'Invalid list fields' });
     try {
-      const list = await prisma.list.create({
-        data: { ...data, name: data.name, userId: authenticatedUser(req).id },
-        include: { listPlants: true },
+      const userId = authenticatedUser(req).id;
+      const name = data.name;
+      const list = await createPersonalRecord(prisma, userId, async (tx, check) => {
+        await check('collections');
+        return tx.list.create({
+          data: { ...data, name, userId },
+          include: { listPlants: true },
+        });
       });
       res.json(list);
     } catch (error) {
+      if (error instanceof RecordLimitError) throw error;
       failure(res, error);
     }
   });

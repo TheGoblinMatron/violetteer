@@ -25,6 +25,8 @@ model User {
   name          String?
   email         String    @unique
   verifiedAt    DateTime?
+  suspendedAt DateTime?
+  reviewSubmissions DateTime[] @default([])
   photoUploads   DateTime[] @default([])
   emailVerified Boolean   @default(false)
   image         String?
@@ -387,4 +389,26 @@ enum GrowerNameKind {
 model SyncRevision {
   id Int @id
   revision String @db.Uuid
+}
+
+model RegistrationPolicy {
+  id Int @id
+  paused Boolean @default(false)
+  revision Int @default(0)
+}
+
+model AccessChange {
+  id Int @id @default(autoincrement())
+  actorId String
+  targetId String?
+  action String
+  createdAt DateTime @default(now())
+}
+
+model MailAttempt {
+  id Int @id @default(autoincrement())
+  recipient String
+  kind String
+  createdAt DateTime @default(now())
+  @@index([createdAt])
 }

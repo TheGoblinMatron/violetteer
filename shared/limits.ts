@@ -9,6 +9,10 @@ export const rateLimits = {
   // Signed tester in hosted environments. Auth routes use IP locally.
   hosted: { limit: 600, windowMs: minute },
   auth: { limit: 100, windowMs: 15 * minute },
+  failedSignIns: { account: 5, ip: 30, windowMs: 15 * minute },
+  mail: { perKindPerRecipient: 3, recipientWindowMs: hour, total: 500, windowMs: 24 * hour, warning: 0.8 },
+  writes: { free: 60, full: 120, windowMs: minute },
+  reviews: { free: 10, full: 25, windowMs: 24 * hour },
   verificationEmail: { limit: 5, windowMs: 15 * minute },
 
   // Additional network limits across accounts.
@@ -39,6 +43,7 @@ export const photoLimits = {
   free: { bytes: 100 * MB, photos: 500 },
   full: { bytes: 1000 * MB, photos: 5000 },
   archive: { bytes: 10_000 * MB, photos: 50_000 },
+  processing: { active: 2, waiting: 4, retrySeconds: 5 },
   maxEdge: 1600,
   maxPixels: 50_000_000,
   uploadBytes: 5 * MiB,
@@ -48,3 +53,8 @@ export const photoLimits = {
 
 export const uploadSizeMB = photoLimits.uploadBytes / MiB;
 export const textLimits = { notes: 10_000, description: 2000, short: 500 } as const;
+
+export const recordLimits = {
+  free: { plants: 2500, collections: 100, memberships: 10000 },
+  full: { plants: 25000, collections: 500, memberships: 100000 },
+} as const;

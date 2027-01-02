@@ -1,4 +1,4 @@
-import { Button } from '../design-system/index.ts';
+import { Button, Snackbar } from '../design-system/index.ts';
 /**
  * AuthContext - React Context for Authentication State
  *
@@ -27,7 +27,8 @@ import { AuthContext, useAuthValue } from './useAuth.ts';
  *   </AuthProvider>
  */
 export function AuthProvider({ children }: React.PropsWithChildren) {
-  const { checking, isPending, error, revalidate, scope, value } = useAuthValue();
+  const { limitNotice, clearLimitNotice, checking, isPending, error, revalidate, scope, value } =
+    useAuthValue();
   if (checking || isPending) return <div role="status">Checking session…</div>;
   if (error)
     return (
@@ -41,6 +42,12 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
   return (
     <AuthContext.Provider key={scope} value={value}>
       {children}
+      <Snackbar
+        open={!!limitNotice}
+        message={limitNotice}
+        autoHideDuration={7000}
+        onClose={clearLimitNotice}
+      />
     </AuthContext.Provider>
   );
 }
