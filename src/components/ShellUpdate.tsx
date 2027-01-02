@@ -9,7 +9,7 @@ export function ShellUpdate() {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
 
     const workers = navigator.serviceWorker;
-    let controlled = Boolean(workers.controller);
+    let current = workers.controller;
     const events = new AbortController();
     const { signal } = events;
 
@@ -24,9 +24,10 @@ export function ShellUpdate() {
     workers.addEventListener(
       'controllerchange',
       () => {
-        if (!workers.controller) return;
-        if (!controlled) {
-          controlled = true;
+        const next = workers.controller;
+        if (!next || next === current) return;
+        if (!current) {
+          current = next;
           return;
         }
         events.abort();
@@ -46,8 +47,14 @@ export function ShellUpdate() {
       lastCheck = performance.now();
       try {
         const registration = await workers.getRegistration();
-        if (!registration) await workers.register('/sw.js', { updateViaCache: 'none' });
-        else if (!registration.installing) await registration.update();
+        if (!registration) {
+          await workers.register('/sw.js', { updateViaCache: 'none' });
+          return;
+        }
+        // Firefox can load a network-only route (such as /login) without a
+        // controller even though the previous release is already active.
+        current ??= registration.active;
+        if (!registration.installing) await registration.update();
       } catch {
         // Offline, interrupted and denied requests leave the current worker in place.
         console.warn('Could not check for an app update.');
