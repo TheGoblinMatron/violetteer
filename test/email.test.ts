@@ -20,7 +20,9 @@ test('auth emails carry matching inline artwork and preserve the action in HTML 
         : await sendPasswordReset({ to, user, resetUrl: url });
     assert.ok(result.ok);
     const options = requests.mock.calls.at(-1)!.arguments[1];
-    const { html, text, attachments } = JSON.parse(String(options?.body));
+    const { html, text, attachments, from, reply_to } = JSON.parse(String(options?.body));
+    assert.equal(from, 'Violetteer <noreply@violetteer.com>');
+    assert.deepEqual([reply_to].flat(), ['hello@violetteer.com']);
     assert.equal(attachments.length, 1);
     const [art] = attachments;
     assert.equal(art.content_id, kind + '-violets');
@@ -33,4 +35,9 @@ test('auth emails carry matching inline artwork and preserve the action in HTML 
     assert.ok(text.includes(kind === 'verified' ? 'Verify email' : 'Reset password'));
   }
   assert.equal(requests.mock.callCount(), 2);
+  const logs = t.mock.method(console, 'error', () => {});
+  requests.mock.mockImplementation(async () => Response.json({ message: url }, { status: 403 }));
+  const failed = await sendPasswordReset({ to, user, resetUrl: url });
+  assert.equal(failed.ok, false);
+  assert.ok(!JSON.stringify([failed, logs.mock.calls.map((c) => c.arguments)]).includes(url));
 });

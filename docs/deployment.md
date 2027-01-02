@@ -1,5 +1,7 @@
 # Violetteer on Azure
 
+See the [staging operations runbook](staging-operations.md) for monitoring, recovery, demo data and branded email.
+
 Local development still uses `npm run dev`, local PostgreSQL and local media. Both Azure environments require invitation through Entra and a separate application login. A production deployment does not open public registration or authorize importing AVSA records. Use synthetic data in staging. Keep the legacy password file out of the image and repository.
 
 ## Staging sign-in
