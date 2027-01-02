@@ -2,6 +2,8 @@
 
 Use the [staging shortcut](https://staging.violetteer.com/) for testers. It redirects to Azure on purpose. The F1 app can sleep. Keep the Microsoft allowlist in place. Use the [deployment guide](deployment.md) for provisioning, releases and the separate production approval gate.
 
+For the [post-release browser check](cloud-handoff.md#ship-and-verify-staging) and [Microsoft session recovery](cloud-handoff.md#why-there-are-two-sign-ins), see the cloud handoff.
+
 ## Monitoring
 
 [Staging health](../.github/workflows/staging-health.yml) runs every four hours at minute 17 UTC and on demand from Actions on main. It retries the database-backed health probe, checks the shortcut and verifies that an anonymous visitor cannot read the app. Over the previous five hours it checks for at least five HTTP 5xx responses, half-hour average database CPU at 85%, storage at 80%, or connections at 80% of capacity. Failed checks turn the Actions run red. Each operator should enable [Actions failure notifications](https://docs.github.com/en/account-and-profile/managing-subscriptions-and-notifications-on-github/setting-up-notifications/configuring-notifications) and confirm delivery. This is periodic detection. It does not page an on-call service or capture exception traces.

@@ -1,6 +1,6 @@
 # Violetteer on Azure
 
-See the [staging operations runbook](staging-operations.md) for monitoring, recovery, demo data and branded email.
+Start with the [cloud handoff](cloud-handoff.md) for live settings, release verification and launch status. See the [staging operations runbook](staging-operations.md) for monitoring, recovery, demo data and branded email.
 
 Local development still uses `npm run dev`, local PostgreSQL and local media. Both Azure environments require invitation through Entra and a separate application login. A production deployment does not open public registration or authorize importing AVSA records. Use synthetic data in staging. Keep the legacy password file out of the image and repository.
 
@@ -12,7 +12,7 @@ Keep `stagingCatalogHashes` and `stagingCatalogGrantor` in the private staging p
 
 On the first verified sign-in, each matching account receives one year of full catalog access. This leaves membership and admin roles unchanged. Removing a hash stops future issuance. To end an existing grant, set its `revokedAt` through an authorized grant operation and retain the record to prevent reissuance.
 
-If Azure rejects a session check with HTTP 403, the client tries [App Service token refresh](https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-oauth-tokens#refresh-auth-tokens) once and repeats the session read on success. If refresh fails, sign in to Microsoft again.
+If Azure rejects a session check with HTTP 401 or 403, the client tries [App Service token refresh](https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-oauth-tokens#refresh-auth-tokens) once and repeats the session read on success. If refresh fails, sign in to Microsoft again.
 
 ## Architecture
 
@@ -49,7 +49,7 @@ Estimates assume 730 hours, a shared Basic registry at retail, one $12.41 databa
 
 ## Identities
 
-Each stage gets three managed identities. The web identity reads that vault, manages media in that container and uses the DML-only role `violet_runtime`. The migration identity uses `violet_migrator`, owns application objects and has no vault or media grant. Both can pull images. GitHub uses an environment-specific federated identity with Website Contributor scoped to the two sites, read access to the private migration results container and registry access. Anyone able to release arbitrary code effectively has access to that environment's application data. Protect workflow edits, main and the environments accordingly. No subscription Owner, role administration, database administrator or vault role goes to GitHub.
+The core stack creates three managed identities per stage. The separate [monitor](../deploy/azure/monitor.bicep) adds a fourth read-only identity in staging. The web identity reads that vault, manages media in that container and uses the DML-only role `violet_runtime`. The migration identity uses `violet_migrator`, owns application objects and has no vault or media grant. Both can pull images. GitHub uses an environment-specific federated identity with Website Contributor scoped to the two sites, read access to the private migration results container and registry access. Anyone able to release arbitrary code effectively has access to that environment's application data. Protect workflow edits, main and the environments accordingly. No subscription Owner, role administration, database administrator or vault role goes to GitHub.
 
 ## Local checks
 
