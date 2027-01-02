@@ -1,4 +1,4 @@
-// Use the current outbound addresses only. Never grant the 0.0.0.0 Azure-wide exception.
+// Use the app plan’s published outbound addresses only. Never grant the 0.0.0.0 Azure-wide exception.
 param serverName string
 @minLength(1)
 param addresses string[]

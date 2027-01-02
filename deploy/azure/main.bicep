@@ -319,7 +319,13 @@ module appFirewall 'firewall.bicep' = if (!dedicated) {
   name: 'app-egress'
   params: {
     serverName: pg.name
-    addresses: union(split(site.properties.outboundIpAddresses, ','), split(runner.properties.outboundIpAddresses, ','))
+    // F1 was observed using an address that appeared only in the possible set.
+    addresses: union(
+      split(site.properties.outboundIpAddresses, ','),
+      split(runner.properties.outboundIpAddresses, ','),
+      split(site.properties.possibleOutboundIpAddresses, ','),
+      split(runner.properties.possibleOutboundIpAddresses, ',')
+    )
   }
 }
 

@@ -36,6 +36,7 @@ assert.notDeepEqual(resources.runner.identity, resources.site.identity);
 assert.equal(resources.pg.properties.authConfig.passwordAuth, 'Disabled');
 assert.match(resources.pg.properties.network, /dedicated.*Disabled.*Enabled/);
 assert.match(resources.appFirewall.condition, /not.*dedicated/);
+assert.match(resources.appFirewall.properties.parameters.addresses.value,/possibleOutboundIpAddresses/);
 const {rules} = template('firewall').resources;
 assert.equal(rules.properties.startIpAddress, rules.properties.endIpAddress);
 assert.match(rules.condition, /not\(equals.*0\.0\.0\.0/);
