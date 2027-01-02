@@ -4,7 +4,7 @@ import { Button, Alert } from '../design-system/index.ts';
 import { FieldInput } from '../design-system/controls.ts';
 import VerificationRequest from './VerificationRequest.tsx';
 import { useState } from 'react';
-import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom';
+import { Link, Navigate, useLocation, useNavigate } from 'react-router';
 import { AuthLayout, PasswordField } from './AuthLayout.tsx';
 import { useAuth } from '../context/useAuth.ts';
 import { afterAuth, authLink } from '../lib/auth-navigation.ts';
@@ -111,7 +111,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
               </Link>
             )}
           </PasswordField>
-          <Button size="large" variant="contained" type="submit" disabled={loading || seconds > 0}>
+          <Button size="large" variant="primary" type="submit" disabled={loading || seconds > 0}>
             {register
               ? loading
                 ? 'Creating account…'
@@ -121,7 +121,7 @@ export default function AuthPage({ register = false }: { register?: boolean }) {
                 : 'Sign in'}
           </Button>
           {!register && window.PublicKeyCredential && (
-            <Button size="large" variant="outlined" type="button" disabled={loading} onClick={handlePasskey}>
+            <Button size="large" variant="outline" type="button" disabled={loading} onClick={handlePasskey}>
               {pending === 'passkey' ? 'Waiting for your device…' : 'Sign in with a passkey'}
             </Button>
           )}

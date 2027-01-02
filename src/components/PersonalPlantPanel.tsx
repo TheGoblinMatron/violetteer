@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate } from 'react-router';
 import type { PlantList, PlantDetail, UserPlant } from '../../shared/api.ts';
 import { namesFor } from '../../shared/cultivarNames.ts';
 import { useAuth } from '../context/useAuth.ts';
@@ -12,13 +12,11 @@ import {
   DialogContent,
   DialogTitle,
   Divider,
-  Paper,
-  TextField,
-  Typography,
+  SearchField,
 } from '../design-system/index.ts';
-import { Add, Favorite, FavoriteBorder, Search } from '../design-system/icons.ts';
-import { SearchInput } from '../design-system/controls.ts';
+import { Heart, Plus } from '../design-system/icons.ts';
 import type { Lists, UserPlants } from './props.ts';
+import PrivateNoteEditor from './PrivateNoteEditor.tsx';
 import './PersonalPlantPanel.css';
 
 export type PersonalPlantProps = {
@@ -51,73 +49,27 @@ function PrivateNotes({
   update: PersonalPlantProps['onUpdateUserPlant'];
 }) {
   const { readOnly } = useAuth();
-  const [draft, setDraft] = useState<string>();
-  const [saving, setSaving] = useState(false);
-  const [failed, setFailed] = useState(false);
-  if (!tracked && !plant.customNotes && draft === undefined) return null;
-  async function save() {
-    setSaving(true);
-    const saved = await update(plant.id, { customNotes: draft });
-    setSaving(false);
-    setFailed(!saved);
-    if (saved) setDraft(undefined);
-  }
+  const [editing, setEditing] = useState(false);
+  if (!tracked && !plant.customNotes && !editing) return null;
   return (
     <>
-      <Divider sx={{ my: 1.5 }} />
-      <Typography component="h3" variant="subtitle2">
-        My notes
-      </Typography>
-      {draft === undefined ? (
+      <Divider className="my-12" />
+      <h3 className="label">My notes</h3>
+      {!editing ? (
         <>
           {plant.customNotes && (
-            <Typography variant="body2" sx={{ whiteSpace: 'pre-wrap', overflowWrap: 'anywhere', mt: 0.5 }}>
+            <p className="detail wrap-text mt-4" style={{ whiteSpace: 'pre-wrap' }}>
               {plant.customNotes}
-            </Typography>
+            </p>
           )}
           {!readOnly && (
-            <Button size="small" onClick={() => setDraft(plant.customNotes ?? '')}>
+            <Button size="small" onClick={() => setEditing(true)}>
               {plant.customNotes ? 'Edit notes' : 'Add a private note'}
             </Button>
           )}
         </>
       ) : (
-        <>
-          <TextField
-            autoFocus
-            fullWidth
-            multiline
-            minRows={2}
-            maxRows={6}
-            size="small"
-            sx={{ my: 1 }}
-            label="Private note"
-            disabled={saving || readOnly}
-            value={draft}
-            onChange={(e) => setDraft(e.target.value)}
-          />
-          {failed && <Alert severity="error">Could not save your note. Try again.</Alert>}
-          <Button
-            className="neutral-action"
-            size="small"
-            disabled={saving}
-            onClick={() => {
-              setDraft(undefined);
-              setFailed(false);
-            }}
-          >
-            Cancel
-          </Button>
-          <Button
-            size="small"
-            variant="contained"
-            loading={saving}
-            disabled={readOnly || draft === (plant.customNotes ?? '')}
-            onClick={save}
-          >
-            Save
-          </Button>
-        </>
+        <PrivateNoteEditor plant={plant} update={update} close={() => setEditing(false)} />
       )}
     </>
   );
@@ -155,46 +107,31 @@ function CollectionPicker({
   return (
     <Dialog
       open
-      fullWidth
       maxWidth="xs"
       onClose={saving ? undefined : close}
-      sx={{ '& .MuiDialog-container': { alignItems: { xs: 'flex-end', sm: 'center' } } }}
-      slotProps={{
-        paper: {
-          sx: {
-            m: { xs: 0, sm: 4 },
-            width: { xs: '100%', sm: 'calc(100% - 64px)' },
-            height: collections.length > 5 ? 'min(85dvh, 640px)' : undefined,
-            maxHeight: 'min(85dvh, 640px)',
-            borderRadius: { xs: '18px 18px 0 0', sm: '16px' },
-          },
-        },
-      }}
+      className="membership-dialog"
+      style={{ height: collections.length > 5 ? 'min(85dvh, 640px)' : undefined }}
     >
-      <DialogTitle sx={{ pb: 0 }}>Manage collections</DialogTitle>
+      <DialogTitle style={{ paddingBottom: 0 }}>Manage collections</DialogTitle>
       <div className="membership-search">
-        <Typography variant="body2" color="text.secondary" noWrap title={name}>
+        <p title={name} className="detail truncate muted">
           {name}
-        </Typography>
-        <label className="search-field">
-          <Search />
-          <SearchInput
-            autoFocus
-            type="search"
-            aria-label="Find a collection"
-            placeholder="Find a collection"
-            value={query}
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
+        </p>
+        <SearchField
+          autoFocus
+          label="Find a collection"
+          value={query}
+          onChange={(e) => setQuery(e.target.value)}
+        />
       </div>
-      <DialogContent dividers sx={{ px: 2, py: 1 }}>
+      <DialogContent className="py-8" style={{ paddingInline: 16 }}>
         {matches.map(({ list, selected }) => (
           <label key={list.id} className="membership-option">
             <Checkbox
               checked={changes.get(list.id) ?? selected}
               disabled={saving || readOnly}
-              onChange={(_, checked) => {
+              onChange={(event) => {
+                const checked = event.target.checked;
                 const next = new Map(changes);
                 if (checked === selected) next.delete(list.id);
                 else next.set(list.id, checked);
@@ -206,9 +143,9 @@ function CollectionPicker({
           </label>
         ))}
         {!matches.length && (
-          <Typography role="status" sx={{ p: 1 }}>
+          <p role="status" className="body-copy p-8">
             {collections.length ? 'No matching collections.' : 'No collections yet.'}
-          </Typography>
+          </p>
         )}
       </DialogContent>
       {failed.length > 0 && (
@@ -220,27 +157,25 @@ function CollectionPicker({
       {!readOnly && (
         <div className="membership-create">
           <Button
-            startIcon={<Add />}
             disabled={saving || changes.size > 0}
             onClick={() =>
               navigate('/list/new', { state: { fromApp: true, plantId: plant.id, plantName: name } })
             }
+            icon={<Plus />}
           >
             New collection
           </Button>
           {changes.size > 0 && (
-            <Typography variant="caption" color="text.secondary">
-              Save changes before creating a collection.
-            </Typography>
+            <span className="caption muted">Save changes before creating a collection.</span>
           )}
         </div>
       )}
-      <DialogActions sx={{ px: 2, pb: 2 }}>
+      <DialogActions style={{ paddingInline: 16, paddingBottom: 16 }}>
         <Button className="neutral-action" disabled={saving} onClick={close}>
           {readOnly ? 'Close' : 'Cancel'}
         </Button>
         {!readOnly && (
-          <Button variant="contained" loading={saving} disabled={!changes.size} onClick={save}>
+          <Button variant="primary" loading={saving} disabled={!changes.size} onClick={save}>
             {failed.length ? 'Retry' : 'Save'}
           </Button>
         )}
@@ -287,10 +222,10 @@ export default function PersonalPlantPanel({
     setPending(false);
   }
   return (
-    <Paper component="section" sx={{ p: 2, mb: 2 }}>
-      <Typography component="h2" variant="h5" sx={{ mb: 1.5, color: 'var(--heading)' }}>
+    <section className="panel p-16 mb-16">
+      <h2 className="section-title mb-12" style={{ color: 'var(--heading)' }}>
         My plants
-      </Typography>
+      </h2>
       {listsError ? (
         <Alert severity="error" action={<Button onClick={retry}>Retry</Button>}>
           Could not load collections.
@@ -300,12 +235,12 @@ export default function PersonalPlantPanel({
           {wishlist && (
             <Button
               fullWidth
-              variant="outlined"
-              startIcon={wishlist.entry ? <Favorite /> : <FavoriteBorder />}
+              variant="outline"
               aria-pressed={!!wishlist.entry}
               disabled={readOnly}
               loading={pending}
               onClick={toggleWishlist}
+              icon={wishlist.entry ? <Heart fill="currentColor" /> : <Heart />}
             >
               {wishlist.entry ? 'On Wishlist' : 'Add to Wishlist'}
             </Button>
@@ -314,9 +249,9 @@ export default function PersonalPlantPanel({
           {selected.length ? (
             <>
               <div className="membership-summary">
-                <Typography variant="subtitle2">
+                <p className="label">
                   In {selected.length} {selected.length === 1 ? 'collection' : 'collections'}
-                </Typography>
+                </p>
                 <Button size="small" disabled={pending} onClick={() => setOpen(true)}>
                   Manage
                 </Button>
@@ -335,11 +270,11 @@ export default function PersonalPlantPanel({
           ) : (
             <Button
               fullWidth
-              sx={{ mt: 1 }}
-              variant="contained"
-              startIcon={<Add />}
+              variant="primary"
               disabled={pending || readOnly}
               onClick={() => setOpen(true)}
+              icon={<Plus />}
+              className="mt-8"
             >
               Add to collection
             </Button>
@@ -362,6 +297,6 @@ export default function PersonalPlantPanel({
           update={onUpdateUserPlant}
         />
       )}
-    </Paper>
+    </section>
   );
 }

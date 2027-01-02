@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { getContrastRatio } from '@mui/material/styles';
+import { getContrastRatio } from '../src/theme.ts';
 import { blossomChip, darkTheme, lightTheme, themeVariables } from '../src/theme.ts';
 
 for (const theme of [lightTheme, darkTheme]) {
@@ -43,7 +43,7 @@ for (const theme of [lightTheme, darkTheme]) {
   });
 }
 
-test('catalog swatches retain readable labels, including on keyboard focus', () => {
+test('catalog swatches retain readable labels, with a boundary on white', () => {
   const swatches = [
     '#FF69B4',
     '#DC143C',
@@ -57,12 +57,12 @@ test('catalog swatches retain readable labels, including on keyboard focus', () 
   ];
   for (const color of swatches) {
     const chip = blossomChip(color);
-    assert.equal(chip.bgcolor, color);
-    assert.equal(chip['&.Mui-focusVisible']?.bgcolor, color);
+    assert.equal(chip.backgroundColor, color);
+    assert.equal(chip.borderColor, color === '#FFFFFF' ? 'var(--stroke)' : 'transparent');
     assert.ok(getContrastRatio(color, chip.color) >= 4.5, color);
   }
 });
 
 test('tags without a swatch use the active theme', () => {
-  assert.equal(blossomChip(null).color, 'text.primary');
+  assert.equal(blossomChip(null).color, 'var(--ink)');
 });

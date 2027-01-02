@@ -1,5 +1,5 @@
 import { useEffect, useRef } from 'react';
-import { useBlocker } from 'react-router-dom';
+import { useBlocker } from 'react-router';
 
 // These forms store flat snapshots of text and checkbox values.
 export function fieldsChanged<T extends Record<string, string | boolean>>(initial: T, draft: T) {

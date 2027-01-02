@@ -11,10 +11,8 @@ import {
   DialogActions,
   Button,
   TextField,
-  Box,
   Checkbox,
   Chip,
-  Typography,
   Alert,
   CircularProgress,
 } from '../design-system/index.ts';
@@ -68,6 +66,10 @@ export default function AddPlantToListDialog({
   } | null>(null);
 
   const localSearch = fullCatalog && !!query;
+  useEffect(() => {
+    if (open && localSearch) void fetchAllPlants();
+  }, [open, localSearch, fetchAllPlants]);
+
   // Defaults follow the catalog’s ranking for this account.
   // Identity-only accounts search supplemental names on the server.
   useEffect(() => {
@@ -165,60 +167,34 @@ export default function AddPlantToListDialog({
     const included = choice.catalogId !== undefined && existing.has(choice.catalogId);
     const checked = hasChoice(choice);
     return (
-      <Box
-        component="label"
+      <label
         key={choiceKey(choice)}
-        sx={{
-          display: 'flex',
-          alignItems: 'center',
-          gap: 1,
-          p: 0.75,
-          borderRadius: 1,
-          cursor: included || saving ? 'default' : 'pointer',
-          bgcolor: checked ? 'action.selected' : undefined,
-          '&:hover': { bgcolor: 'action.hover' },
-          '&:focus-within': { outline: '2px solid var(--plum)', outlineOffset: -2 },
-        }}
+        data-checked={checked}
+        data-disabled={included || saving}
+        className="picker-option"
       >
         <Checkbox
-          size="small"
           checked={included || checked}
           disabled={included || saving}
           onChange={() => toggle(choice)}
         />
         <PlantPhoto compact photo={fullCatalog ? photo : null} />
-        <Box component="span" sx={{ overflowWrap: 'anywhere' }}>
-          <Typography component="span" variant="body2" sx={{ display: 'block', fontWeight: 600 }}>
+        <span className="wrap-text">
+          <span className="detail" style={{ display: 'block', fontWeight: 600 }}>
             {choice.catalogId === undefined ? `Create “${choice.name}” as a custom plant` : choice.name}
-          </Typography>
+          </span>
           {(included || detail) && (
-            <Typography component="span" variant="caption" color="text.secondary">
-              {included ? 'Already in this list' : detail}
-            </Typography>
+            <span className="caption muted">{included ? 'Already in this list' : detail}</span>
           )}
-        </Box>
-      </Box>
+        </span>
+      </label>
     );
   }
 
   return (
-    <Dialog
-      open={open}
-      onClose={saving ? undefined : closeDialog}
-      maxWidth="sm"
-      fullWidth
-      slotProps={{
-        paper: {
-          sx: {
-            height: 600,
-            mx: { xs: 1.5, sm: 4 },
-            width: { xs: 'calc(100% - 24px)', sm: 'calc(100% - 64px)' },
-          },
-        },
-      }}
-    >
-      <DialogTitle sx={{ pb: 1 }}>Add Plants to List</DialogTitle>
-      <DialogContent sx={{ display: 'flex', flexDirection: 'column', pb: 1 }}>
+    <Dialog open={open} onClose={saving ? undefined : closeDialog} maxWidth="sm" className="picker-dialog">
+      <DialogTitle style={{ paddingBottom: 8 }}>Add Plants to List</DialogTitle>
+      <DialogContent className="stack" style={{ paddingBottom: 8 }}>
         <TextField
           fullWidth
           size="small"
@@ -229,39 +205,29 @@ export default function AddPlantToListDialog({
           placeholder="Search or create…"
           autoFocus
           disabled={saving}
-          sx={{ mt: 1 }}
+          className="mt-8"
         />
         {selected.length > 0 && (
-          <Box
-            sx={{
-              display: 'flex',
-              flexWrap: 'wrap',
-              gap: 0.75,
-              mt: 1.5,
-              maxHeight: 58,
-              overflowY: 'auto',
-              flexShrink: 0,
-            }}
-          >
+          <div className="row wrap gap-6 mt-12" style={{ maxHeight: 58, overflowY: 'auto', flexShrink: 0 }}>
             {selected.map((choice) => (
               <Chip
                 key={choiceKey(choice)}
                 size="small"
                 color="primary"
-                variant="outlined"
                 label={choice.catalogId === undefined ? `${choice.name} · Custom` : choice.name}
                 disabled={saving}
                 onDelete={() => toggle(choice)}
+                outlined
               />
             ))}
-          </Box>
+          </div>
         )}
         {!saving && failedChoices.some(hasChoice) && (
-          <Alert severity="error" sx={{ mt: 1 }}>
+          <Alert severity="error" className="mt-8">
             Some plants couldn’t be added. Press OK to retry.
           </Alert>
         )}
-        <Box key={query} sx={{ mt: 1.5, overflowY: 'auto' }}>
+        <div key={query} className="mt-12" style={{ overflowY: 'auto' }}>
           {waiting ? (
             <CircularProgress size={20} aria-label="Loading catalog" />
           ) : failed ? (
@@ -285,9 +251,7 @@ export default function AddPlantToListDialog({
             </Alert>
           ) : (
             <>
-              <Typography component="p" variant="caption" color="text.secondary" sx={{ mb: 0.5 }}>
-                {suggestionHeading(query, total, fullCatalog)}
-              </Typography>
+              <p className="caption muted mb-4">{suggestionHeading(query, total, fullCatalog)}</p>
               {matches
                 .slice(0, limit)
                 .map(({ plant, form, text }) =>
@@ -303,23 +267,21 @@ export default function AddPlantToListDialog({
                   ),
                 )}
               {query && total > limit && (
-                <Typography variant="caption" color="text.secondary">
-                  Showing the first {limit}. Refine your search for more.
-                </Typography>
+                <span className="caption muted">Showing the first {limit}. Refine your search for more.</span>
               )}
               {query && !exact && option(custom)}
             </>
           )}
-        </Box>
+        </div>
       </DialogContent>
-      <DialogActions sx={{ px: { xs: 1.5, sm: 3 }, py: 1.5, borderTop: 1, borderColor: 'divider' }}>
-        <Typography variant="body2" role="status" sx={{ mr: 'auto' }}>
+      <DialogActions className="py-12">
+        <p role="status" className="detail" style={{ marginRight: 'auto' }}>
           {saving ? 'Adding…' : `${selected.length} selected`}
-        </Typography>
+        </p>
         <Button className="neutral-action" disabled={saving} onClick={closeDialog}>
           Cancel
         </Button>
-        <Button disabled={!selected.length || saving || readOnly} variant="contained" onClick={save}>
+        <Button disabled={!selected.length || saving || readOnly} variant="primary" onClick={save}>
           OK
         </Button>
       </DialogActions>

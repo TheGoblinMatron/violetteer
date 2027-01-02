@@ -1,10 +1,6 @@
 import { useId, useState, type ReactNode } from 'react';
-import Alert from '@mui/material/Alert';
-import Button from '@mui/material/Button';
-import Dialog from '@mui/material/Dialog';
-import DialogActions from '@mui/material/DialogActions';
-import DialogContent from '@mui/material/DialogContent';
-import DialogTitle from '@mui/material/DialogTitle';
+import { Alert, Button } from './actions.tsx';
+import { Dialog, DialogTitle, DialogContent, DialogActions } from './overlays.tsx';
 
 interface ConfirmDialogProps {
   title: string;
@@ -43,14 +39,13 @@ export function ConfirmDialog({
       role="alertdialog"
       aria-describedby={descriptionId}
       maxWidth="xs"
-      fullWidth
       onClose={pending ? undefined : onClose}
     >
       <DialogTitle>{title}</DialogTitle>
-      <DialogContent sx={{ overflowWrap: 'anywhere' }}>
+      <DialogContent className="wrap-text">
         <div id={descriptionId}>{children}</div>
         {status === 'failed' && (
-          <Alert severity="error" sx={{ mt: 2 }}>
+          <Alert severity="error" className="mt-16">
             {errorMessage}
           </Alert>
         )}
@@ -60,7 +55,7 @@ export function ConfirmDialog({
           Cancel
         </Button>
         <Button
-          variant="contained"
+          variant="primary"
           color={destructive ? 'error' : 'primary'}
           loading={pending}
           onClick={handleConfirm}

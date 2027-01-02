@@ -1,29 +1,10 @@
 import AccessControls from './admin/AccessControls.tsx';
 import PhotoStorage from './PhotoStorage.tsx';
 import type { AdminStats } from '../../shared/api.ts';
-/**
- * AdminDashboard.tsx - Admin-only dashboard with statistics
- *
- * Displays:
- * - Summary stats cards (users, collected plants, etc.)
- * - Pie chart of most popular blossom colors in collections
- *
- * Protected: Only accessible to users with isAdmin: true
- */
-
-import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  useTheme,
-  Typography,
-  Box,
-  Paper,
-  Grid,
-  CircularProgress,
-  Button,
-  Alert,
-} from '../design-system/index.ts';
-import { People, LocalFlorist, Collections, Refresh } from '../design-system/icons.ts';
+import { useState, useEffect } from 'react';
+import { useNavigate } from 'react-router';
+import { CircularProgress, Button, Alert } from '../design-system/index.ts';
+import { Flower2, Library, RefreshCw, Users } from '../design-system/icons.ts';
 import {
   PieChart,
   Pie,
@@ -42,25 +23,33 @@ import {
 import PreviewAccountReset from './PreviewAccountReset.tsx';
 import { useAuth } from '../context/useAuth.ts';
 
+const tooltipProps = {
+  contentStyle: {
+    backgroundColor: 'var(--surface)',
+    borderColor: 'var(--rule)',
+    fontSize: 12,
+    padding: '4px 8px',
+  },
+  itemStyle: { color: 'var(--ink)' },
+  cursor: { fill: 'var(--hover)' },
+};
+
+async function loadStats(refresh: boolean, signal: AbortSignal): Promise<AdminStats> {
+  if (refresh) {
+    const cleared = await fetch('/api/admin/stats/refresh', { method: 'POST', signal });
+    if (!cleared.ok) throw new Error('Could not clear statistics cache');
+  }
+  const response = await fetch('/api/admin/stats', { signal });
+  if (!response.ok) throw new Error('Could not load statistics');
+  return response.json();
+}
+
 export default function AdminDashboard() {
   const { isAdmin, canResetPreviewAccounts, loading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const { palette } = useTheme();
-  const tooltipProps = {
-    contentStyle: {
-      backgroundColor: palette.background.paper,
-      borderColor: palette.divider,
-      fontSize: 12,
-      padding: '4px 8px',
-    },
-    itemStyle: { color: palette.text.primary },
-    cursor: { fill: palette.action.hover },
-  };
-
   const [stats, setStats] = useState<AdminStats | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
-  const [refreshing, setRefreshing] = useState(false);
 
   // Redirect non-admins
   useEffect(() => {
@@ -69,57 +58,41 @@ export default function AdminDashboard() {
     }
   }, [authLoading, isAdmin, navigate]);
 
-  const fetchStats = useCallback(async () => {
-    return fetch('/api/admin/stats', {
-      credentials: 'include',
-    })
-      .then(async (response) => {
-        if (!response.ok) {
-          throw new Error('Failed to fetch stats');
-        }
-
-        const data: AdminStats = await response.json();
-        setError(null);
-        setStats(data);
+  const [request, setRequest] = useState({ refresh: false });
+  useEffect(() => {
+    if (!isAdmin) return;
+    const controller = new AbortController();
+    const { signal } = controller;
+    loadStats(request.refresh, signal)
+      .then((data) => {
+        if (!signal.aborted) setStats(data);
       })
-      .catch((err) => {
-        setError(err instanceof Error ? err.message : String(err));
+      .catch(() => {
+        if (!signal.aborted)
+          setError(
+            request.refresh
+              ? 'Could not refresh statistics. Try again.'
+              : 'Could not load statistics. Try again.',
+          );
       })
       .finally(() => {
-        setLoading(false);
+        if (!signal.aborted) setLoading(false);
       });
-  }, []);
+    return () => controller.abort();
+  }, [isAdmin, request]);
 
-  // Fetch stats on mount
-  useEffect(() => {
-    if (isAdmin) {
-      fetchStats();
-    }
-  }, [isAdmin, fetchStats]);
-
-  const handleRefresh = async () => {
-    try {
-      setRefreshing(true);
-      // Clear cache first
-      await fetch('/api/admin/stats/refresh', {
-        method: 'POST',
-        credentials: 'include',
-      });
-      // Then fetch fresh data
-      setLoading(true);
-      setError(null);
-      await fetchStats();
-    } finally {
-      setRefreshing(false);
-    }
-  };
+  function reloadStats(refresh: boolean) {
+    setLoading(true);
+    setError(null);
+    setRequest({ refresh });
+  }
 
   // Show loading while checking auth
   if (authLoading) {
     return (
-      <Box sx={{ py: 4, textAlign: 'center' }}>
+      <div className="py-32 center-text">
         <CircularProgress />
-      </Box>
+      </div>
     );
   }
 
@@ -128,199 +101,152 @@ export default function AdminDashboard() {
     return null;
   }
 
+  const colorTotal = stats?.colorStats.reduce((sum, item) => sum + item.count, 0) ?? 0;
+  const indexedColors = (stats?.colorStats ?? [])
+    .filter((color) => color.collectionIndex > 0)
+    .sort((a, b) => b.collectionIndex - a.collectionIndex);
+
   return (
-    <Box sx={{ py: 4 }}>
+    <div className="py-32">
       {/* Header */}
-      <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', mb: 3 }}>
-        <Typography variant="h4" component="h1" sx={{ mr: 'auto' }}>
+      <div className="row wrap gap-16 center-items mb-24">
+        <h1 className="page-title" style={{ marginRight: 'auto' }}>
           Admin Dashboard
-        </Typography>
-        {canResetPreviewAccounts && <PreviewAccountReset onReset={fetchStats} />}
-        <Button variant="contained" onClick={() => navigate('/admin/name-reviews')}>
+        </h1>
+        {canResetPreviewAccounts && <PreviewAccountReset onReset={() => reloadStats(false)} />}
+        <Button variant="primary" onClick={() => navigate('/admin/name-reviews')}>
           Review grower names
         </Button>
         <Button
-          variant="outlined"
-          startIcon={refreshing ? <CircularProgress size={20} /> : <Refresh />}
-          onClick={handleRefresh}
-          disabled={refreshing || loading}
+          variant="outline"
+          onClick={() => reloadStats(true)}
+          disabled={loading}
+          icon={loading ? <CircularProgress size={20} /> : <RefreshCw />}
         >
           Refresh Stats
         </Button>
-      </Box>
+      </div>
 
       {/* Cache indicator */}
       <AccessControls />
       <PhotoStorage review />
       {stats?.cached && stats.cachedAt && (
-        <Alert severity="info" sx={{ mb: 3 }}>
+        <Alert severity="info" className="mb-24">
           Showing cached data from {new Date(stats.cachedAt).toLocaleString()}. Click Refresh to update.
         </Alert>
       )}
 
       {/* Error state */}
       {error && (
-        <Alert severity="error" sx={{ mb: 3 }}>
+        <Alert severity="error" className="mb-24">
           {error}
         </Alert>
       )}
 
       {/* Loading state */}
-      {loading ? (
-        <Box sx={{ textAlign: 'center', py: 8 }}>
+      {loading && !stats ? (
+        <div className="center-text" style={{ paddingBlock: 64 }}>
           <CircularProgress />
-          <Typography sx={{ mt: 2 }} color="text.secondary">
-            Loading statistics...
-          </Typography>
-        </Box>
+          <p className="body-copy muted mt-16">Loading statistics...</p>
+        </div>
       ) : stats ? (
         <>
           {/* Stats Overview Card - contains stats and charts */}
-          <Paper sx={{ p: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Statistics Overview
-            </Typography>
-            <Grid container spacing={3} sx={{ mb: 4 }}>
-              <Grid size={{ xs: 6, sm: 3 }}>
-                <Box sx={{ textAlign: 'center' }}>
-                  <People sx={{ fontSize: 32, color: 'primary.main', mb: 0.5 }} />
-                  <Typography variant="h5">{stats.totalUsers.toLocaleString()}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Registered Users
-                  </Typography>
-                </Box>
-              </Grid>
-              <Grid size={{ xs: 6, sm: 3 }}>
-                <Box sx={{ textAlign: 'center' }}>
-                  <LocalFlorist sx={{ fontSize: 32, color: 'success.main', mb: 0.5 }} />
-                  <Typography variant="h5">{stats.totalCatalogPlants.toLocaleString()}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Catalog Varieties
-                  </Typography>
-                </Box>
-              </Grid>
-              <Grid size={{ xs: 6, sm: 3 }}>
-                <Box sx={{ textAlign: 'center' }}>
-                  <Collections sx={{ fontSize: 32, color: 'secondary.main', mb: 0.5 }} />
-                  <Typography variant="h5">{stats.totalCollectedPlants.toLocaleString()}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Plants in Collections
-                  </Typography>
-                </Box>
-              </Grid>
-              <Grid size={{ xs: 6, sm: 3 }}>
-                <Box sx={{ textAlign: 'center' }}>
-                  <Box
-                    sx={{
-                      width: 32,
-                      height: 32,
-                      borderRadius: '50%',
-                      background: `linear-gradient(135deg, ${palette.secondary.main}, ${palette.primary.main}, ${palette.info.main})`,
-                      mx: 'auto',
-                      mb: 0.5,
-                    }}
-                  />
-                  <Typography variant="h5">{stats.colorStats.length}</Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Color Categories
-                  </Typography>
-                </Box>
-              </Grid>
-            </Grid>
+          <div className="panel">
+            <h2 className="panel-title gutter">Statistics Overview</h2>
+            <div className="stat-grid mb-32">
+              {[
+                { label: 'Registered Users', value: stats.totalUsers, icon: <Users color="var(--plum)" /> },
+                {
+                  label: 'Catalog Varieties',
+                  value: stats.totalCatalogPlants,
+                  icon: <Flower2 color="var(--success)" />,
+                },
+                {
+                  label: 'Plants in Collections',
+                  value: stats.totalCollectedPlants,
+                  icon: <Library color="var(--secondary)" />,
+                },
+                {
+                  label: 'Color Categories',
+                  value: stats.colorStats.length,
+                  icon: <span className="stat-colors" />,
+                },
+              ].map(({ label, value, icon }) => (
+                <div key={label} className="center-text">
+                  {icon}
+                  <p className="section-title">{value.toLocaleString()}</p>
+                  <p className="detail muted">{label}</p>
+                </div>
+              ))}
+            </div>
 
-            {/* Charts Row - side by side */}
-            <Box sx={{ display: 'flex', gap: 3, borderTop: '1px solid', borderColor: 'divider', pt: 3 }}>
+            <div className="stat-charts">
               {/* Color Popularity Pie Chart - grows to fill available space */}
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="h6" gutterBottom>
-                  Blossom Colors in Collections
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Distribution of flower colors in user collections
-                </Typography>
+              <div>
+                <h2 className="panel-title gutter">Blossom Colors in Collections</h2>
+                <p className="detail muted mb-16">Distribution of flower colors in user collections</p>
 
-                {stats.colorStats.length > 0 ? (
-                  <ResponsiveContainer width="100%" height={350}>
-                    <PieChart margin={{ top: 20, right: 20, bottom: 20, left: 20 }}>
-                      <Pie
-                        data={stats.colorStats}
-                        dataKey="count"
-                        nameKey="displayName"
-                        cx="50%"
-                        cy="50%"
-                        outerRadius={100}
-                        label={({ cx, cy, midAngle = 0, outerRadius, name: displayName, percent = 0 }) => {
-                          const RADIAN = Math.PI / 180;
-                          const radius = outerRadius + 25;
-                          const x = cx + radius * Math.cos(-midAngle * RADIAN);
-                          const y = cy + radius * Math.sin(-midAngle * RADIAN);
-                          return (
-                            <text
-                              x={x}
-                              y={y}
-                              fill={palette.text.primary}
-                              textAnchor={x > cx ? 'start' : 'end'}
-                              dominantBaseline="central"
-                              fontSize={12}
-                            >
-                              {`${displayName} (${(percent * 100).toFixed(0)}%)`}
-                            </text>
-                          );
-                        }}
-                        labelLine={{ stroke: palette.text.secondary }}
-                      >
-                        {stats.colorStats.map((entry, index) => {
-                          const isLightColor = entry.name === 'white' || entry.color === '#FFFFFF';
-                          return (
-                            <Cell
-                              key={`cell-${index}`}
-                              fill={entry.color || palette.primary.main}
-                              stroke={isLightColor ? palette.text.secondary : palette.background.paper}
-                              strokeWidth={2}
-                            />
-                          );
-                        })}
-                      </Pie>
-                      <Tooltip formatter={(value, name) => [`${value} plants`, name]} {...tooltipProps} />
-                    </PieChart>
-                  </ResponsiveContainer>
+                {colorTotal > 0 ? (
+                  <div className="stack gap-12">
+                    <ResponsiveContainer width="100%" height={220}>
+                      <PieChart>
+                        <Pie data={stats.colorStats} dataKey="count" nameKey="displayName" outerRadius="95%">
+                          {stats.colorStats.map((entry, index) => {
+                            const isLightColor = entry.name === 'white' || entry.color === '#FFFFFF';
+                            return (
+                              <Cell
+                                key={`cell-${index}`}
+                                fill={entry.color || 'var(--plum)'}
+                                stroke={isLightColor ? 'var(--muted)' : 'var(--surface)'}
+                                strokeWidth={2}
+                              />
+                            );
+                          })}
+                        </Pie>
+                        <Tooltip formatter={(value, name) => [`${value} plants`, name]} {...tooltipProps} />
+                      </PieChart>
+                    </ResponsiveContainer>
+                    <ul className="color-legend">
+                      {stats.colorStats.map((item) => (
+                        <li key={item.name}>
+                          <span aria-hidden style={{ backgroundColor: item.color || 'var(--plum)' }} />
+                          {item.displayName} {Math.round((item.count * 100) / colorTotal)}%
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
                 ) : (
-                  <Box sx={{ textAlign: 'center', py: 8 }}>
-                    <Typography color="text.secondary">No collection data yet.</Typography>
-                  </Box>
+                  <div className="center-text" style={{ paddingBlock: 64 }}>
+                    <p className="body-copy muted">No collection data yet.</p>
+                  </div>
                 )}
-              </Box>
+              </div>
 
               {/* Collection Index Bar Chart */}
-              <Box sx={{ flex: 1, minWidth: 0 }}>
-                <Typography variant="h6" gutterBottom>
-                  Collection Index by Color
-                </Typography>
-                <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                  Above 1.0 = over-collected; below 1.0 = under-collected
-                </Typography>
+              <div>
+                <h2 className="panel-title gutter">Collection Index by Color</h2>
+                <p className="detail muted mb-16">Above 1.0 = over-collected; below 1.0 = under-collected</p>
 
-                {stats.colorStats.length > 0 ? (
+                {indexedColors.length > 0 ? (
                   <ResponsiveContainer width="100%" height={350}>
                     <BarChart
-                      data={stats.colorStats
-                        .filter((c) => c.collectionIndex > 0)
-                        .sort((a, b) => b.collectionIndex - a.collectionIndex)}
+                      data={indexedColors}
                       layout="vertical"
-                      margin={{ top: 5, right: 20, left: 80, bottom: 5 }}
+                      margin={{ top: 5, right: 16, left: 0, bottom: 5 }}
                     >
-                      <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" />
+                      <CartesianGrid stroke="var(--rule)" strokeDasharray="3 3" />
                       <XAxis
-                        stroke={palette.text.secondary}
+                        stroke="var(--muted)"
                         type="number"
                         domain={[0, 'auto']}
                         tickFormatter={(value) => value.toFixed(1)}
                       />
                       <YAxis
-                        stroke={palette.text.secondary}
+                        stroke="var(--muted)"
                         type="category"
                         dataKey="displayName"
-                        width={70}
+                        width={82}
                         tick={{ fontSize: 11 }}
                       />
                       <Tooltip
@@ -333,75 +259,64 @@ export default function AdminDashboard() {
                         }}
                         {...tooltipProps}
                       />
-                      <ReferenceLine x={1} stroke={palette.text.secondary} strokeDasharray="3 3" />
+                      <ReferenceLine x={1} stroke="var(--muted)" strokeDasharray="3 3" />
                       <Bar dataKey="collectionIndex" name="Collection Index">
-                        {stats.colorStats
-                          .filter((c) => c.collectionIndex > 0)
-                          .sort((a, b) => b.collectionIndex - a.collectionIndex)
-                          .map((entry, index) => (
-                            <Cell
-                              key={`bar-${index}`}
-                              fill={entry.color || palette.primary.main}
-                              stroke={
-                                entry.name === 'white' || entry.color === '#FFFFFF'
-                                  ? palette.text.secondary
-                                  : undefined
-                              }
-                              strokeWidth={entry.name === 'white' || entry.color === '#FFFFFF' ? 1 : 0}
-                            />
-                          ))}
+                        {indexedColors.map((entry, index) => (
+                          <Cell
+                            key={`bar-${index}`}
+                            fill={entry.color || 'var(--plum)'}
+                            stroke={
+                              entry.name === 'white' || entry.color === '#FFFFFF' ? 'var(--muted)' : undefined
+                            }
+                            strokeWidth={entry.name === 'white' || entry.color === '#FFFFFF' ? 1 : 0}
+                          />
+                        ))}
                       </Bar>
                     </BarChart>
                   </ResponsiveContainer>
                 ) : (
-                  <Box sx={{ textAlign: 'center', py: 8 }}>
-                    <Typography color="text.secondary">
-                      Not enough data to calculate collection index.
-                    </Typography>
-                  </Box>
+                  <div className="center-text" style={{ paddingBlock: 64 }}>
+                    <p className="body-copy muted">Not enough data to calculate collection index.</p>
+                  </div>
                 )}
-              </Box>
-            </Box>
-          </Paper>
+              </div>
+            </div>
+          </div>
 
           {/* Sticktite by Year Chart */}
-          <Paper sx={{ p: 3, mt: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Sticktite Varieties by Registration Year
-            </Typography>
-            <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-              Number of sticktite varieties registered each year
-            </Typography>
+          <div className="panel mt-24">
+            <h2 className="panel-title gutter">Sticktite Varieties by Registration Year</h2>
+            <p className="detail muted mb-16">Number of sticktite varieties registered each year</p>
             {stats.sticktiteYearStats && stats.sticktiteYearStats.length > 0 ? (
-              <Box sx={{ height: 300 }}>
+              <div style={{ height: 300 }}>
                 <ResponsiveContainer width="100%" height="100%">
                   <LineChart data={stats.sticktiteYearStats}>
-                    <CartesianGrid stroke={palette.divider} strokeDasharray="3 3" />
-                    <XAxis stroke={palette.text.secondary} dataKey="year" />
-                    <YAxis stroke={palette.text.secondary} allowDecimals={false} />
+                    <CartesianGrid stroke="var(--rule)" strokeDasharray="3 3" />
+                    <XAxis stroke="var(--muted)" dataKey="year" />
+                    <YAxis stroke="var(--muted)" allowDecimals={false} />
                     <Tooltip {...tooltipProps} />
                     <Line
                       type="monotone"
                       dataKey="count"
-                      stroke={palette.primary.main}
+                      stroke="var(--plum)"
                       strokeWidth={2}
-                      dot={{ fill: palette.primary.main, r: 4 }}
+                      dot={{ fill: 'var(--plum)', r: 4 }}
                       name="Varieties"
                     />
                   </LineChart>
                 </ResponsiveContainer>
-              </Box>
+              </div>
             ) : (
-              <Box sx={{ textAlign: 'center', py: 4 }}>
-                <Typography color="text.secondary">
+              <div className="center-text py-32">
+                <p className="body-copy muted">
                   No sticktite data available.
                   {!stats.sticktiteYearStats && ' (Field missing from API response - refresh stats)'}
-                </Typography>
-              </Box>
+                </p>
+              </div>
             )}
-          </Paper>
+          </div>
         </>
       ) : null}
-    </Box>
+    </div>
   );
 }

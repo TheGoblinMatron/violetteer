@@ -14,9 +14,6 @@
 .collection-bar a {
   min-height: 42px;
 }
-.collection-bar .search-field {
-  padding-right: 10px;
-}
 .collection-bar select {
   height: 42px;
   color: var(--plum);
@@ -97,7 +94,28 @@
   font-size: 0.9rem;
 }
 .collection-meta svg {
-  font-size: 1rem;
+  width: 1rem;
+  height: 1rem;
+}
+@media (min-width: 600px) {
+  .collection-card {
+    display: grid;
+    grid-template-rows: auto 1fr;
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .collection-cover {
+    width: 100%;
+    min-height: 0;
+  }
+  .collection-info > div {
+    display: flex;
+    flex-direction: column;
+    align-self: stretch;
+    min-width: 0;
+  }
+  .collection-meta {
+    margin-top: auto;
+  }
 }
 @media (max-width: 899px) {
   .collection-grid {

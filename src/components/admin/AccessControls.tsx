@@ -9,10 +9,7 @@ import {
   DialogTitle,
   DialogContent,
   DialogActions,
-  Paper,
-  Stack,
   TextField,
-  Typography,
 } from '../../design-system/index.ts';
 
 type Status = { paused: boolean; revision: number; mail: number };
@@ -81,21 +78,19 @@ export default function AccessControls() {
   const action = account?.suspended ? 'Restore access' : 'Suspend account';
   const toggle = (registration ?? status)?.paused ? 'Resume registration' : 'Pause registration';
   return (
-    <Paper sx={{ p: 3, mb: 3 }}>
-      <Stack spacing={1.5}>
-        <Typography variant="h6" component="h2">
-          Account access
-        </Typography>
+    <div className="panel mb-24">
+      <div className="stack gap-12">
+        <h2 className="panel-title">Account access</h2>
         {failed ? (
           <Alert severity="error" action={<Button onClick={() => reload((v) => v + 1)}>Retry</Button>}>
             Could not load access controls.
           </Alert>
         ) : status ? (
           <>
-            <Typography>
+            <p className="body-copy">
               Registration is {status.paused ? 'paused' : 'open'} · {status.mail} of {rateLimits.mail.total}{' '}
               account emails in the last 24 hours
-            </Typography>
+            </p>
             {status.mail >= rateLimits.mail.total * rateLimits.mail.warning && (
               <Alert severity="warning">
                 {status.mail >= rateLimits.mail.total
@@ -103,9 +98,9 @@ export default function AccessControls() {
                   : 'Account email usage is approaching the daily limit.'}
               </Alert>
             )}
-            <Stack direction="row" sx={{ flexWrap: 'wrap', gap: 1 }}>
+            <div className="row wrap gap-8">
               <Button
-                variant="outlined"
+                variant="outline"
                 onClick={() => {
                   setNotice('');
                   setRegistration(status);
@@ -114,7 +109,7 @@ export default function AccessControls() {
                 {toggle}
               </Button>
               <Button
-                variant="outlined"
+                variant="outline"
                 onClick={() => {
                   setNotice('');
                   setEmail('');
@@ -125,17 +120,19 @@ export default function AccessControls() {
                 Manage account access
               </Button>
               <Button onClick={() => reload((v) => v + 1)}>Refresh access</Button>
-            </Stack>
+            </div>
           </>
         ) : (
-          <Typography role="status">Loading access controls…</Typography>
+          <p role="status" className="body-copy">
+            Loading access controls…
+          </p>
         )}
         {notice && (
           <Alert severity="success" role="status">
             {notice}
           </Alert>
         )}
-      </Stack>
+      </div>
       {registration && (
         <ConfirmDialog
           title={toggle + '?'}
@@ -159,18 +156,11 @@ export default function AccessControls() {
         </ConfirmDialog>
       )}
       {lookup && (
-        <Dialog
-          open
-          fullWidth
-          maxWidth="xs"
-          onClose={() => !busy && setLookup(false)}
-          aria-labelledby="access-heading"
-        >
+        <Dialog open maxWidth="xs" onClose={() => !busy && setLookup(false)} aria-labelledby="access-heading">
           <form onSubmit={inspect}>
             <DialogTitle id="access-heading">Manage account access</DialogTitle>
             <DialogContent>
               <TextField
-                sx={{ mt: 1 }}
                 fullWidth
                 autoFocus
                 required
@@ -183,9 +173,10 @@ export default function AccessControls() {
                   setError('');
                   setEmail(event.target.value);
                 }}
+                className="mt-8"
               />
               {error && (
-                <Alert severity="error" sx={{ mt: 2 }}>
+                <Alert severity="error" className="mt-16">
                   {error}
                 </Alert>
               )}
@@ -194,7 +185,7 @@ export default function AccessControls() {
               <Button disabled={busy} type="button" onClick={() => setLookup(false)}>
                 Cancel
               </Button>
-              <Button type="submit" variant="contained" disabled={busy}>
+              <Button type="submit" variant="primary" disabled={busy}>
                 Check account
               </Button>
             </DialogActions>
@@ -220,13 +211,13 @@ export default function AccessControls() {
           }}
         >
           <strong>{account.email}</strong>
-          <Typography>
+          <p className="body-copy">
             {account.suspended
               ? 'This account can sign in again.'
               : 'End all online sessions and block sign-in. Saved records are preserved. Offline copies may remain available until reconnection.'}
-          </Typography>
+          </p>
         </ConfirmDialog>
       )}
-    </Paper>
+    </div>
   );
 }

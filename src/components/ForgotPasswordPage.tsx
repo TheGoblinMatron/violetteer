@@ -1,7 +1,7 @@
-import { Button, Link as InlineLink } from '../design-system/index.ts';
+import { Button, InlineButton } from '../design-system/index.ts';
 import { FieldInput } from '../design-system/controls.ts';
 import { useState } from 'react';
-import { useLocation, Link } from 'react-router-dom';
+import { useLocation, Link } from 'react-router';
 import { authLink, emailCallback } from '../lib/auth-navigation.ts';
 import { requestPasswordReset } from '../lib/auth-client.ts';
 import { AuthLayout } from './AuthLayout.tsx';
@@ -44,9 +44,9 @@ export default function ForgotPasswordPage() {
           </p>
           <p>
             Can’t find it? Check your spam folder or{' '}
-            <InlineLink component="button" type="button" onClick={() => setSubmitted(false)}>
+            <InlineButton type="button" onClick={() => setSubmitted(false)}>
               try again
-            </InlineLink>
+            </InlineButton>
             .
           </p>
           {back}
@@ -71,7 +71,7 @@ export default function ForgotPasswordPage() {
               disabled={loading}
             />
           </div>
-          <Button size="large" variant="contained" type="submit" disabled={loading}>
+          <Button size="large" variant="primary" type="submit" disabled={loading}>
             {loading ? 'Sending…' : 'Send reset link'}
           </Button>
           {back}

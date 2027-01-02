@@ -1,3 +1,5 @@
+import { profileLink } from '../../shared/profileLink.ts';
+import { usernameError } from '../../shared/username.ts';
 import { swatchForeground } from '../theme.ts';
 import type { PublicProfile } from '../../shared/api.ts';
 /**
@@ -10,15 +12,11 @@ import type { PublicProfile } from '../../shared/api.ts';
  */
 
 import { useState, useEffect } from 'react';
-import { useParams, useNavigate, Link } from 'react-router-dom';
+import { Link, useParams, useNavigate } from 'react-router';
 import {
-  Paper,
-  Typography,
-  Box,
+  Alert,
   Avatar,
   Chip,
-  Card,
-  CardActionArea,
   Button,
   CircularProgress,
   IconButton,
@@ -26,67 +24,116 @@ import {
   Divider,
 } from '../design-system/index.ts';
 import {
-  Instagram,
-  Facebook,
-  Twitter,
-  Language,
-  LocationOn,
-  Email,
-  Edit,
-  Lock,
-  CalendarMonth,
-  LocalFlorist,
-  Groups,
-  PhotoCamera,
-  RateReview,
-  FormatListBulleted,
+  AtSign,
+  BadgeCheck,
+  CalendarDays,
+  Camera,
+  Flower2,
+  Globe,
+  List,
+  LockKeyhole,
+  Mail,
+  MapPin,
+  MessageSquareText,
+  Pencil,
+  Users,
 } from '../design-system/icons.ts';
-import { useProfile } from '../hooks/useProfile.ts';
 
 function ListSwatch({ color }: { color?: string | null }) {
   return (
-    <Box
-      sx={{
+    <div
+      style={{
         width: 40,
         height: 40,
         flexShrink: 0,
-        borderRadius: 1,
+        borderRadius: 'var(--radius)',
         display: 'grid',
         placeItems: 'center',
-        bgcolor: color || 'background.placeholder',
-        color: color ? swatchForeground(color) : 'text.primary',
+        backgroundColor: color || 'var(--placeholder)',
+        color: color ? swatchForeground(color) : 'var(--ink)',
       }}
     >
-      <LocalFlorist sx={{ fontSize: 20 }} />
-    </Box>
+      <Flower2 size={20} />
+    </div>
   );
 }
 
 export default function PublicProfilePage() {
   const { username = '' } = useParams();
+  return <ProfileView key={username} username={username} />;
+}
+
+function ProfileView({ username }: { username: string }) {
   const navigate = useNavigate();
-  const { fetchPublicProfile } = useProfile();
+  const invalid = !!usernameError(username);
+  const [result, setResult] = useState<PublicProfile | 'loading' | 'missing' | 'error'>('loading');
+  const [attempt, setAttempt] = useState(0);
 
-  const [profile, setProfile] = useState<PublicProfile | null>(null);
-  const [loading, setLoading] = useState(true);
-  const [notFound, setNotFound] = useState(false);
-
-  // Fetch profile on mount
   useEffect(() => {
-    const loadProfile = async () => {
-      setLoading(true);
-      const data = await fetchPublicProfile(username);
-      if (data) {
-        setProfile(data);
-      } else {
-        setNotFound(true);
+    if (invalid) return;
+    const controller = new AbortController();
+    async function load() {
+      try {
+        const response = await fetch('/api/users/' + encodeURIComponent(username), {
+          signal: controller.signal,
+        });
+        if (response.status === 404) return setResult('missing');
+        if (!response.ok) throw new Error();
+        const profile: PublicProfile = await response.json();
+        if (!controller.signal.aborted) setResult(profile);
+      } catch {
+        if (!controller.signal.aborted) setResult('error');
       }
-      setLoading(false);
-    };
+    }
+    void load();
+    return () => controller.abort();
+  }, [username, attempt, invalid]);
 
-    loadProfile();
-  }, [username, fetchPublicProfile]);
+  if (result === 'error') {
+    return (
+      <Alert
+        severity="error"
+        action={
+          <Button
+            onClick={() => {
+              setResult('loading');
+              setAttempt((n) => n + 1);
+            }}
+          >
+            Retry
+          </Button>
+        }
+      >
+        Could not load this profile.
+      </Alert>
+    );
+  }
+  if (result === 'missing' || invalid) {
+    return (
+      <div className="py-32 center-text">
+        <LockKeyhole size={64} className="mb-16" style={{ color: 'var(--placeholder-icon)' }} />
+        <h1 className="section-title gutter">Profile Not Found</h1>
+        <p className="body-copy muted mb-24">This user doesn't exist or their profile is private.</p>
+        <Button className="neutral-action" onClick={() => navigate('/')}>
+          Back to Catalog
+        </Button>
+      </div>
+    );
+  }
 
+  if (result === 'loading') {
+    return (
+      <div className="py-32 center-text">
+        <CircularProgress />
+      </div>
+    );
+  }
+
+  const profile = result;
+  const website = profileLink(profile.website);
+  const facebook = profileLink(profile.socialFacebook);
+  const hasSocial = profile.socialInstagram || facebook || profile.socialTwitter;
+  const hasMembership = profile.selfReportedAvsaMember || profile.localClub || profile.otherAffiliation;
   // Format date
   const formatDate = (dateString: string) => {
     return new Date(dateString).toLocaleDateString('en-US', {
@@ -95,568 +142,212 @@ export default function PublicProfilePage() {
     });
   };
 
-  // Get initials for avatar
-  const getInitials = () => {
-    const name = profile?.displayName || '';
-    return (
-      name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2) || '?'
-    );
-  };
-
-  if (loading) {
-    return (
-      <Box sx={{ py: 4, textAlign: 'center' }}>
-        <CircularProgress />
-      </Box>
-    );
-  }
-
-  if (notFound || !profile) {
-    return (
-      <Box sx={{ py: 4, textAlign: 'center' }}>
-        <Lock sx={{ fontSize: 64, color: 'text.disabled', mb: 2 }} />
-        <Typography variant="h5" gutterBottom>
-          Profile Not Found
-        </Typography>
-        <Typography color="text.secondary" sx={{ mb: 3 }}>
-          This user doesn't exist or their profile is private.
-        </Typography>
-        <Button className="neutral-action" onClick={() => navigate('/')}>
-          Back to Catalog
-        </Button>
-      </Box>
-    );
-  }
-
-  // Fixed widths for sidebars (in pixels)
-  const sidebarWidth = 250;
-
   return (
-    <Box sx={{ py: 4 }}>
-      {/* DESKTOP LAYOUT - 3 columns with sticky sidebars */}
-      <Box sx={{ display: { xs: 'none', md: 'flex' }, gap: 3 }}>
-        {/* LEFT COLUMN - Avatar & Contact Info (Sticky) */}
-        <Box
-          sx={{
-            width: sidebarWidth,
-            flexShrink: 0,
-          }}
-        >
-          <Box
-            sx={{
-              position: 'sticky',
-              top: 100, // Below the header
-            }}
-          >
-            <Paper sx={{ p: 3, textAlign: 'center' }}>
-              {/* Avatar */}
-              <Avatar
-                src={profile.image ?? undefined}
-                sx={{ width: 150, height: 150, fontSize: '3rem', mx: 'auto', mb: 2 }}
-              >
-                {getInitials()}
-              </Avatar>
-
-              {/* Name & Username */}
-              <Box
-                sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 0.5 }}
-              >
-                <Typography variant="h5">{profile.displayName}</Typography>
-                {profile.isOwnProfile && (
-                  <Tooltip title="Edit profile">
-                    <IconButton size="small" onClick={() => navigate('/settings')}>
-                      <Edit fontSize="small" />
-                    </IconButton>
-                  </Tooltip>
-                )}
-              </Box>
-              <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-                @{profile.username}
-              </Typography>
-
-              <Divider sx={{ my: 2 }} />
-
-              {/* Contact Info */}
-              <Box sx={{ textAlign: 'left' }}>
-                {profile.location && (
-                  <Box
-                    sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, color: 'text.secondary' }}
-                  >
-                    <LocationOn fontSize="small" />
-                    <Typography variant="body2">{profile.location}</Typography>
-                  </Box>
-                )}
-
-                {profile.website && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                    <Language fontSize="small" color="action" />
-                    <Typography
-                      variant="body2"
-                      component="a"
-                      href={profile.website}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      sx={{ color: 'primary.main', textDecoration: 'none' }}
-                    >
-                      {new URL(profile.website).hostname}
-                    </Typography>
-                  </Box>
-                )}
-
-                {profile.email && (
-                  <Box
-                    sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, color: 'text.secondary' }}
-                  >
-                    <Email fontSize="small" />
-                    <Typography variant="body2">{profile.email}</Typography>
-                  </Box>
-                )}
-
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
-                  <CalendarMonth fontSize="small" />
-                  <Typography variant="body2">Joined {formatDate(profile.createdAt)}</Typography>
-                </Box>
-              </Box>
-            </Paper>
-          </Box>
-        </Box>
-
-        {/* CENTER COLUMN - Bio, Details, Social Links, Memberships (Expands) */}
-        <Box sx={{ flex: 1, minWidth: 0 }}>
-          {/* Bio */}
-          {profile.bio && (
-            <Paper sx={{ p: 3, mb: 3 }}>
-              <Typography variant="h6" gutterBottom>
-                About
-              </Typography>
-              <Typography variant="body1">{profile.bio}</Typography>
-            </Paper>
-          )}
-
-          {/* Social Links */}
-          {(profile.socialInstagram || profile.socialFacebook || profile.socialTwitter) && (
-            <Paper sx={{ p: 3, mb: 3 }}>
-              <Typography variant="h6" gutterBottom>
-                Social
-              </Typography>
-              <Box sx={{ display: 'flex', gap: 1 }}>
-                {profile.socialInstagram && (
-                  <Tooltip title={`@${profile.socialInstagram}`}>
-                    <IconButton
-                      component="a"
-                      href={`https://instagram.com/${profile.socialInstagram}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Instagram />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {profile.socialFacebook && (
-                  <Tooltip title="Facebook">
-                    <IconButton
-                      component="a"
-                      href={profile.socialFacebook}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Facebook />
-                    </IconButton>
-                  </Tooltip>
-                )}
-                {profile.socialTwitter && (
-                  <Tooltip title={`@${profile.socialTwitter}`}>
-                    <IconButton
-                      component="a"
-                      href={`https://twitter.com/${profile.socialTwitter}`}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                    >
-                      <Twitter />
-                    </IconButton>
-                  </Tooltip>
-                )}
-              </Box>
-            </Paper>
-          )}
-
-          {/* Memberships */}
-          {(profile.selfReportedAvsaMember || profile.localClub || profile.otherAffiliation) && (
-            <Paper sx={{ p: 3 }}>
-              <Typography variant="h6" gutterBottom>
-                Memberships
-              </Typography>
-              <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                {profile.selfReportedAvsaMember && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Typography variant="body2">AVSA member (self-reported)</Typography>
-                  </Box>
-                )}
-                {profile.localClub && (
-                  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Groups fontSize="small" color="action" />
-                    <Typography variant="body2">{profile.localClub}</Typography>
-                  </Box>
-                )}
-                {profile.otherAffiliation && (
-                  <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
-                    {profile.otherAffiliation}
-                  </Typography>
-                )}
-              </Box>
-            </Paper>
-          )}
-
-          {/* Empty state for center column */}
-          {!profile.bio &&
-            !profile.socialInstagram &&
-            !profile.socialFacebook &&
-            !profile.socialTwitter &&
-            !profile.selfReportedAvsaMember &&
-            !profile.localClub &&
-            !profile.otherAffiliation && (
-              <Paper sx={{ p: 3, textAlign: 'center' }}>
-                <Typography color="text.secondary">
-                  {profile.isOwnProfile
-                    ? 'Add a bio, social links, or memberships in Settings to tell others about yourself.'
-                    : "This user hasn't added any details yet."}
-                </Typography>
-                {profile.isOwnProfile && (
-                  <Button variant="outlined" sx={{ mt: 2 }} onClick={() => navigate('/settings')}>
-                    Edit Profile
-                  </Button>
-                )}
-              </Paper>
-            )}
-        </Box>
-
-        {/* RIGHT COLUMN - Stats & Public Lists (Sticky) */}
-        <Box
-          sx={{
-            width: sidebarWidth + 50, // Slightly wider for lists
-            flexShrink: 0,
-          }}
-        >
-          <Box
-            sx={{
-              position: 'sticky',
-              top: 100, // Below the header
-            }}
-          >
-            {/* Stats */}
-            {profile.stats && (
-              <Paper sx={{ p: 3, mb: 3 }}>
-                <Typography variant="h6" gutterBottom>
-                  Stats
-                </Typography>
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
-                  <Chip
-                    icon={<LocalFlorist />}
-                    label={`${profile.stats.totalPlants} public violet${profile.stats.totalPlants !== 1 ? 's' : ''}`}
-                    color="success"
-                    variant="outlined"
-                    sx={{ justifyContent: 'flex-start' }}
-                  />
-                  {profile.stats.publicLists > 0 && (
-                    <Chip
-                      icon={<FormatListBulleted />}
-                      label={`${profile.stats.publicLists} public list${profile.stats.publicLists !== 1 ? 's' : ''}`}
-                      variant="outlined"
-                      sx={{ justifyContent: 'flex-start' }}
-                    />
-                  )}
-                  {profile.stats.photosContributed > 0 && (
-                    <Chip
-                      icon={<PhotoCamera />}
-                      label={`${profile.stats.photosContributed} photo${profile.stats.photosContributed !== 1 ? 's' : ''}`}
-                      variant="outlined"
-                      sx={{ justifyContent: 'flex-start' }}
-                    />
-                  )}
-                  {profile.stats.reviewsWritten > 0 && (
-                    <Chip
-                      icon={<RateReview />}
-                      label={`${profile.stats.reviewsWritten} review${profile.stats.reviewsWritten !== 1 ? 's' : ''}`}
-                      variant="outlined"
-                      sx={{ justifyContent: 'flex-start' }}
-                    />
-                  )}
-                </Box>
-              </Paper>
-            )}
-
-            {/* Public Lists */}
-            <Paper sx={{ p: 3 }}>
-              <Typography variant="h6" gutterBottom>
-                Public Lists
-              </Typography>
-
-              {profile.lists && profile.lists.length > 0 ? (
-                <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
-                  {profile.lists.map((list) => (
-                    <Card key={list.id} variant="outlined">
-                      <CardActionArea onClick={() => navigate(`/list/${list.id}`)} sx={{ p: 2 }}>
-                        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                          <ListSwatch color={list.color} />
-                          <Box sx={{ flex: 1, minWidth: 0 }}>
-                            <Typography variant="subtitle2" noWrap>
-                              {list.name}
-                            </Typography>
-                            <Typography variant="caption" color="text.secondary">
-                              {list.plantCount} {list.plantCount === 1 ? 'plant' : 'plants'}
-                            </Typography>
-                          </Box>
-                        </Box>
-                        {list.description && (
-                          <Typography
-                            variant="caption"
-                            color="text.secondary"
-                            sx={{
-                              mt: 1,
-                              display: 'block',
-                              overflow: 'hidden',
-                              textOverflow: 'ellipsis',
-                              whiteSpace: 'nowrap',
-                            }}
-                          >
-                            {list.description}
-                          </Typography>
-                        )}
-                      </CardActionArea>
-                    </Card>
-                  ))}
-                </Box>
-              ) : (
-                <Box sx={{ textAlign: 'center', py: 2 }}>
-                  <Typography variant="body2" color="text.secondary">
-                    {profile.isOwnProfile ? "You haven't made any lists public yet." : 'No public lists.'}
-                  </Typography>
-                  {profile.isOwnProfile && (
-                    <Button
-                      variant="outlined"
-                      size="small"
-                      sx={{ mt: 2 }}
-                      onClick={() => navigate('/settings')}
-                    >
-                      Manage Lists
-                    </Button>
-                  )}
-                </Box>
-              )}
-            </Paper>
-          </Box>
-        </Box>
-      </Box>
-
-      {/* MOBILE LAYOUT - Stack all columns */}
-      <Box sx={{ display: { xs: 'block', md: 'none' } }}>
-        {/* Mobile: Avatar & Contact */}
-        <Paper sx={{ p: 3, textAlign: 'center', mb: 3 }}>
-          <Avatar
-            src={profile.image ?? undefined}
-            sx={{ width: 120, height: 120, fontSize: '2.5rem', mx: 'auto', mb: 2 }}
-          >
-            {getInitials()}
-          </Avatar>
-          <Box sx={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 0.5, mb: 0.5 }}>
-            <Typography variant="h5">{profile.displayName}</Typography>
+    <div className="profile-grid">
+      <div className="profile-sidebar">
+        <div className="panel center-text">
+          <Avatar size="large" name={profile.displayName} src={profile.image} className="mb-16" />
+          <div className="row center-items gap-4 mb-4" style={{ justifyContent: 'center' }}>
+            <h1 className="section-title">{profile.displayName}</h1>
             {profile.isOwnProfile && (
               <Tooltip title="Edit profile">
                 <IconButton size="small" onClick={() => navigate('/settings')}>
-                  <Edit fontSize="small" />
+                  <Pencil size={18} />
                 </IconButton>
               </Tooltip>
             )}
-          </Box>
-          <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-            @{profile.username}
-          </Typography>
-          <Divider sx={{ my: 2 }} />
-          <Box sx={{ textAlign: 'left' }}>
+          </div>
+          <p className="detail muted mb-16">@{profile.username}</p>
+
+          <Divider className="my-16" />
+          <div style={{ textAlign: 'left' }}>
             {profile.location && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, color: 'text.secondary' }}>
-                <LocationOn fontSize="small" />
-                <Typography variant="body2">{profile.location}</Typography>
-              </Box>
+              <div className="row center-items gap-8 mb-12 muted">
+                <MapPin size={18} />
+                <p className="detail">{profile.location}</p>
+              </div>
             )}
-            {profile.website && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5 }}>
-                <Language fontSize="small" color="action" />
-                <Typography
-                  variant="body2"
-                  component="a"
-                  href={profile.website}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  sx={{ color: 'primary.main', textDecoration: 'none' }}
-                >
-                  {new URL(profile.website).hostname}
-                </Typography>
-              </Box>
+
+            {website && (
+              <div className="row center-items gap-8 mb-12 muted">
+                <Globe size={18} className="muted" />
+                <a href={website.href} target="_blank" rel="noopener noreferrer" className="detail">
+                  {website.hostname}
+                </a>
+              </div>
             )}
+
             {profile.email && (
-              <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mb: 1.5, color: 'text.secondary' }}>
-                <Email fontSize="small" />
-                <Typography variant="body2">{profile.email}</Typography>
-              </Box>
+              <div className="row center-items gap-8 mb-12 muted">
+                <Mail size={18} />
+                <p className="detail">{profile.email}</p>
+              </div>
             )}
-            <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, color: 'text.secondary' }}>
-              <CalendarMonth fontSize="small" />
-              <Typography variant="body2">Joined {formatDate(profile.createdAt)}</Typography>
-            </Box>
-          </Box>
-        </Paper>
 
-        {/* Mobile: Stats */}
-        {profile.stats && (
-          <Paper sx={{ p: 3, mb: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Stats
-            </Typography>
-            <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
-              <Chip
-                icon={<LocalFlorist />}
-                label={`${profile.stats.totalPlants} public violet${profile.stats.totalPlants !== 1 ? 's' : ''}`}
-                color="success"
-                variant="outlined"
-                size="small"
-              />
-              {profile.stats.publicLists > 0 && (
-                <Chip
-                  icon={<FormatListBulleted />}
-                  label={`${profile.stats.publicLists} list${profile.stats.publicLists !== 1 ? 's' : ''}`}
-                  variant="outlined"
-                  size="small"
-                />
-              )}
-              {profile.stats.photosContributed > 0 && (
-                <Chip
-                  icon={<PhotoCamera />}
-                  label={`${profile.stats.photosContributed} photo${profile.stats.photosContributed !== 1 ? 's' : ''}`}
-                  variant="outlined"
-                  size="small"
-                />
-              )}
-              {profile.stats.reviewsWritten > 0 && (
-                <Chip
-                  icon={<RateReview />}
-                  label={`${profile.stats.reviewsWritten} review${profile.stats.reviewsWritten !== 1 ? 's' : ''}`}
-                  variant="outlined"
-                  size="small"
-                />
-              )}
-            </Box>
-          </Paper>
-        )}
-
-        {/* Mobile: Bio */}
+            <div className="row center-items gap-8 muted">
+              <CalendarDays size={18} />
+              <p className="detail">Joined {formatDate(profile.createdAt)}</p>
+            </div>
+          </div>
+        </div>
+      </div>
+      <div style={{ flex: 1, minWidth: 0 }}>
         {profile.bio && (
-          <Paper sx={{ p: 3, mb: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              About
-            </Typography>
-            <Typography variant="body1">{profile.bio}</Typography>
-          </Paper>
+          <div className="panel mb-24">
+            <h2 className="panel-title gutter">About</h2>
+            <p className="body-copy">{profile.bio}</p>
+          </div>
         )}
-
-        {/* Mobile: Social Links */}
-        {(profile.socialInstagram || profile.socialFacebook || profile.socialTwitter) && (
-          <Paper sx={{ p: 3, mb: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Social
-            </Typography>
-            <Box sx={{ display: 'flex', gap: 1 }}>
+        {hasSocial && (
+          <div className="panel mb-24">
+            <h2 className="panel-title gutter">Social</h2>
+            <div className="row gap-8">
               {profile.socialInstagram && (
-                <IconButton
-                  component="a"
-                  href={`https://instagram.com/${profile.socialInstagram}`}
-                  target="_blank"
-                >
-                  <Instagram />
-                </IconButton>
+                <Tooltip title={`@${profile.socialInstagram}`}>
+                  <IconButton
+                    href={`https://instagram.com/${profile.socialInstagram}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <Camera />
+                  </IconButton>
+                </Tooltip>
               )}
-              {profile.socialFacebook && (
-                <IconButton component="a" href={profile.socialFacebook} target="_blank">
-                  <Facebook />
-                </IconButton>
+              {facebook && (
+                <Tooltip title="Facebook">
+                  <IconButton href={facebook.href} target="_blank" rel="noopener noreferrer">
+                    <Globe />
+                  </IconButton>
+                </Tooltip>
               )}
               {profile.socialTwitter && (
-                <IconButton
-                  component="a"
-                  href={`https://twitter.com/${profile.socialTwitter}`}
-                  target="_blank"
-                >
-                  <Twitter />
-                </IconButton>
+                <Tooltip title={`@${profile.socialTwitter}`}>
+                  <IconButton
+                    href={`https://twitter.com/${profile.socialTwitter}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                  >
+                    <AtSign />
+                  </IconButton>
+                </Tooltip>
               )}
-            </Box>
-          </Paper>
+            </div>
+          </div>
         )}
-
-        {/* Mobile: Memberships */}
-        {(profile.selfReportedAvsaMember || profile.localClub || profile.otherAffiliation) && (
-          <Paper sx={{ p: 3, mb: 3 }}>
-            <Typography variant="h6" gutterBottom>
-              Memberships
-            </Typography>
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
+        {hasMembership && (
+          <div className="panel">
+            <h2 className="panel-title gutter">Memberships</h2>
+            <div className="stack gap-8">
               {profile.selfReportedAvsaMember && (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Typography variant="body2">AVSA member (self-reported)</Typography>
-                </Box>
+                <div className="row center-items gap-8">
+                  <BadgeCheck size={18} style={{ color: 'var(--plum)' }} />
+                  <p className="detail">AVSA member (self-reported)</p>
+                </div>
               )}
               {profile.localClub && (
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Groups fontSize="small" color="action" />
-                  <Typography variant="body2">{profile.localClub}</Typography>
-                </Box>
+                <div className="row center-items gap-8">
+                  <Users size={18} className="muted" />
+                  <p className="detail">{profile.localClub}</p>
+                </div>
               )}
-              {profile.otherAffiliation && (
-                <Typography variant="body2" color="text.secondary">
-                  {profile.otherAffiliation}
-                </Typography>
-              )}
-            </Box>
-          </Paper>
+              {profile.otherAffiliation && <p className="detail muted mt-8">{profile.otherAffiliation}</p>}
+            </div>
+          </div>
         )}
+        {!profile.bio && !hasSocial && !hasMembership && (
+          <div className="panel center-text">
+            <p className="body-copy muted">
+              {profile.isOwnProfile
+                ? 'Add a bio, social links, or memberships in Settings to tell others about yourself.'
+                : "This user hasn't added any details yet."}
+            </p>
+            {profile.isOwnProfile && (
+              <Button variant="outline" onClick={() => navigate('/settings')} className="mt-16">
+                Edit Profile
+              </Button>
+            )}
+          </div>
+        )}
+      </div>
 
-        {/* Mobile: Public Lists */}
-        <Paper sx={{ p: 3 }}>
-          <Typography variant="h6" gutterBottom>
-            Public Lists
-          </Typography>
+      <div className="profile-sidebar">
+        {profile.stats && (
+          <div className="panel mb-24">
+            <h2 className="panel-title gutter">Stats</h2>
+            <div className="profile-stats stack gap-12">
+              {[
+                { icon: Flower2, label: 'public violet', count: profile.stats.totalPlants, alwaysShow: true },
+                { icon: List, label: 'public list', count: profile.stats.publicLists },
+                { icon: Camera, label: 'photo', count: profile.stats.photosContributed },
+                { icon: MessageSquareText, label: 'review', count: profile.stats.reviewsWritten },
+              ].map(
+                ({ icon: Icon, label, count, alwaysShow }) =>
+                  (alwaysShow || count > 0) && (
+                    <Chip
+                      key={label}
+                      icon={<Icon />}
+                      label={`${count} ${label}${count === 1 ? '' : 's'}`}
+                      color={alwaysShow ? 'success' : 'default'}
+                      outlined
+                    />
+                  ),
+              )}
+            </div>
+          </div>
+        )}
+        <div className="panel">
+          <h2 className="panel-title gutter">Public Lists</h2>
+
           {profile.lists && profile.lists.length > 0 ? (
-            <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+            <div className="stack gap-16">
               {profile.lists.map((list) => (
-                <Card key={list.id} variant="outlined">
-                  <CardActionArea onClick={() => navigate(`/list/${list.id}`)} sx={{ p: 2 }}>
-                    <Box sx={{ display: 'flex', alignItems: 'center', gap: 1.5 }}>
-                      <ListSwatch color={list.color} />
-                      <Box sx={{ flex: 1, minWidth: 0 }}>
-                        <Typography variant="subtitle2" noWrap>
-                          {list.name}
-                        </Typography>
-                        <Typography variant="caption" color="text.secondary">
-                          {list.plantCount} {list.plantCount === 1 ? 'plant' : 'plants'}
-                        </Typography>
-                      </Box>
-                    </Box>
-                  </CardActionArea>
-                </Card>
+                <div key={list.id} className="panel-flat list-summary">
+                  {profile.isOwnProfile ? (
+                    <Link to={`/list/${list.id}`}>
+                      <ListSummary list={list} />
+                    </Link>
+                  ) : (
+                    <ListSummary list={list} />
+                  )}
+                </div>
               ))}
-            </Box>
+            </div>
           ) : (
-            <Typography variant="body2" color="text.secondary" sx={{ textAlign: 'center', py: 2 }}>
-              {profile.isOwnProfile ? "You haven't made any lists public yet." : 'No public lists.'}
-            </Typography>
+            <div className="center-text py-16">
+              <p className="detail muted">
+                {profile.isOwnProfile ? "You haven't made any lists public yet." : 'No public lists.'}
+              </p>
+              {profile.isOwnProfile && (
+                <Button
+                  variant="outline"
+                  size="small"
+                  onClick={() => navigate('/collections')}
+                  className="mt-16"
+                >
+                  Manage Lists
+                </Button>
+              )}
+            </div>
           )}
-        </Paper>
-      </Box>
-    </Box>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function ListSummary({ list }: { list: PublicProfile['lists'][number] }) {
+  return (
+    <div className="p-16">
+      <div className="row center-items gap-12">
+        <ListSwatch color={list.color} />
+        <div style={{ flex: 1, minWidth: 0 }}>
+          <p className="label truncate">{list.name}</p>
+          <span className="caption muted">
+            {list.plantCount} {list.plantCount === 1 ? 'plant' : 'plants'}
+          </span>
+        </div>
+      </div>
+      {list.description && <p className="caption muted mt-8 truncate">{list.description}</p>}
+    </div>
   );
 }

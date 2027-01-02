@@ -1,6 +1,6 @@
 import { Button } from '../design-system/index.ts';
-import { FavoriteBorder, Search, YardOutlined } from '../design-system/icons.ts';
-import { Link, useLocation } from 'react-router-dom';
+import { Heart, Search, Sprout } from '../design-system/icons.ts';
+import { Link, useLocation } from 'react-router';
 import { authLink } from '../lib/auth-navigation.ts';
 import './LandingPage.css';
 
@@ -20,10 +20,10 @@ export default function LandingPage() {
             growing.
           </p>
           <div className="landing-actions">
-            <Button component={Link} size="large" variant="contained" to={authLink('register', location)}>
+            <Button size="large" variant="primary" to={authLink('register', location)}>
               Create a free account
             </Button>
-            <Button component={Link} size="large" variant="outlined" to={authLink('login', location)}>
+            <Button size="large" variant="outline" to={authLink('login', location)}>
               Sign in
             </Button>
           </div>
@@ -37,12 +37,12 @@ export default function LandingPage() {
           <p>Look up a violet by name or find its registration number.</p>
         </li>
         <li>
-          <YardOutlined />
+          <Sprout />
           <h2>Manage your collection</h2>
           <p>Keep notes and photos together for each plant you grow.</p>
         </li>
         <li>
-          <FavoriteBorder />
+          <Heart />
           <h2>Build your wishlist</h2>
           <p>Save the varieties you’d love to bring home next.</p>
         </li>

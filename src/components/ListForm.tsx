@@ -4,21 +4,11 @@ import { fieldsChanged, useUnsavedChanges } from '../hooks/useUnsavedChanges.ts'
 import { SwatchButton } from '../design-system/SwatchButton.tsx';
 import type { PlantList } from '../../shared/api.ts';
 import type { Lists, ListActions } from './props.ts';
-import { useLocation, useNavigate, useParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams } from 'react-router';
 import { useAuth } from '../context/useAuth.ts';
 
 import { useState, useRef } from 'react';
-import {
-  Alert,
-  ConfirmDialog,
-  Paper,
-  Button,
-  TextField,
-  Box,
-  Typography,
-  FormControlLabel,
-  Switch,
-} from '../design-system/index.ts';
+import { Alert, ConfirmDialog, Button, TextField, SwitchField } from '../design-system/index.ts';
 
 const colorOptions = [
   { name: 'Green', value: '#4caf50' },
@@ -64,7 +54,7 @@ function ListFieldsForm({
   };
 
   return (
-    <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2, mt: 1 }}>
+    <div className="stack gap-16 mt-8">
       <TextField
         label="List Name"
         value={formData.name}
@@ -91,23 +81,16 @@ function ListFieldsForm({
         helperText="A brief description of this list"
       />
 
-      <FormControlLabel
-        control={<Switch checked={formData.isPublic} onChange={handleTogglePublic} color="primary" />}
-        label={
-          <Box>
-            <Typography variant="body2">Public List</Typography>
-            <Typography variant="caption" color="text.secondary">
-              {formData.isPublic ? 'Other users can view this list' : 'Only you can see this list'}
-            </Typography>
-          </Box>
-        }
+      <SwitchField
+        checked={formData.isPublic}
+        onChange={handleTogglePublic}
+        label="Public List"
+        description={formData.isPublic ? 'Other users can view this list' : 'Only you can see this list'}
       />
 
-      <Box>
-        <Typography variant="subtitle2" gutterBottom>
-          List Color
-        </Typography>
-        <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
+      <div>
+        <p className="label gutter">List Color</p>
+        <div className="row gap-8 wrap">
           {colorOptions.map((color) => (
             <SwatchButton
               key={color.value}
@@ -117,9 +100,9 @@ function ListFieldsForm({
               onSelect={() => handleColorSelect(color.value)}
             />
           ))}
-        </Box>
-      </Box>
-    </Box>
+        </div>
+      </div>
+    </div>
   );
 }
 
@@ -192,16 +175,14 @@ function Editor({ list, saveList, deleteList, onAddToList }: EditorActions & { l
 
   return (
     <>
-      <Paper component="form" ref={form} onSubmit={submit}>
-        <Box sx={{ px: { xs: 2, sm: 3 }, pt: { xs: 2, sm: 3 } }}>
-          <Typography component="h1" variant="h4" gutterBottom>
-            {list ? 'Edit List' : 'New collection'}
-          </Typography>
+      <form ref={form} onSubmit={submit} className="panel panel-flush">
+        <div className="form-inset form-top">
+          <h1 className="page-title gutter">{list ? 'Edit List' : 'New collection'}</h1>
           {!list && state?.plantId && (
-            <Typography>Creating this list will add {state.plantName} to it.</Typography>
+            <p className="body-copy">Creating this list will add {state.plantName} to it.</p>
           )}
           {readOnly && <Alert severity="info">Reconnect to {list ? 'edit' : 'create'} a list.</Alert>}
-          <Box component="fieldset" disabled={saving || readOnly} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
+          <fieldset disabled={saving || readOnly}>
             <ListFieldsForm
               wishlist={wishlist}
               formData={fields}
@@ -210,19 +191,19 @@ function Editor({ list, saveList, deleteList, onAddToList }: EditorActions & { l
                 setError('');
               }}
             />
-          </Box>
+          </fieldset>
           {canDelete && (
             <Button
               type="button"
               color="error"
               disabled={saving || readOnly}
               onClick={() => setConfirmingDelete(true)}
-              sx={{ mt: 2 }}
+              className="mt-16"
             >
               Delete List
             </Button>
           )}
-        </Box>
+        </div>
         <StickyFormActions
           dirty={dirty}
           saving={saving}
@@ -233,7 +214,7 @@ function Editor({ list, saveList, deleteList, onAddToList }: EditorActions & { l
           onCancel={returnToSource}
           blocker={blocker}
         />
-      </Paper>
+      </form>
       {canDelete && confirmingDelete && !readOnly && (
         <ConfirmDialog
           title="Delete list?"

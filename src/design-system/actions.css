@@ -1,0 +1,237 @@
+@layer garden {
+  .pagination {
+    display: flex;
+    justify-content: center;
+    gap: 5px;
+    margin-block: 32px;
+  }
+  .pagination [aria-current] {
+    color: var(--primary-ink);
+    background: var(--plum);
+  }
+  [data-tone='error'] {
+    --tone-hover: var(--error-hover);
+    --tone: var(--error);
+  }
+  [data-tone='warning'] {
+    --tone: var(--warning);
+  }
+  [data-tone='info'] {
+    --tone: var(--info);
+  }
+  [data-tone='success'] {
+    --tone-hover: var(--success-hover);
+    --tone: var(--success);
+  }
+  [data-tone='primary'] {
+    --tone-hover: var(--primary-hover);
+    --tone: var(--plum);
+  }
+  [data-tone='default'] {
+    --tone: var(--muted);
+  }
+  .action,
+  .icon-action,
+  .chip {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 7px;
+    box-sizing: border-box;
+    color: var(--tone);
+    border: 1px solid transparent;
+    font-size: 0.9rem;
+    line-height: 1.3;
+    font-weight: 600;
+    vertical-align: middle;
+    border-radius: var(--radius);
+    padding: 8px 12px;
+    min-height: 38px;
+  }
+  .action svg,
+  .icon-action svg {
+    width: 1.3em;
+    height: 1.3em;
+  }
+  .action[data-size='small'] {
+    font-size: 0.85rem;
+    min-height: 32px;
+    padding: 6px 10px;
+  }
+  .action[data-size='large'] {
+    font-size: 1rem;
+    min-height: 48px;
+    padding: 12px 22px;
+  }
+  .action[data-wide='true'],
+  .field[data-wide='true'] {
+    width: 100%;
+  }
+  .action[data-variant='outline'] {
+    border-color: var(--tone);
+    padding-inline: 16px;
+  }
+  .action:disabled {
+    opacity: 1;
+    color: var(--muted);
+    background: var(--inset);
+    border-color: var(--rule);
+  }
+  .action:hover,
+  .icon-action:hover {
+    text-decoration: none;
+  }
+  :is(.action, .icon-action):not(:disabled):is(:hover, [aria-pressed='true'], [data-popup-open]) {
+    background: var(--wash);
+  }
+  .action[data-variant='primary']:enabled,
+  a.action[data-variant='primary'] {
+    background: var(--tone);
+    color: var(--primary-ink);
+    padding-inline: 18px;
+  }
+  .action[data-variant='primary']:not(:disabled):hover {
+    background: var(--tone-hover);
+  }
+  .action[data-variant='primary'][data-tone='error']:enabled {
+    --tone: #ac2832;
+    --tone-hover: #871c27;
+    color: white;
+  }
+  .action.neutral-action,
+  a.neutral-action {
+    color: var(--neutral-action);
+  }
+  .icon-action {
+    border-radius: 50%;
+    padding: 8px;
+    min-height: 38px;
+    min-width: 38px;
+    font-size: 1rem;
+    flex: none;
+  }
+  .icon-action[data-size='small'] {
+    padding: 5px;
+    min-height: 32px;
+    min-width: 32px;
+    font-size: 0.875rem;
+  }
+  .icon-action:has(.avatar) {
+    padding: 2px;
+  }
+  .swatch:is(:hover, [aria-pressed='true']) {
+    outline: 2px solid var(--stroke);
+    outline-offset: 2px;
+  }
+  .swatch:focus-visible {
+    outline: 3px solid var(--plum);
+  }
+  .chip {
+    border-radius: 99px;
+    background: var(--wash);
+    max-width: 100%;
+    min-height: 30px;
+    padding: 5px 11px;
+    font-size: 0.84rem;
+    font-weight: 550;
+    color: var(--tone);
+  }
+  .chip[data-tone='default'] {
+    color: var(--ink);
+  }
+  .chip[data-size='small'] {
+    min-height: 24px;
+    padding: 3px 9px;
+    font-size: 0.79rem;
+  }
+  .chip[data-outlined='true'] {
+    background: transparent;
+    border-color: color-mix(in srgb, var(--tone) 42%, var(--surface));
+  }
+  .chip svg {
+    width: 17px;
+    height: 17px;
+  }
+  button.chip:hover {
+    background: var(--wash);
+  }
+  .alert {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    color: var(--ink);
+    background: color-mix(in srgb, var(--tone) 9%, var(--surface));
+    border: 1px solid color-mix(in srgb, var(--tone) 24%, var(--surface));
+    border-radius: 12px;
+    padding: 12px 16px;
+    font-size: 0.92rem;
+    overflow-wrap: anywhere;
+  }
+  .alert > svg {
+    color: var(--tone);
+  }
+  .alert-message {
+    flex: 1 1 auto;
+    min-width: 0;
+  }
+  /* Only full actions such as Retry may move below the message. */
+  .alert[data-action] {
+    flex-wrap: wrap;
+  }
+  .alert[data-action] .alert-message {
+    flex-basis: 12ch;
+  }
+  .session-warning {
+    border-radius: 0;
+    justify-content: center;
+  }
+  .session-warning .alert-message {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    flex: initial;
+  }
+  .notice {
+    position: absolute;
+    top: calc(100% + 12px);
+    inset-inline: 16px;
+    display: flex;
+    justify-content: center;
+    pointer-events: none;
+  }
+  .notice .alert {
+    pointer-events: auto;
+    padding: 8px 10px 8px 14px;
+    max-width: min(32rem, 100%);
+    box-sizing: border-box;
+    font-weight: 600;
+    box-shadow: var(--shadow);
+  }
+  .notice [data-tone='error'] {
+    background: var(--error-surface);
+    color: var(--error);
+  }
+  .notice [data-tone='success'] {
+    background: var(--success-surface);
+    color: var(--success);
+  }
+  .spinner {
+    display: inline-block;
+    border: 2px solid;
+    border-right-color: transparent;
+    border-radius: 50%;
+    box-sizing: border-box;
+    animation: spin 0.8s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      transform: rotate(360deg);
+    }
+  }
+  progress {
+    height: 6px;
+    width: 100%;
+    accent-color: var(--plum);
+  }
+}

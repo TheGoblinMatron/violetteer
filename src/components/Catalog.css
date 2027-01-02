@@ -1,16 +1,4 @@
-.site-header {
-  position: sticky;
-  top: 0;
-  z-index: 1100;
-  background: var(--surface);
-  border-bottom: 1px solid var(--rule);
-}
-
-.site-nav,
-.site-brand,
-.site-tabs,
 .plant-search,
-.search-field,
 .filter-toggle,
 .filter-heading,
 .results-toolbar,
@@ -25,66 +13,6 @@
   gap: 8px;
 }
 
-.site-nav {
-  column-gap: 32px;
-  min-height: 68px;
-}
-
-.site-brand,
-.site-brand:hover {
-  font:
-    bold 1.8rem Georgia,
-    serif;
-  letter-spacing: -1px;
-  color: var(--heading);
-  text-decoration: none;
-}
-
-.site-tabs {
-  min-width: 0;
-  flex: 1;
-}
-.site-tabs a {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 68px;
-  padding-inline: 10px;
-  font-size: 0.95rem;
-  font-weight: 600;
-  text-decoration: none;
-  color: var(--muted);
-}
-.site-tabs a:hover,
-.site-tabs a[aria-current] {
-  color: var(--plum);
-  box-shadow: inset 0 -3px var(--plum);
-}
-@media (max-width: 899px) {
-  .site-nav {
-    flex-wrap: wrap;
-    gap: 0 4px;
-    padding-top: 8px;
-  }
-  .site-tabs {
-    order: 1;
-    flex-basis: 100%;
-    justify-content: space-between;
-  }
-  .site-tabs a {
-    min-height: 44px;
-    padding-inline: 0;
-    font-size: 0.875rem;
-  }
-}
-@media (max-width: 399px) {
-  .site-tabs a svg {
-    display: none;
-  }
-  .site-tabs a {
-    font-size: 0.8125rem;
-  }
-}
 .catalog {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -97,33 +25,8 @@
   gap: 12px;
   flex-wrap: wrap;
 }
-.search-field {
-  box-sizing: border-box;
-  background: var(--surface);
-  height: 42px;
-  border-radius: 9px;
-  border: 1px solid var(--stroke);
-  color: var(--muted);
-  padding: 0 12px;
-  flex: 1;
-  min-width: 0;
-  padding-right: 0;
-}
-.search-field:focus-within {
-  border-color: var(--plum);
-  box-shadow: 0 0 0 2px var(--wash);
-}
-.search-field input {
-  flex: 1;
-}
-.search-field input:focus-visible {
-  outline: none;
-}
-.plant-search .search-submit {
-  margin-right: -1px;
-  height: 42px;
-  border-radius: 0 9px 9px 0;
-  padding-inline: 22px;
+.plant-search > .action {
+  min-height: 42px;
 }
 .plant-search .filter-toggle[aria-expanded='true'] {
   background: var(--wash);
@@ -142,7 +45,7 @@
   font-size: 1rem;
 }
 .filter-heading button,
-.applied-filters button {
+.applied-filters .action {
   background: none;
   border: 0;
   margin-left: auto;
@@ -204,7 +107,6 @@
   gap: 6px;
 }
 .applied-filters .color-swatch {
-  margin-left: 9px;
   width: 11px;
   height: 11px;
 }
@@ -224,8 +126,10 @@ select.plant-sort {
   gap: 0;
 }
 .view-controls button {
+  min-width: 32px;
+  min-height: 32px;
   border-radius: 6px;
-  padding: 6px 8px;
+  padding: 4px 8px;
   color: var(--muted);
 }
 .view-controls [aria-pressed='true'] {
@@ -253,6 +157,20 @@ select.plant-sort {
 .personal-grid {
   --tile: 200px;
   --gap: 16px;
+}
+/* Share the caption height within each row, even when a plant has extra names. */
+.personal-plant {
+  display: grid;
+  grid-row: span 2;
+  grid-template-rows: subgrid;
+  row-gap: 8px;
+  min-width: 0;
+}
+.plant-notes {
+  align-self: start;
+  background: var(--inset);
+  border-radius: var(--radius);
+  padding: 8px;
 }
 .plant-card {
   position: relative;
@@ -394,9 +312,6 @@ a.plant-link:hover .plant-photo {
   }
 }
 @media (max-width: 599px) {
-  .site-brand {
-    font-size: 1.6rem;
-  }
   .plant-search {
     gap: 8px;
   }
@@ -406,14 +321,6 @@ a.plant-link:hover .plant-photo {
   .plant-search:has(.add-plant) .search-field {
     flex-basis: 100%;
   }
-  .search-field {
-    padding-left: 8px;
-    gap: 4px;
-  }
-  .search-field input {
-    font-size: 1rem;
-  }
-  .plant-search .search-submit,
   .plant-search .filter-toggle {
     padding-inline: 8px;
     font-size: 0.8rem;
@@ -431,7 +338,7 @@ a.plant-link:hover .plant-photo {
     order: 1;
   }
   select.plant-sort {
-    width: 112px;
+    width: 131px;
     padding-left: 6px;
     font-size: 0.8rem;
   }
@@ -441,6 +348,8 @@ a.plant-link:hover .plant-photo {
 }
 @media (max-width: 349px) {
   .result-options {
+    width: 100%;
+    justify-content: space-between;
     margin-left: 0;
   }
   .catalog .plant-grid {

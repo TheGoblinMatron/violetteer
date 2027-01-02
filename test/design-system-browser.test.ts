@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { once } from 'node:events';
 import { createRequire } from 'node:module';
 import test from 'node:test';
-import { getContrastRatio } from '@mui/material/styles';
+import { getContrastRatio } from '../src/theme.ts';
 import express from 'express';
 import sharp from 'sharp';
 import type { Photo } from '../shared/api.ts';
@@ -257,6 +257,17 @@ test(
       await page.locator('input:focus').waitFor();
       assert.ok(await name.evaluate((input: HTMLInputElement) => input === document.activeElement));
       assert.equal(await page.getByRole('dialog').count(), 0);
+      for (const width of [600, 1280, 390]) {
+        await page.setViewportSize({ width, height: 820 });
+        for (const pair of ['.habit-grid', '.identity-grid']) {
+          const fields = page.locator(pair + ' .field-frame');
+          const first = await fields.first().boundingBox();
+          const second = await fields.last().boundingBox();
+          assert.equal(first.height, second.height);
+          if (width >= 600) assert.equal(first.y, second.y);
+          else assert.ok(second.y > first.y + first.height);
+        }
+      }
       await page.keyboard.type('   ');
       assert.ok(await submit.isDisabled());
       await page.keyboard.press('Tab');
@@ -508,7 +519,34 @@ test(
         suspended = req.body.suspended;
         res.sendStatus(204);
       });
+      let statsReads = 0;
+      let refreshAttempts = 0;
+      app.get('/api/admin/stats', (_req, res) => {
+        res.json({
+          totalUsers: ++statsReads,
+          totalCatalogPlants: 0,
+          totalCollectedPlants: 0,
+          colorStats: [],
+          sticktiteYearStats: [],
+        });
+      });
+      app.post('/api/admin/stats/refresh', (_req, res) =>
+        res.sendStatus(++refreshAttempts === 1 ? 503 : 204),
+      );
       await page.goto(origin + '/admin');
+      await t.test('failed stats refresh preserves previous values and allows retry', async () => {
+        const refresh = page.getByRole('button', { name: 'Refresh Stats' });
+        const grid = page.locator('.stat-grid');
+        await grid.getByText('1', { exact: true }).waitFor();
+        await refresh.click();
+        const failure = page.getByText('Could not refresh statistics. Try again.');
+        await failure.waitFor();
+        assert.equal(statsReads, 1);
+        assert.ok(await grid.isVisible());
+        await refresh.press('Enter');
+        await grid.getByText('2', { exact: true }).waitFor();
+        assert.ok(await failure.isHidden());
+      });
       await page.getByText('Could not load access controls.').waitFor();
       failAccess = false;
       await page.getByRole('button', { name: 'Retry', exact: true }).first().click();
@@ -533,13 +571,13 @@ test(
         await controls.getByRole('button', { name: 'Manage account access' }).click();
         const accountDialog = page.getByRole('dialog', { name: 'Manage account access' });
         const input = accountDialog.getByLabel('Account email');
-        await input.waitFor();
+        await input.and(page.locator(':focus')).waitFor();
         assert.ok(await input.evaluate((el: HTMLElement) => el === document.activeElement));
         await input.fill('unknown@example.invalid');
         await input.press('Enter');
         await accountDialog.getByText('No eligible account found.').waitFor();
         await input.fill(testAccount);
-        await input.press('Tab');
+        await input.press(engine === 'webkit' ? 'Alt+Tab' : 'Tab');
         assert.ok(await input.evaluate((el: HTMLElement) => el !== document.activeElement));
         await accountDialog.getByRole('button', { name: 'Check account' }).click();
         await confirmAccess.getByText(testAccount).waitFor();
@@ -847,8 +885,24 @@ test(
 
       await t.test('profile changes stay visible through retries and reset after saving', async () => {
         app.get('/api/auth/passkey/list-user-passkeys', (_req, res) => res.json([]));
-        const profile = { displayName: 'Grower', username: 'grower', website: 'http://example.org/old' };
-        app.get('/api/users/me', (_req, res) => res.json(profile));
+        const profile = {
+          displayName: 'Grower',
+          username: 'grower',
+          website: 'http://example.org/old',
+          image: 'data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==' as string | null,
+        };
+        let removals = 0;
+        app.delete('/api/users/me/avatar', (req, res) => {
+          if (req.get('X-Catalog-Scope') !== admin.session.id + '/true') return res.sendStatus(409);
+          if (++removals === 1) return res.sendStatus(503);
+          profile.image = null;
+          res.json({ image: null });
+        });
+        let profileReads = 0;
+        app.get('/api/users/me', (_req, res) => {
+          if (++profileReads === 1) return res.sendStatus(503);
+          res.json(profile);
+        });
         let inventoryStatus = 'error';
         app.get('/api/users/me/photos', (_req, res) => {
           if (inventoryStatus === 'error') return res.sendStatus(503);
@@ -865,16 +919,21 @@ test(
           });
         });
         await page.goto(origin + '/settings');
+        await page.getByText('Could not load your profile.').waitFor();
+        assert.equal(profileReads, 1);
+        await page.getByRole('button', { name: 'Retry profile', exact: true }).click();
         await page.getByText('Could not load photos.').waitFor();
         inventoryStatus = 'empty';
         await page.getByRole('button', { name: 'Retry', exact: true }).click();
         await page.getByText('No community photos yet.').waitFor();
         inventoryStatus = 'warning';
         let attempts = 0;
+        let savedFields: unknown;
         app.put('/api/users/me', (req, res) => {
           if (req.get('X-Catalog-Scope') !== admin.session.id + '/true') return res.sendStatus(409);
           if ('website' in req.body) return res.status(400).json({ error: 'Legacy link resubmitted.' });
           if (++attempts === 1) return res.status(400).json({ error: 'Try saving again.' });
+          savedFields = req.body;
           res.json({ ...profile, ...req.body });
         });
         await page.goto(origin + '/settings');
@@ -902,10 +961,41 @@ test(
         assert.ok(await save.isEnabled());
         await displayName.fill('New grower');
         await unsaved.waitFor();
+        const headerImage = page.locator('[aria-label="Account menu"] img');
+        await headerImage.waitFor();
+        const removePhoto = async () => {
+          await page.getByRole('button', { name: 'Profile photo options' }).click();
+          await page.getByRole('menuitem', { name: 'Remove photo' }).click();
+        };
+        await removePhoto();
+        const dialog = page.getByRole('alertdialog');
+        const keepPhoto = dialog.getByRole('button', { name: 'Cancel' });
+        await keepPhoto.and(page.locator(':focus')).waitFor();
+        await keepPhoto.click();
+        assert.equal(removals, 0);
+        await removePhoto();
+        const remove = dialog.getByRole('button', { name: 'Remove photo' });
+        await remove.click();
+        await dialog.getByText(/Could not remove your profile photo/).waitFor();
+        assert.ok(await headerImage.isVisible());
+        await remove.click();
+        await dialog.waitFor({ state: 'hidden' });
+        await headerImage.waitFor({ state: 'detached' });
+        assert.equal(removals, 2);
+        assert.equal(await displayName.inputValue(), 'New grower');
         const username = page.getByLabel('Username', { exact: true });
         app.get('/api/users/check-username/taken', (_req, res) => res.json({ available: false }));
+        await username.fill('me');
+        await page.getByText('Username must be between 3 and 30 characters').waitFor();
+        assert.ok(await save.isDisabled());
         await username.fill('taken');
         await page.locator('button[type=submit]:disabled').filter({ hasText: 'Save Changes' }).waitFor();
+        app.get('/api/users/check-username/unverified', (_req, res) =>
+          res.status(500).json({ error: 'Offline' }),
+        );
+        await username.fill('unverified');
+        await page.getByText(/Couldn’t check availability/).waitFor();
+        assert.ok(await save.isEnabled());
         await username.fill('grower');
         assert.ok(await save.isEnabled());
         for (const width of [320, 1280]) {
@@ -923,6 +1013,11 @@ test(
         await save.click();
         const confirmation = page.getByRole('status').filter({ hasText: 'Profile saved.' });
         await confirmation.waitFor();
+        assert.deepEqual(savedFields, {
+          displayName: 'New grower',
+          socialFacebook: 'https://facebook.com/test',
+          profileIsPublic: false,
+        });
         const header = await page.getByRole('banner').boundingBox();
         const notice = await confirmation.boundingBox();
         assert.ok(header && notice && notice.y >= header.y + header.height);
@@ -1103,7 +1198,7 @@ test(
           const field = dialog.getByRole('textbox', { name: 'Plant Name' });
           await field.waitFor();
           const bounds = await dialog.boundingBox();
-          assert.equal(bounds.height, Math.min(600, height - 64));
+          assert.equal(Math.round(bounds.height), Math.min(600, height - 64));
           assert.ok(bounds.y >= 0 && bounds.y + bounds.height <= height);
           await field.fill('Viol');
           await dialog.getByText('1 match').waitFor();

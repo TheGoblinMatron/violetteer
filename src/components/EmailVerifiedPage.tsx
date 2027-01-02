@@ -1,6 +1,6 @@
 import { Button } from '../design-system/index.ts';
 import { useEffect } from 'react';
-import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router';
 import { useAuth } from '../context/useAuth.ts';
 import { afterAuth, emailDestination } from '../lib/auth-navigation.ts';
 import { AuthLayout } from './AuthLayout.tsx';
@@ -34,7 +34,7 @@ export default function EmailVerifiedPage() {
           <Link replace to={emailDestination(params, 'register')} state={{ checkEmail: true }}>
             Request another verification email
           </Link>
-          <Button component={Link} variant="contained" size="large" replace to={login}>
+          <Button variant="primary" size="large" replace to={login}>
             Sign in
           </Button>
           <div className="auth-switch">
@@ -49,7 +49,7 @@ export default function EmailVerifiedPage() {
             Email <em>verified.</em>
           </h1>
           <p>You’re signed in. We’ll take you to Violetteer in a few seconds.</p>
-          <Button component={Link} variant="contained" size="large" replace to={destination}>
+          <Button variant="primary" size="large" replace to={destination}>
             Go to Violetteer now
           </Button>
         </section>

@@ -1,29 +1,11 @@
 import { photoLimits, uploadSizeMB } from '../../shared/limits.ts';
 import { FileInput } from '../design-system/FileInput.tsx';
-/**
- * AvatarUpload - Component for uploading and managing avatar images
- *
- * Features:
- * - Click to upload
- * - Preview before upload
- * - Delete avatar
- * - Loading states
- */
-
+import { useAuth } from '../context/useAuth.ts';
 import { useState, useRef } from 'react';
-import {
-  Box,
-  Avatar,
-  IconButton,
-  CircularProgress,
-  Typography,
-  Tooltip,
-  Menu,
-  MenuItem,
-} from '../design-system/index.ts';
-import { PhotoCamera, Delete, MoreVert } from '../design-system/icons.ts';
+import { Avatar, IconButton, ConfirmDialog, Menu, MenuItem } from '../design-system/index.ts';
+import { Camera, EllipsisVertical, Trash2 } from '../design-system/icons.ts';
 
-const API_URL = '/api';
+const avatarUrl = '/api/users/me/avatar';
 
 export default function AvatarUpload({
   currentImage,
@@ -32,25 +14,13 @@ export default function AvatarUpload({
 }: {
   currentImage?: string | null;
   displayName?: string | null;
-  onUploadSuccess?: (image: string | null) => void;
+  onUploadSuccess: (image: string | null) => void;
 }) {
+  const { catalogFetch } = useAuth();
+  const [removing, setRemoving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [menuAnchor, setMenuAnchor] = useState<HTMLElement | null>(null);
   const fileInputRef = useRef<HTMLInputElement>(null);
-
-  // Get initials for fallback avatar
-  const getInitials = () => {
-    const name = displayName || '';
-    return (
-      name
-        .split(' ')
-        .map((n) => n[0])
-        .join('')
-        .toUpperCase()
-        .slice(0, 2) || '?'
-    );
-  };
 
   // Handle file selection
   const handleFileSelect = async (event: React.ChangeEvent<HTMLInputElement>) => {
@@ -75,9 +45,8 @@ export default function AvatarUpload({
       const formData = new FormData();
       formData.append('avatar', file);
 
-      const response = await fetch(`${API_URL}/users/me/avatar`, {
+      const response = await catalogFetch(avatarUrl, {
         method: 'POST',
-        credentials: 'include',
         body: formData,
       });
 
@@ -87,10 +56,7 @@ export default function AvatarUpload({
         throw new Error(data.error || 'Upload failed');
       }
 
-      // Notify parent of successful upload
-      if (onUploadSuccess) {
-        onUploadSuccess(data.image);
-      }
+      onUploadSuccess(data.image);
     } catch (err) {
       console.error('Upload error:', err);
       setError(err instanceof Error ? err.message : String(err));
@@ -103,120 +69,79 @@ export default function AvatarUpload({
     }
   };
 
-  // Handle avatar deletion
   const handleDelete = async () => {
-    setMenuAnchor(null);
-    setUploading(true);
+    const response = await catalogFetch(avatarUrl, { method: 'DELETE' });
+    if (!response.ok) return false;
     setError(null);
-
-    try {
-      const response = await fetch(`${API_URL}/users/me/avatar`, {
-        method: 'DELETE',
-        credentials: 'include',
-      });
-
-      if (!response.ok) {
-        const data: { error?: string } = await response.json();
-        throw new Error(data.error || 'Delete failed');
-      }
-
-      // Notify parent
-      if (onUploadSuccess) {
-        onUploadSuccess(null);
-      }
-    } catch (err) {
-      console.error('Delete error:', err);
-      setError(err instanceof Error ? err.message : String(err));
-    } finally {
-      setUploading(false);
-    }
+    onUploadSuccess(null);
+    return true;
   };
 
   // Trigger file input click
   const handleUploadClick = () => {
-    setMenuAnchor(null);
     fileInputRef.current?.click();
   };
 
   return (
-    <Box sx={{ display: 'flex', alignItems: 'center', gap: 2 }}>
+    <div className="row center-items gap-16">
       {/* Avatar with upload overlay */}
-      <Box sx={{ position: 'relative' }}>
-        <Avatar
-          src={currentImage ?? undefined}
-          sx={{
-            width: 80,
-            height: 80,
-            fontSize: '1.5rem',
-            cursor: 'pointer',
-            transition: 'opacity 0.2s',
-            '&:hover': {
-              opacity: 0.8,
-            },
-          }}
-          onClick={handleUploadClick}
-        >
-          {uploading ? <CircularProgress size={32} color="inherit" /> : getInitials()}
-        </Avatar>
-
-        {/* Upload/Menu button */}
-        <IconButton
-          size="small"
-          sx={{
-            position: 'absolute',
-            bottom: -4,
-            right: -4,
-            bgcolor: 'background.paper',
-            boxShadow: 1,
-            '&:hover': {
-              bgcolor: 'background.placeholder',
-            },
-          }}
-          onClick={(e) => setMenuAnchor(e.currentTarget)}
-          disabled={uploading}
-        >
-          {currentImage ? <MoreVert fontSize="small" /> : <PhotoCamera fontSize="small" />}
+      <div className="avatar-upload">
+        <IconButton aria-label="Upload profile photo" onClick={handleUploadClick} disabled={uploading}>
+          <Avatar size="medium" src={currentImage} name={displayName} loading={uploading} />
         </IconButton>
-
-        {/* Menu for existing avatar */}
+        {/* Upload/Menu button */}
         <Menu
-          anchorEl={menuAnchor}
-          open={Boolean(menuAnchor)}
-          onClose={() => setMenuAnchor(null)}
-          anchorOrigin={{ vertical: 'bottom', horizontal: 'right' }}
-          transformOrigin={{ vertical: 'top', horizontal: 'right' }}
+          trigger={
+            <IconButton
+              size="small"
+              aria-label="Profile photo options"
+              disabled={uploading}
+              className="avatar-actions"
+            >
+              {currentImage ? <EllipsisVertical size={18} /> : <Camera size={18} />}
+            </IconButton>
+          }
         >
           <MenuItem onClick={handleUploadClick}>
-            <PhotoCamera fontSize="small" sx={{ mr: 1 }} />
+            <Camera size={18} className="mr-8" />
             {currentImage ? 'Change photo' : 'Upload photo'}
           </MenuItem>
           {currentImage && (
-            <MenuItem onClick={handleDelete} sx={{ color: 'error.main' }}>
-              <Delete fontSize="small" sx={{ mr: 1 }} />
+            <MenuItem onClick={() => setRemoving(true)} style={{ color: 'var(--error)' }}>
+              <Trash2 size={18} className="mr-8" />
               Remove photo
             </MenuItem>
           )}
         </Menu>
-      </Box>
+      </div>
+
+      {removing && (
+        <ConfirmDialog
+          title="Remove your profile photo?"
+          confirmLabel="Remove photo"
+          destructive
+          errorMessage="Could not remove your profile photo. Try again."
+          onClose={() => setRemoving(false)}
+          onConfirm={handleDelete}
+        >
+          Your initials will appear in place of your photo.
+        </ConfirmDialog>
+      )}
 
       {/* Hidden file input */}
       <FileInput ref={fileInputRef} onChange={handleFileSelect} accept="image/jpeg,image/png,image/webp" />
 
       {/* Info text */}
-      <Box>
-        <Typography variant="body2" color="text.secondary">
-          Profile picture
-        </Typography>
+      <div>
+        <p className="detail muted">Profile picture</p>
         {error ? (
-          <Typography variant="caption" color="error">
-            {error}
-          </Typography>
+          <span className="caption danger-text">{error}</span>
         ) : (
-          <Typography variant="caption" color="text.secondary">
+          <span className="caption muted">
             Click to {currentImage ? 'change' : 'upload'}. Max {uploadSizeMB}MB.
-          </Typography>
+          </span>
         )}
-      </Box>
-    </Box>
+      </div>
+    </div>
   );
 }

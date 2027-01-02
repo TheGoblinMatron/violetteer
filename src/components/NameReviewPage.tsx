@@ -1,7 +1,7 @@
 import { Button } from '../design-system/index.ts';
 import type { ReviewItem, ReviewResult } from '../../shared/api.ts';
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { useAuth } from '../context/useAuth.ts';
 import NameReviewQueue from './NameReviewQueue.tsx';
 import './NameReview.css';

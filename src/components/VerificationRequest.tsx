@@ -1,6 +1,6 @@
 import { minutesLabel, rateLimits } from '../../shared/limits.ts';
 import { useEffect, useState } from 'react';
-import { Link, useLocation } from 'react-router-dom';
+import { Link, useLocation } from 'react-router';
 import { Alert, Button } from '../design-system/index.ts';
 import { FieldInput } from '../design-system/controls.ts';
 import { sendVerificationEmail } from '../lib/auth-client.ts';
@@ -73,7 +73,7 @@ export default function VerificationRequest({ email }: { email?: string }) {
           If this address still needs verification, look for a new link in your inbox.
         </Alert>
       )}
-      <Button size="large" variant="contained" type="submit" disabled={pending || cooldown}>
+      <Button size="large" variant="primary" type="submit" disabled={pending || cooldown}>
         {pending ? 'Requesting email…' : 'Resend verification email'}
       </Button>
       <p>

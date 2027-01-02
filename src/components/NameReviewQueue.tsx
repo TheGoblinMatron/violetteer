@@ -119,7 +119,7 @@ function Editor({
               Reset
             </Button>
           )}
-          <Button type="submit" variant="contained" disabled={saving || unchanged || !value}>
+          <Button type="submit" variant="primary" disabled={saving || unchanged || !value}>
             {saving
               ? 'Saving…'
               : unchanged
@@ -216,7 +216,7 @@ export default function NameReviewQueue({
       <div className="review-tools">
         <div className="review-status">
           <Button
-            variant="outlined"
+            variant="outline"
             aria-pressed={!reviewed}
             disabled={saving}
             onClick={() => setReviewed(false)}
@@ -224,7 +224,7 @@ export default function NameReviewQueue({
             Pending {pendingCount}
           </Button>
           <Button
-            variant="outlined"
+            variant="outline"
             aria-pressed={reviewed}
             disabled={saving}
             onClick={() => setReviewed(true)}

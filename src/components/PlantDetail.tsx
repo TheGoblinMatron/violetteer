@@ -15,9 +15,9 @@ import CultivarNames from './CultivarNames.tsx';
  * Responsive: stacks to single column on mobile
  */
 import { useState, useEffect, useRef } from 'react';
-import { ConfirmDialog, Typography, Button, Box, Paper, IconButton, Chip } from '../design-system/index.ts';
-import { ArrowBack, Edit, Delete, Favorite, Collections } from '../design-system/icons.ts';
-import { useParams, useNavigate, useLocation } from 'react-router-dom';
+import { ConfirmDialog, Button, IconButton, Chip } from '../design-system/index.ts';
+import { ArrowLeft, Heart, Library, Pencil, Trash2 } from '../design-system/icons.ts';
+import { useParams, useNavigate, useLocation } from 'react-router';
 import { useAuth } from '../context/useAuth.ts';
 import { blossomChip } from '../theme.ts';
 export default function PlantDetail({
@@ -77,19 +77,14 @@ export default function PlantDetail({
 
   if (failure?.id === id) {
     return (
-      <Box sx={{ py: 4 }}>
-        <Typography variant="h5" color="text.secondary">
+      <div className="py-32">
+        <h1 className="section-title muted">
           {failure.status === 404 ? 'Cultivar not found' : 'Could not load this cultivar.'}
-        </Typography>
-        <Button
-          className="neutral-action"
-          startIcon={<ArrowBack />}
-          onClick={() => navigate('/')}
-          sx={{ mt: 2 }}
-        >
+        </h1>
+        <Button onClick={() => navigate('/')} icon={<ArrowLeft />} className="neutral-action mt-16">
           Back to Catalog
         </Button>
-      </Box>
+      </div>
     );
   }
 
@@ -114,18 +109,13 @@ export default function PlantDetail({
           undone.
         </ConfirmDialog>
       )}
-      <Box>
+      <div>
         {/* Header with back button and actions */}
-        <Box sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', mb: 2 }}>
-          <Button
-            className="neutral-action"
-            startIcon={<ArrowBack />}
-            onClick={() => navigate('/')}
-            size="small"
-          >
+        <div className="row spread center-items mb-16">
+          <Button className="neutral-action" onClick={() => navigate('/')} size="small" icon={<ArrowLeft />}>
             Back to Catalog
           </Button>
-          <Box sx={{ display: 'flex', gap: 0.5 }}>
+          <div className="row gap-4">
             {isAdmin && (
               <IconButton
                 size="small"
@@ -133,7 +123,7 @@ export default function PlantDetail({
                 onClick={() => navigate(`/plant/${plant.id}/edit`, { state: { from: location.pathname } })}
                 title="Edit"
               >
-                <Edit fontSize="small" />
+                <Pencil size={18} />
               </IconButton>
             )}
             {isAdmin && (
@@ -145,52 +135,50 @@ export default function PlantDetail({
                 onClick={() => setDeleteId(plant.id)}
                 title="Delete plant"
               >
-                <Delete fontSize="small" />
+                <Trash2 size={18} />
               </IconButton>
             )}
-          </Box>
-        </Box>
+          </div>
+        </div>
 
         <div className="cultivar-detail">
           <CultivarNames plant={plant} />
           <PlantGallery key={plant.id} plant={plant} onChange={setPlantDetails} />
           <div className="cultivar-facts">
-            <Paper sx={{ p: 2.5, mb: 3 }}>
-              {fullCatalog && <Typography variant="subtitle2">Catalog description</Typography>}
+            <div className="panel mb-24" style={{ padding: 20 }}>
+              {fullCatalog && <p className="label">Catalog description</p>}
               {plant.description && (
-                <Typography variant="body1" sx={{ mt: 2, lineHeight: 1.6, wordWrap: 'break-word' }}>
+                <p className="body-copy mt-16" style={{ lineHeight: 1.6, wordWrap: 'break-word' }}>
                   {plant.description}
-                </Typography>
+                </p>
               )}
               {!fullCatalog && (
-                <Typography variant="body2" color="text.secondary" sx={{ mt: 1 }}>
+                <p className="detail muted mt-8">
                   Full descriptions and official photos require active catalog access.
-                </Typography>
+                </p>
               )}
-            </Paper>
+            </div>
 
             {/* Additional Information (lineage, altReg, vintage only) */}
             {hasAdditionalInfo && (
-              <Paper sx={{ p: 3 }}>
-                <Typography variant="h6" gutterBottom>
-                  Additional Information
-                </Typography>
+              <div className="panel">
+                <h2 className="panel-title gutter">Additional Information</h2>
                 {plant.lineage && (
-                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                  <p className="detail mb-4">
                     <strong>Lineage:</strong> {plant.lineage}
-                  </Typography>
+                  </p>
                 )}
                 {plant.altReg && (
-                  <Typography variant="body2" sx={{ mb: 0.5 }}>
+                  <p className="detail mb-4">
                     <strong>Alt. Registration:</strong> {plant.altReg}
-                  </Typography>
+                  </p>
                 )}
                 {plant.vintage && (
-                  <Typography variant="body2">
+                  <p className="detail">
                     <strong>Vintage:</strong> {plant.vintage}
-                  </Typography>
+                  </p>
                 )}
-              </Paper>
+              </div>
             )}
 
             {/* Tags Section - grouped by category */}
@@ -218,20 +206,14 @@ export default function PlantDetail({
                 };
 
                 return (
-                  <Paper sx={{ p: 3, mt: 3 }}>
-                    <Typography variant="h6" gutterBottom>
-                      Tags
-                    </Typography>
+                  <div className="panel mt-24">
+                    <h2 className="panel-title gutter">Tags</h2>
                     {Object.entries(tagsByCategory).map(([category, plantTags]) => (
-                      <Box key={category} sx={{ mb: 1.5, '&:last-child': { mb: 0 } }}>
-                        <Typography
-                          variant="caption"
-                          color="text.secondary"
-                          sx={{ display: 'block', mb: 0.5 }}
-                        >
+                      <div key={category} className="mb-12">
+                        <span className="caption muted mb-4" style={{ display: 'block' }}>
                           {categoryLabels[category] || category}
-                        </Typography>
-                        <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 0.75 }}>
+                        </span>
+                        <div className="row wrap gap-6">
                           {plantTags.map((plantTag) => {
                             const tag = plantTag.tag;
                             return (
@@ -239,17 +221,14 @@ export default function PlantDetail({
                                 key={plantTag.id}
                                 label={tag.displayName}
                                 size="small"
-                                sx={{
-                                  ...blossomChip(tag.color),
-                                  fontWeight: 500,
-                                }}
+                                style={{ ...blossomChip(tag.color), fontWeight: 500 }}
                               />
                             );
                           })}
-                        </Box>
-                      </Box>
+                        </div>
+                      </div>
                     ))}
-                  </Paper>
+                  </div>
                 );
               })()}
           </div>
@@ -257,39 +236,33 @@ export default function PlantDetail({
           <div className="cultivar-community">
             <PersonalPlantPanel key={plant.id} plant={plant} {...personal} />
             {fullCatalog && (
-              <Paper sx={{ p: 3, mb: 3 }}>
-                <Typography variant="h6" gutterBottom>
-                  Community
-                </Typography>
+              <div className="panel mb-24">
+                <h2 className="panel-title gutter">Community</h2>
 
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Collections sx={{ color: 'success.main', fontSize: 20 }} />
-                  <Typography variant="h6" sx={{ lineHeight: 1 }}>
+                <div className="row center-items gap-8">
+                  <Library size={20} style={{ color: 'var(--success)' }} />
+                  <p className="panel-title" style={{ lineHeight: 1 }}>
                     {plant.collectionCount || 0}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    {plant.collectionCount === 1 ? 'Collection' : 'Collections'}
-                  </Typography>
-                </Box>
+                  </p>
+                  <p className="detail muted">{plant.collectionCount === 1 ? 'Collection' : 'Collections'}</p>
+                </div>
 
-                <Box sx={{ display: 'flex', alignItems: 'center', gap: 1, mt: 1.5 }}>
-                  <Favorite sx={{ color: 'error.main', fontSize: 20 }} />
-                  <Typography variant="h6" sx={{ lineHeight: 1 }}>
+                <div className="row center-items gap-8 mt-12">
+                  <Heart fill="currentColor" size={20} style={{ color: 'var(--error)' }} />
+                  <p className="panel-title" style={{ lineHeight: 1 }}>
                     {plant.wishlistCount ?? '—'}
-                  </Typography>
-                  <Typography variant="body2" color="text.secondary">
-                    Wishlisted
-                  </Typography>
-                </Box>
+                  </p>
+                  <p className="detail muted">Wishlisted</p>
+                </div>
 
                 {plant.extinctionStatus === 'likely_extinct' && (
-                  <Chip label="Likely Extinct" color="warning" size="small" sx={{ mt: 1.5 }} />
+                  <Chip label="Likely Extinct" color="warning" size="small" className="mt-12" />
                 )}
-              </Paper>
+              </div>
             )}
           </div>
         </div>
-      </Box>
+      </div>
     </>
   );
 }

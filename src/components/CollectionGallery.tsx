@@ -1,9 +1,9 @@
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import type { Photo, PlantList } from '../../shared/api.ts';
 import { useAuth } from '../context/useAuth.ts';
-import { Alert, Button, EmptyState, Typography } from '../design-system/index.ts';
-import { FieldSelect, SearchInput } from '../design-system/controls.ts';
-import { Add, ChevronRight, Lock, Public, Search } from '../design-system/icons.ts';
+import { Alert, Button, EmptyState, SearchField } from '../design-system/index.ts';
+import { FieldSelect } from '../design-system/controls.ts';
+import { ChevronRight, Earth, LockKeyhole, Plus } from '../design-system/icons.ts';
 import pottedViolet from '../assets/potted-violet.svg';
 import PlantPhoto from './PlantPhoto.tsx';
 import './CollectionGallery.css';
@@ -37,7 +37,7 @@ function CollectionCard({ list, photos }: ReturnType<typeof collectionPreview>) 
             {list.name}
           </h2>
           <div className="collection-meta">
-            {list.isPublic ? <Public /> : <Lock />}
+            {list.isPublic ? <Earth /> : <LockKeyhole />}
             {list.isPublic ? 'Public' : 'Private'} · {count} {count === 1 ? 'plant' : 'plants'}
           </div>
         </div>
@@ -78,21 +78,9 @@ export default function CollectionGallery({
   return (
     <main className="collection-gallery">
       <div className="collection-bar">
-        <Typography
-          component="h1"
-          variant="h4"
-          sx={{ color: 'var(--heading)', fontSize: { xs: 26, sm: 34 } }}
-        >
-          Collections
-        </Typography>
+        <h1 className="page-title responsive-title">Collections</h1>
         {!readOnly && !error && (
-          <Button
-            component={Link}
-            to="/list/new"
-            state={{ fromApp: true }}
-            variant="contained"
-            startIcon={<Add />}
-          >
+          <Button to="/list/new" state={{ fromApp: true }} variant="primary" icon={<Plus />}>
             New collection
           </Button>
         )}
@@ -114,16 +102,11 @@ export default function CollectionGallery({
       ) : (
         <>
           <div className="collection-bar">
-            <label className="search-field">
-              <Search />
-              <SearchInput
-                type="search"
-                aria-label="Find a collection"
-                placeholder="Find a collection"
-                value={query}
-                onChange={(event) => onFilter({ query: event.target.value, byName })}
-              />
-            </label>
+            <SearchField
+              label="Find a collection"
+              value={query}
+              onChange={(event) => onFilter({ query: event.target.value, byName })}
+            />
             <FieldSelect
               aria-label="Sort collections"
               value={byName ? 'name' : ''}

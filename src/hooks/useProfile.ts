@@ -1,4 +1,4 @@
-import type { Profile, ProfileFields, PublicProfile } from '../../shared/api.ts';
+import type { Profile, ProfileFields } from '../../shared/api.ts';
 /**
  * useProfile - Custom hook for managing user profile data
  *
@@ -20,35 +20,27 @@ export function useProfile() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  /**
-   * Fetch current user's profile
-   */
-  const fetchProfile = useCallback(async () => {
+  const [revision, setRevision] = useState(0);
+  useEffect(() => {
     if (!isAuthenticated || readOnly) return;
-    // Bind private profile and claim status to the same session as Settings.
-    return catalogFetch(`${API_URL}/users/me`, {}, true)
+    const controller = new AbortController();
+    const { signal } = controller;
+    catalogFetch(`${API_URL}/users/me`, { signal }, true)
       .then(async (response) => {
-        if (!response.ok) {
-          throw new Error('Failed to fetch profile');
-        }
-
+        if (!response.ok) throw new Error();
         const data: Profile = await response.json();
+        if (signal.aborted) return;
         setError(null);
         setProfile(data);
       })
-      .catch((err) => {
-        console.error('Error fetching profile:', err);
-        setError(err instanceof Error ? err.message : String(err));
+      .catch(() => {
+        if (!signal.aborted) setError('Could not load your profile.');
       })
       .finally(() => {
-        setLoading(false);
+        if (!signal.aborted) setLoading(false);
       });
-  }, [isAuthenticated, readOnly, catalogFetch]);
-
-  // Fetch profile when auth state changes
-  useEffect(() => {
-    fetchProfile();
-  }, [fetchProfile]);
+    return () => controller.abort();
+  }, [isAuthenticated, readOnly, catalogFetch, revision]);
 
   /**
    * Update the current user's profile
@@ -84,50 +76,20 @@ export function useProfile() {
     }
   };
 
-  /**
-   * Check if a username is available
-   *
-   * @param {string} username - Username to check
-   * @returns {Object} { available: boolean, reason?: string }
-   */
-  const checkUsername = useCallback(
-    async (username: string): Promise<{ available: boolean; reason?: string }> => {
-      try {
-        const response = await fetch(`${API_URL}/users/check-username/${username}`);
-        return await response.json();
-      } catch (err) {
-        console.error('Error checking username:', err);
-        return { available: false, reason: 'Error checking availability' };
-      }
-    },
-    [],
-  );
-
-  /**
-   * Fetch a public profile by username
-   *
-   * @param {string} username - Username to fetch
-   * @returns {Object|null} Public profile or null if not found
-   */
-  const fetchPublicProfile = useCallback(async (username: string): Promise<PublicProfile | null> => {
+  const checkUsername = useCallback(async (username: string): Promise<boolean | null> => {
     try {
-      const response = await fetch(`${API_URL}/users/${username}`, {
-        credentials: 'include', // Include auth to check if viewing own profile
-      });
-
-      if (!response.ok) {
-        if (response.status === 404) {
-          return null;
-        }
-        throw new Error('Failed to fetch profile');
-      }
-
-      return await response.json();
-    } catch (err) {
-      console.error('Error fetching public profile:', err);
+      const response = await fetch(`${API_URL}/users/check-username/${encodeURIComponent(username)}`);
+      if (!response.ok) return null;
+      const { available } = await response.json();
+      return typeof available === 'boolean' ? available : null;
+    } catch {
       return null;
     }
   }, []);
+
+  function updateImage(image: string | null) {
+    setProfile((current) => current && { ...current, image });
+  }
 
   return {
     profile,
@@ -135,11 +97,11 @@ export function useProfile() {
     error,
     saving,
     updateProfile,
+    updateImage,
     checkUsername,
-    fetchPublicProfile,
     refetch: () => {
-      if (isAuthenticated) setLoading(true);
-      return fetchProfile();
+      setLoading(true);
+      setRevision((value) => value + 1);
     },
   };
 }

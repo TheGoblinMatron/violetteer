@@ -54,7 +54,7 @@ export default defineConfig([
         {
           patterns: [
             {
-              group: ['@mui/*', '@emotion/*'],
+              group: ['@base-ui/*', 'lucide-react', '@mui/*', '@emotion/*'],
               message: 'Use src/design-system components and icons. Add new primitives there.',
             },
           ],

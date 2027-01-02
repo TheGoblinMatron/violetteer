@@ -2,7 +2,7 @@ import { useNotification } from '../design-system/useNotification.tsx';
 import type { CatalogPlant } from '../../shared/api.ts';
 import { useState } from 'react';
 import { Button, IconButton, Tooltip } from '../design-system/index.ts';
-import { LocalOfferOutlined, ContentCopyRounded, OpenInNewRounded } from '../design-system/icons.ts';
+import { Copy, ExternalLink, Tag } from '../design-system/icons.ts';
 import { nameLabel, namesFor } from '../../shared/cultivarNames.ts';
 import PrintLabelsDialog from './PrintLabelsDialog.tsx';
 import './CultivarNames.css';
@@ -26,7 +26,7 @@ export default function CultivarNames({ plant }: { plant: CatalogPlant }) {
           }
         }}
       >
-        <ContentCopyRounded sx={{ fontSize: 17 }} />
+        <Copy size={17} />
       </IconButton>
     </Tooltip>
   );
@@ -45,7 +45,7 @@ export default function CultivarNames({ plant }: { plant: CatalogPlant }) {
         <div className="grower-names">
           <div className="listing-info" style={{ flexWrap: 'wrap' }}>
             <h2>Names for growers</h2>
-            <Button startIcon={<LocalOfferOutlined />} size="small" onClick={() => setPreview(true)}>
+            <Button size="small" onClick={() => setPreview(true)} icon={<Tag />}>
               Preview label
             </Button>
           </div>
@@ -57,7 +57,7 @@ export default function CultivarNames({ plant }: { plant: CatalogPlant }) {
                   {form.reviewed && <span>Reviewed for growers</span>}
                   {form.source && (
                     <a href={form.source} target="_blank" rel="noreferrer">
-                      Grower source <OpenInNewRounded sx={{ fontSize: 12 }} />
+                      Grower source <ExternalLink size={12} />
                     </a>
                   )}
                 </dt>

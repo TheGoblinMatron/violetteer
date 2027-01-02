@@ -3,23 +3,11 @@ import type { Plants } from './props.ts';
 import StickyFormActions from './StickyFormActions.tsx';
 import { fieldsChanged, useUnsavedChanges } from '../hooks/useUnsavedChanges.ts';
 import CommunityPhotoUpload from './CommunityPhotoUpload.tsx';
-import { Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
+import { Navigate, useNavigate, useLocation, useParams } from 'react-router';
 import { useEffect, useState, useRef } from 'react';
-import {
-  Alert,
-  Paper,
-  Button,
-  TextField,
-  DateField,
-  Box,
-  MenuItem,
-  Typography,
-  Accordion,
-  AccordionSummary,
-  AccordionDetails,
-} from '../design-system/index.ts';
+import { Alert, Button, TextField, DateField } from '../design-system/index.ts';
 import { useAuth } from '../context/useAuth.ts';
-import { ExpandMore } from '../design-system/icons.ts';
+import { ChevronDown } from '../design-system/icons.ts';
 
 const habitOptions = [
   'Standard',
@@ -168,28 +156,15 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
     }
   };
   return (
-    <Box sx={{ pb: 4 }}>
-      <Typography component="h1" variant="h4" tabIndex={-1} ref={heading}>
+    <div style={{ paddingBottom: 32 }}>
+      <h1 tabIndex={-1} ref={heading} className="page-title">
         {plant ? 'Edit Cultivar' : 'Add Cultivar to Catalog'}
-      </Typography>
-      <Typography color="text.secondary" sx={{ mb: 2, overflowWrap: 'anywhere' }}>
+      </h1>
+      <p className="body-copy muted mb-16 wrap-text">
         {plant ? (plant.names?.listing ?? plant.name) : 'Save the cultivar before adding a photo.'}
-      </Typography>
-      <Paper component="form" onSubmit={submit} sx={{ pt: { xs: 2, sm: 3 } }}>
-        <Box
-          component="fieldset"
-          disabled={saving}
-          sx={{
-            border: 0,
-            p: 0,
-            px: { xs: 2, sm: 3 },
-            m: 0,
-            minWidth: 0,
-            display: 'flex',
-            flexDirection: 'column',
-            gap: 2,
-          }}
-        >
+      </p>
+      <form onSubmit={submit} className="panel panel-flush form-top">
+        <fieldset disabled={saving} className="form-inset stack gap-16">
           <TextField
             label="Cultivar Name"
             autoFocus={!plant}
@@ -205,13 +180,7 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
             }
           />
 
-          <Box
-            sx={{
-              display: 'grid',
-              gridTemplateColumns: { xs: '1fr', sm: identityOnly ? '1fr' : '1fr 1fr' },
-              gap: 2,
-            }}
-          >
+          <div data-single={identityOnly} className="identity-grid">
             <TextField
               label="AVSA Registration Number"
               value={formData.regNum}
@@ -229,7 +198,7 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
                 helperText={legacyDate ? 'Existing date as recorded' : 'Type a date or use the calendar.'}
               />
             )}
-          </Box>
+          </div>
 
           {!identityOnly && (
             <>
@@ -241,7 +210,7 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
                 helperText="e.g., J. Brownlie, F. Tinari"
               />
 
-              <Box sx={{ display: 'grid', gridTemplateColumns: { xs: '1fr', sm: '2fr 1fr' }, gap: 2 }}>
+              <div className="habit-grid">
                 <TextField
                   select
                   label="Habit"
@@ -249,13 +218,11 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
                   onChange={handleChange('habit')}
                   fullWidth
                 >
-                  <MenuItem value="">
-                    <em>Select habit</em>
-                  </MenuItem>
+                  <option value="">Select habit</option>
                   {habitOptions.map((option) => (
-                    <MenuItem key={option} value={option}>
+                    <option key={option} value={option}>
                       {option}
-                    </MenuItem>
+                    </option>
                   ))}
                 </TextField>
 
@@ -266,7 +233,7 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
                   fullWidth
                   helperText="Year"
                 />
-              </Box>
+              </div>
 
               <TextField
                 label="Blossom Description"
@@ -289,12 +256,12 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
               />
 
               {/* Expandable section for additional fields */}
-              <Accordion>
-                <AccordionSummary expandIcon={<ExpandMore />}>
-                  <Typography>Additional Information (Optional)</Typography>
-                </AccordionSummary>
-                <AccordionDetails>
-                  <Box sx={{ display: 'flex', flexDirection: 'column', gap: 2 }}>
+              <details className="disclosure">
+                <summary>
+                  <p className="body-copy">Additional Information (Optional)</p>
+                </summary>
+                <div>
+                  <div className="stack gap-16">
                     <TextField
                       label="English Translation"
                       value={formData.engTrans}
@@ -328,13 +295,13 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
                       fullWidth
                       helperText="e.g., CA 288, 1983"
                     />
-                  </Box>
-                </AccordionDetails>
-              </Accordion>
+                  </div>
+                </div>
+              </details>
             </>
           )}
           {plant && <CommunityPhotoUpload plantId={plant.id} onUploading={setUploading} />}
-        </Box>
+        </fieldset>
         <StickyFormActions
           dirty={dirty}
           saving={saving}
@@ -344,7 +311,7 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
           onCancel={back}
           blocker={blocker}
         />
-      </Paper>
-    </Box>
+      </form>
+    </div>
   );
 }

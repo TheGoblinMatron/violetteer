@@ -2,8 +2,8 @@ import { useState, useEffect, useRef } from 'react';
 import type { Dispatch, SetStateAction } from 'react';
 import type { Photo, PlantDetail } from '../../shared/api.ts';
 import { useAuth } from '../context/useAuth.ts';
-import { Box, Button, Typography } from '../design-system/index.ts';
-import { LocalFlorist } from '../design-system/icons.ts';
+import { Button } from '../design-system/index.ts';
+import { Flower2 } from '../design-system/icons.ts';
 import { useThumbnail } from '../offline/useThumbnail.ts';
 import DeletePhoto from './DeletePhoto.tsx';
 import CommunityPhotoUpload from './CommunityPhotoUpload.tsx';
@@ -84,62 +84,52 @@ export default function PlantGallery({
     <div className="cultivar-photo">
       {/* Primary photo (or fallback) */}
       {cover && coverUrl ? (
-        <Box>
-          <Box
-            component="img"
+        <div>
+          <img
             src={coverUrl}
             key={coverUrl}
             onLoad={() => finishPreview(cover.id, true)}
             onError={() => finishPreview(cover.id, false)}
             alt={plant.name}
-            sx={{
+            style={{
               width: '100%',
               aspectRatio: '4 / 3',
-              bgcolor: 'background.inset',
+              backgroundColor: 'var(--inset)',
               objectFit: 'contain',
-              borderRadius: 1,
+              borderRadius: 'var(--radius)',
             }}
           />
-          <Box
-            sx={{
-              display: 'flex',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              gap: 1,
-              flexWrap: 'wrap',
-            }}
-          >
+          <div className="row center-items spread gap-8 wrap">
             {cover.source === 'USER' ? (
-              <Typography variant="caption">Community photo</Typography>
+              <span className="caption">Community photo</span>
             ) : (
-              <Typography variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.5 }}>
+              <span className="caption muted mt-4" style={{ display: 'block' }}>
                 {cover.source === 'ARCHIVE' ? 'Archive photo' : 'AVSA photo'}
                 {cover.photographerName && ` by ${cover.photographerName}`}
-              </Typography>
+              </span>
             )}
             {cover.canDelete && (
               <DeletePhoto key={cover.id} id={cover.id} preview={coverUrl} onDeleted={photoDeleted} />
             )}
-          </Box>
-        </Box>
+          </div>
+        </div>
       ) : readOnly ? (
-        <Box
-          sx={{
+        <div
+          className="row center-items"
+          style={{
             width: '100%',
             aspectRatio: '4 / 3',
-            display: 'flex',
-            alignItems: 'center',
             justifyContent: 'center',
-            bgcolor: 'background.placeholder',
-            borderRadius: 1,
+            backgroundColor: 'var(--placeholder)',
+            borderRadius: 'var(--radius)',
           }}
         >
-          <LocalFlorist sx={{ fontSize: 80, color: 'placeholderIcon' }} />
-        </Box>
+          <Flower2 size={80} style={{ color: 'var(--placeholder-icon)' }} />
+        </div>
       ) : null}
 
       {photos.length > 1 && (
-        <Box sx={{ display: 'flex', gap: 1, mt: 1, overflowX: 'auto', p: 0.5 }}>
+        <div className="row gap-8 mt-8 p-4" style={{ overflowX: 'auto' }}>
           {photos.map((photo, index) => (
             <Button
               type="button"
@@ -147,25 +137,24 @@ export default function PlantGallery({
               aria-label={`View photo ${index + 1}`}
               aria-pressed={photo.id === cover?.id}
               onClick={() => setSelectedPhoto(photo.id)}
-              sx={{
+              style={{
                 minWidth: 60,
-                p: 0,
+                padding: 0,
                 border: '2px solid',
-                borderColor: photo.id === cover?.id ? 'primary.main' : 'transparent',
+                borderColor: photo.id === cover?.id ? 'var(--plum)' : 'transparent',
               }}
             >
-              <Box
-                component="img"
+              <img
                 src={photo.thumbnailUrl || photo.imageUrl}
                 alt=""
-                sx={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 0.5 }}
+                style={{ width: 56, height: 56, objectFit: 'cover', borderRadius: 4 }}
               />
             </Button>
           ))}
-        </Box>
+        </div>
       )}
       {!readOnly && (
-        <Box sx={{ mt: coverUrl ? 2 : 0 }}>
+        <div style={{ marginTop: coverUrl ? 16 : 0 }}>
           {isAdmin ? (
             <ArchivePhotoUpload
               plantId={plant.id}
@@ -177,7 +166,7 @@ export default function PlantGallery({
           ) : (
             <CommunityPhotoUpload plantId={plant.id} compact={!!coverUrl} />
           )}
-        </Box>
+        </div>
       )}
     </div>
   );
