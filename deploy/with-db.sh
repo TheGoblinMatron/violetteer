@@ -27,6 +27,27 @@ db.searchParams.set('sslmode',migrate?'require':'verify-full');
 db.searchParams.set('sslaccept','strict');
 db.searchParams.set(migrate?'sslcert':'sslrootcert',process.argv[3]);
 db.searchParams.set('connection_limit','5');
+db.searchParams.set('connect_timeout','30');
+if (migrate) {
+  // Check the same TLS and token path as the web pool before Prisma changes any schema.
+  const {Client} = await import('pg');
+  const client = new Client({
+    host: db.hostname, port: Number(db.port), user: db.username, database: db.pathname.slice(1),
+    password: decodeURIComponent(db.password), connectionTimeoutMillis: 30000,
+    ssl: {rejectUnauthorized:true, ...(local && {ca: process.env.DATABASE_CA_CERT})},
+  });
+  try {
+    await client.connect();
+    const { rows: [row] } = await client.query("SELECT current_user, current_database(), has_schema_privilege(current_user,'public','CREATE') AS ddl");
+    if (row.current_user !== db.username || row.current_database !== db.pathname.slice(1) || !row.ddl)
+      throw Error('Incorrect migration role');
+    console.error('Migration identity, database and TLS verified');
+  } catch (error) {
+    const reason = ['no pg_hba.conf entry','not allowed','authentication failed','does not exist','timeout','certificate','Incorrect migration role'].find(text => error.message.includes(text));
+    console.error('Migration connection failed', error.code, error.syscall, reason ?? 'unknown');
+    process.exitCode=1;
+  } finally { await client.end(); }
+}
 console.log(db.href);
 JS
 )

@@ -25,7 +25,9 @@ sh() { [[ $1 == deploy/test-container.sh ]]; }
 git() { echo "${HEAD_SHA:-$GITHUB_SHA}"; }
 sleep() { :; }
 curl() {
-  if [[ $* == *healthz* ]]; then
+  if [[ $* == *api.ipify.org* ]]; then echo 192.0.2.10
+  elif [[ $* == *-migrate.azurewebsites.net* ]]; then echo OK
+  elif [[ $* == *healthz* ]]; then
     printf 'X-Release: %s\r\nstatus=%s\n' "${SERVED:-$GITHUB_SHA}" "${CODE:-200}"
   else
     echo '{"value":"test"}'
@@ -36,6 +38,8 @@ az() {
     login*|"account set"*|"acr login"*) ;;
     "account show"*) echo test ;;
     "acr repository show"*) echo "${PASSED:-$DIGEST}" ;;
+    *-migrate/config/web*ipSecurityRestrictionsDefaultAction*) echo "${DEFAULT_ACTION:-Deny}" ;;
+    *-migrate*publicNetworkAccess*) ;;
     *-migrate/config/web*)
       [[ $* == *"$FIXTURE_DIGEST"* && $* == *"node deploy/migrate.mjs"* ]] || return 1 ;;
     *-migrate/stop*|*-migrate/start*) ;;
@@ -62,7 +66,7 @@ run() {
 run
 grep -q "$DIGEST" "$log_file"
 [[ $(wc -l < "$log_file") -eq 1 ]] || exit 1
-for failure in PASSED=other HEAD_SHA=other JOB=Failed JOB=Running GITHUB_REF=refs/heads/topic DIGEST=invalid; do
+for failure in DEFAULT_ACTION=Allow PASSED=other HEAD_SHA=other JOB=Failed JOB=Running GITHUB_REF=refs/heads/topic DIGEST=invalid; do
   if run "$failure"; then exit 1; fi
   [[ ! -s $log_file ]] || exit 1
 done

@@ -14,10 +14,26 @@ configure() {
     "$(jq -nc --arg fx "DOCKER|$IMAGE" --arg cmd "$1" '{properties:{linuxFxVersion:$fx, appCommandLine:$cmd}}')"
 }
 stop() { az rest -m post -u "$runner/stop?$api" -o none; }
-trap 'stop && configure "$command"' EXIT
+# F1 doesn't boot a stopped container until an HTTP request arrives.
+# Restrict the warmup endpoint and SCM to this runner before enabling access.
+ip=$(curl -4fsS --max-time 10 https://api.ipify.org)
+[[ $ip =~ ^([0-9]{1,3}\.){3}[0-9]{1,3}$ && $ip != 0.0.0.0 ]] || exit 1
+access() {
+  az rest -m patch -u "$runner?$api" --body "$(jq -nc --arg access "$1" '{properties:{publicNetworkAccess:$access}}')" -o none
+}
+trap 'access Disabled; stop; configure "$command"' EXIT
+access Disabled
 stop
 configure "$command $run $STAGE $RELEASE_SHA"
+rule=$(jq -nc --arg ip "$ip/32" '{properties:{ipSecurityRestrictions:[{ipAddress:$ip,name:"warmup",priority:100,action:"Allow"}],ipSecurityRestrictionsDefaultAction:"Deny",scmIpSecurityRestrictionsUseMain:true}}')
+az rest -m patch -u "$runner/config/web?$api" --body "$rule" -o none
+[[ $(az rest -u "$runner/config/web?$api" --query properties.ipSecurityRestrictionsDefaultAction -o tsv) == Deny ]] || exit 1
+access Enabled
 az rest -m post -u "$runner/start?$api" -o none
+for _ in {1..5}; do
+  if curl -4fsS --max-time 90 "https://$SITE-migrate.azurewebsites.net/" | grep -qx OK; then break; fi
+  sleep 5
+done
 echo "Waiting for migration $run"
 for _ in {1..100}; do
   states=$(az storage blob list --account-name "${SITE/-/}" --auth-mode login --container-name migration-results \
