@@ -97,7 +97,10 @@ test('Azure preview protects the shell, deep links and API independently of app 
     }
     assert.equal(activated, false);
   }
-  new Script(await worker.text(), { filename: 'sw.js' }).runInNewContext({
+  const script = await worker.text();
+  const version = script.match(/const SHELL = "(violetteer-shell-[a-f0-9]+)"/)?.[1];
+  assert.ok(version && html.includes(`data-shell="${version}"`));
+  new Script(script, { filename: 'sw.js' }).runInNewContext({
     self: {
       addEventListener: (name: string, listener: Listener) => events.set(name, listener),
       skipWaiting: () => {
@@ -111,7 +114,7 @@ test('Azure preview protects the shell, deep links and API independently of app 
       }
     },
   });
-  assert.deepEqual([...events.keys()], ['install', 'activate', 'fetch']);
+  assert.deepEqual([...events.keys()], ['install', 'activate', 'message', 'fetch']);
   function install() {
     let pending: Promise<void> | undefined;
     events.get('install')!({

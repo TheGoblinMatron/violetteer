@@ -16,15 +16,13 @@ test('a complete shell upgrade reaches new tabs while a draft stays open', { ski
     ['latest', index.replace('<title>Violetteer</title>', '<title>Updated</title>')],
   ]);
   let version = 'old';
-  const html = () => pages.get(version) ?? index;
+  const stamp = (text: string) => text.replace('violetteer-shell-', 'violetteer-shell-' + version + '-');
+  const html = () => stamp(pages.get(version) ?? index);
   const integrity = (body: string) => 'sha256-' + createHash('sha256').update(body).digest('base64');
   const app = express();
   app.get('/sw.js', (_req, res) => {
     const script = worker.replace(integrity(index), integrity(html()));
-    res
-      .type('js')
-      .set('Cache-Control', 'no-store')
-      .send(script.replace('violetteer-shell-', 'violetteer-shell-' + version + '-'));
+    res.type('js').set('Cache-Control', 'no-store').send(stamp(script));
   });
   app.get(['/', '/index.html'], (_req, res) => {
     if (version === 'portal') return res.type('html').send('Sign in');

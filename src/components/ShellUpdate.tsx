@@ -9,7 +9,7 @@ export function ShellUpdate() {
     if (!import.meta.env.PROD || !('serviceWorker' in navigator)) return;
 
     const workers = navigator.serviceWorker;
-    let current = workers.controller;
+    const shell = document.documentElement.dataset.shell;
     const events = new AbortController();
     const { signal } = events;
 
@@ -21,21 +21,23 @@ export function ShellUpdate() {
     for (const name of ['pointerdown', 'keydown', 'click', 'input', 'submit']) {
       window.addEventListener(name, markActive, { capture: true, once: true, signal });
     }
+    function compareVersion() {
+      workers.controller?.postMessage({ shell });
+    }
     workers.addEventListener(
-      'controllerchange',
-      () => {
-        const next = workers.controller;
-        if (!next || next === current) return;
-        if (!current) {
-          current = next;
+      'message',
+      (event) => {
+        if (!shell || event.source !== workers.controller || !event.data?.shell || event.data.shell === shell)
           return;
-        }
         events.abort();
-        if (untouched && navigator.onLine && !isAuthPage(location.pathname)) location.reload();
+        if (untouched && event.data.cachedRoute && navigator.onLine && !isAuthPage(location.pathname))
+          location.reload();
         else setReady(true);
       },
       { signal },
     );
+    workers.addEventListener('controllerchange', compareVersion, { signal });
+    compareVersion();
 
     // The worker verifies the entire release before taking control. Never wait
     // for a network check before rendering the last working offline copy.
@@ -51,9 +53,6 @@ export function ShellUpdate() {
           await workers.register('/sw.js', { updateViaCache: 'none' });
           return;
         }
-        // Firefox can load a network-only route (such as /login) without a
-        // controller even though the previous release is already active.
-        current ??= registration.active;
         if (!registration.installing) await registration.update();
       } catch {
         // Offline, interrupted and denied requests leave the current worker in place.
