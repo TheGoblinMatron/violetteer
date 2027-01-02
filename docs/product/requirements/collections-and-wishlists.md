@@ -70,6 +70,10 @@ Self-defined plants must not become globally searchable cultivars merely because
 
 Manage opens a searchable checklist, presented as a bottom sheet on phones. Start with memberships first and sort each group alphabetically. Keep the creation action and Save and Cancel visible as the list scrolls. Cancel discards pending choices. Save applies changes, preserves personal history and lets the grower retry failed changes without repeating successful ones.
 
+### COL-014 — Personal record limits
+
+**Decided.** Free accounts can keep 2,500 personal plants, 100 named collections and 10,000 list entries. Full catalog access raises those limits to 25,000, 500 and 100,000 respectively. Count private and unidentified plants. Count Wishlist entries but exclude the Wishlist itself from the named collection count. A plant in three lists uses one plant and three entries. On downgrade, keep existing records editable and removable. Block additions only for the resource at capacity.
+
 ## Core acceptance journey
 
 ```text

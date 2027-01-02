@@ -1,3 +1,4 @@
+import { writeLimit } from './rateLimits.ts';
 import { fromNodeHeaders } from 'better-auth/node';
 import type { RequestHandler } from 'express';
 
@@ -60,6 +61,7 @@ export const requireAuth: RequestHandler = async (req, res, next) => {
     if (scope && scope !== `${req.session.id}/${req.fullCatalog}`) {
       return res.status(409).json({ error: 'Session or catalog access changed' });
     }
+    if (!['GET', 'HEAD', 'OPTIONS'].includes(req.method)) return writeLimit(req, res, next);
     next();
   } catch (error) {
     console.error('Auth middleware error:', error);

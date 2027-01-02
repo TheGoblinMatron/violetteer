@@ -1,3 +1,6 @@
+import { ImageQueueFull } from './lib/imageQueue.ts';
+import { registerAccessControls } from './lib/accessControls.ts';
+import { createPersonalRecord, RecordLimitError } from './lib/recordLimits.ts';
 import { registerListMutations } from './lib/listMutations.ts';
 import { registerPreviewAccounts } from './lib/previewAccounts.ts';
 import { registerSync } from './lib/sync.ts';
@@ -79,7 +82,18 @@ if (hosted) {
   app.set('trust proxy', 1);
   app.use(limit.hosted);
 }
-app.post('/api/auth/sign-up/email', limit.registrationsByIp);
+app.post('/api/auth/sign-up/email', limit.registrationsByIp, async (_req, res, next) => {
+  if ((await prisma.registrationPolicy.findUniqueOrThrow({ where: { id: 1 } })).paused)
+    return res.status(503).json({ message: 'Registration is temporarily paused.' });
+  next();
+});
+app.post(
+  '/api/auth/sign-in/email',
+  express.json(),
+  express.urlencoded({ extended: false }),
+  limit.failedByIp,
+  limit.failedByAccount,
+);
 
 function allowUpload(req: express.Request, res: express.Response, next: express.NextFunction) {
   if (process.env.DISABLE_UPLOADS === 'true') {
@@ -140,6 +154,7 @@ registerPreviewAccounts(app, prisma, requireAdmin, () => {
 });
 registerNameReviewRoutes(app, prisma, requireAdmin);
 registerSync(app, prisma, requireAuth);
+registerAccessControls(app, prisma, requireAdmin);
 registerPhotoRoutes(app, prisma, {
   personal: [requireAuth, allowUpload, limit.uploadAttempts, upload.single('photo'), validateText],
   archive: [...requireAdmin, allowUpload, upload.single('photo'), validateText],
@@ -872,43 +887,44 @@ registerListMutations(app, prisma, requireAuth);
  */
 app.post('/api/lists/:listId/user-plants/:userPlantId', requireAuth, async (req, res) => {
   const userId = authenticatedUser(req).id;
-  try {
-    const listId = parseInt(String(req.params.listId));
-    const userPlantId = parseInt(String(req.params.userPlantId));
 
-    const list = await prisma.list.findFirst({
+  const listId = parseInt(String(req.params.listId));
+  const userPlantId = parseInt(String(req.params.userPlantId));
+
+  const result = await createPersonalRecord(prisma, userId, async (tx, check) => {
+    const list = await tx.list.findFirst({
       where: { id: listId, userId },
     });
-    if (!list) return res.status(404).json({ error: 'List not found' });
+    if (!list) return null;
 
     // Verify the UserPlant belongs to this user
-    const userPlant = await prisma.userPlant.findFirst({
+    const userPlant = await tx.userPlant.findFirst({
       where: { id: userPlantId, userId },
     });
-    if (!userPlant) return res.status(404).json({ error: 'UserPlant not found' });
+    if (!userPlant) return null;
 
-    const existingEntry = await prisma.listPlant.findUnique({
+    const existingEntry = await tx.listPlant.findUnique({
       where: { listId_userPlantId: { listId, userPlantId } },
     });
 
-    const listPlant = await prisma.listPlant.upsert({
-      where: { listId_userPlantId: { listId, userPlantId } },
-      update: {},
-      create: { listId, userPlantId },
+    if (existingEntry) return { ...existingEntry, userPlant };
+    await check('memberships');
+    const listPlant = await tx.listPlant.create({
+      data: { listId, userPlantId },
     });
 
     // Track popularity: if adding to "My Collection" for the first time
-    if (list.name === 'My Collection' && !existingEntry && userPlant.catalogPlantId) {
-      await prisma.plant.update({
+    if (list.name === 'My Collection' && userPlant.catalogPlantId) {
+      await tx.plant.update({
         where: { id: userPlant.catalogPlantId },
         data: { collectionCount: { increment: 1 }, lastCollected: new Date() },
       });
     }
 
-    res.json({ ...listPlant, userPlant });
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
+    return { ...listPlant, userPlant };
+  });
+  if (!result) return res.status(404).json({ error: 'List or personal plant not found' });
+  res.json(result);
 });
 
 /**
@@ -1008,33 +1024,35 @@ app.get('/api/user-plants', requireAuth, async (req, res) => {
 app.post('/api/user-plants', requireAuth, async (req, res) => {
   const fullCatalog = req.fullCatalog === true;
   const userId = authenticatedUser(req).id;
-  try {
-    const {
-      catalogPlantId,
-      customName,
-      customHybridizer,
-      customBlossom,
-      customFoliage,
-      customHabit,
-      customNotes,
-      dateAcquired,
-      sourceNotes,
-    }: UserPlantInput = req.body;
 
+  const {
+    catalogPlantId,
+    customName,
+    customHybridizer,
+    customBlossom,
+    customFoliage,
+    customHabit,
+    customNotes,
+    dateAcquired,
+    sourceNotes,
+  }: UserPlantInput = req.body;
+
+  const result = await createPersonalRecord(prisma, userId, async (tx, check) => {
     if (catalogPlantId) {
-      const existing = await prisma.userPlant.findFirst({
+      const existing = await tx.userPlant.findFirst({
         where: { userId, catalogPlantId: parseInt(String(catalogPlantId)) },
         include: userPlantInclude(fullCatalog),
       });
-      if (existing) return res.json(userPlantWithNames(existing, fullCatalog));
-      const published = await prisma.plant.findUnique({
+      if (existing) return existing;
+      const published = await tx.plant.findUnique({
         where: { id: parseInt(String(catalogPlantId)), ...publishedPlant },
         select: { id: true },
       });
-      if (!published) return res.status(404).json({ error: 'Plant not found' });
+      if (!published) return null;
     }
 
-    const userPlant = await prisma.userPlant.create({
+    await check('plants');
+    return tx.userPlant.create({
       data: {
         userId,
         catalogPlantId: catalogPlantId ? parseInt(String(catalogPlantId)) : null,
@@ -1049,11 +1067,9 @@ app.post('/api/user-plants', requireAuth, async (req, res) => {
       },
       include: userPlantInclude(fullCatalog),
     });
-
-    res.json(userPlantWithNames(userPlant, fullCatalog));
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
+  });
+  if (!result) return res.status(404).json({ error: 'Plant not found' });
+  res.json(userPlantWithNames(result, fullCatalog));
 });
 
 /**
@@ -1138,16 +1154,22 @@ app.post('/api/plants/:plantId/reviews', requireAuth, async (req, res) => {
     select: { id: true },
   });
   if (!plant) return res.status(404).json({ error: 'Plant not found' });
-  const review = await prisma.review.create({
-    select: reviewSelect,
-    data: {
-      plantId,
-      userId: authenticatedUser(req).id,
-      userName,
-      rating,
-      title,
-      content,
-    },
+  const userId = authenticatedUser(req).id;
+  const review = await createPersonalRecord(prisma, userId, async (tx, check) => {
+    if (await tx.review.findUnique({ where: { plantId_userId: { plantId, userId } }, select: { id: true } }))
+      throw new RecordLimitError('You already reviewed this plant. Edit your existing review instead.');
+    await check('reviews');
+    return tx.review.create({
+      select: reviewSelect,
+      data: {
+        plantId,
+        userId: authenticatedUser(req).id,
+        userName,
+        rating,
+        title,
+        content,
+      },
+    });
   });
   res.json(review);
 });
@@ -1375,7 +1397,14 @@ if (hosted) {
 const handleError: express.ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
   if (error.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Image too large' });
-  if (error instanceof PhotoLimitError) return res.status(error.status).json({ error: error.message });
+  if (error instanceof ImageQueueFull)
+    return res
+      .set('Retry-After', String(photoLimits.processing.retrySeconds))
+      .status(503)
+      .json({ error: 'Image processing is busy. Try again shortly.' });
+  if (error instanceof RecordLimitError) res.set('X-Record-Limit', 'true');
+  if (error instanceof RecordLimitError || error instanceof PhotoLimitError)
+    return res.status(error.status).json({ error: error.message });
   if (error instanceof InvalidImageError)
     return res.status(422).json({
       error: `Choose a JPEG, PNG or WebP image under ${photoLimits.maxPixels / 1_000_000} megapixels.`,

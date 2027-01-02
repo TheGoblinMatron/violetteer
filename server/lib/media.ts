@@ -1,3 +1,4 @@
+import { processImage } from './imageQueue.ts';
 import { photoLimits } from '../../shared/limits.ts';
 import { createHash, randomUUID } from 'node:crypto';
 import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
@@ -75,7 +76,7 @@ async function optimizeImage(buffer: Buffer, options: ResizeOptions & { quality?
 }
 
 async function uploadSingleImage(buffer: Buffer, key: string, options: ResizeOptions & { quality?: number }) {
-  return storeImage(await optimizeImage(buffer, options), key);
+  return storeImage(await processImage(() => optimizeImage(buffer, options)), key);
 }
 
 async function storeImage(optimizedBuffer: Buffer, key: string) {
@@ -90,16 +91,16 @@ async function storeImage(optimizedBuffer: Buffer, key: string) {
 }
 
 export async function prepareImageVersions(buffer: Buffer) {
-  const [main, thumb] = await Promise.all([
-    optimizeImage(buffer, {
+  return processImage(async () => {
+    const main = await optimizeImage(buffer, {
       width: photoLimits.maxEdge,
       height: photoLimits.maxEdge,
       fit: 'inside',
       quality: 80,
-    }),
-    optimizeImage(buffer, { width: 300, height: 300, fit: 'cover', quality: 70 }),
-  ]);
-  return { main, thumb, storedBytes: main.length + thumb.length };
+    });
+    const thumb = await optimizeImage(buffer, { width: 300, height: 300, fit: 'cover', quality: 70 });
+    return { main, thumb, storedBytes: main.length + thumb.length };
+  });
 }
 
 // Use a fresh base key for each upload. Let both writes settle before
@@ -135,7 +136,7 @@ export async function uploadAvatar(buffer: Buffer, userId: string) {
   const options = { width: 200, height: 200, fit: 'cover', quality: 80 } as const;
   if (!useLocalMedia) return uploadSingleImage(buffer, `avatars/${userId}.webp`, options);
 
-  const image = await optimizeImage(buffer, options);
+  const image = await processImage(() => optimizeImage(buffer, options));
   await mkdir(mediaDirectory('avatars'), { recursive: true, mode: 0o700 });
   // Replace atomically and refresh the browser's image src even on repeat uploads.
   const version = randomUUID();

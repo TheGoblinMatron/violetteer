@@ -18,6 +18,7 @@
  *    are allowed to make authentication requests
  */
 
+import { reserveMail } from './mailBudget.ts';
 import { textLimits } from '../../shared/limits.ts';
 import { issueStagingGrant } from './staging-grant.ts';
 import { customSession } from 'better-auth/plugins';
@@ -85,9 +86,28 @@ export const auth = betterAuth({
   ],
 
   databaseHooks: {
-    user: { create: { before: validateAccountFields }, update: { before: validateAccountFields } },
+    user: {
+      create: {
+        before: async (user) => {
+          await validateAccountFields(user);
+          if ((await prisma.registrationPolicy.findUniqueOrThrow({ where: { id: 1 } })).paused)
+            throw new APIError('SERVICE_UNAVAILABLE', { message: 'Registration is temporarily paused.' });
+        },
+      },
+      update: { before: validateAccountFields },
+    },
     session: {
       create: {
+        before: async (session) => {
+          const user = await prisma.user.findUnique({
+            where: { id: session.userId },
+            select: { suspendedAt: true },
+          });
+          if (!user || user.suspendedAt)
+            throw new APIError('FORBIDDEN', {
+              message: 'Sign-in is unavailable for this account. Contact support.',
+            });
+        },
         after: async (session) => issueStagingGrant(prisma, session.userId, process.env),
       },
     },
@@ -102,6 +122,7 @@ export const auth = betterAuth({
     // forgot-password form. The `url` is a one-time reset link
     // valid for ~1 hour (better-auth's default).
     sendResetPassword: async ({ user, url }) => {
+      if (!(await reserveMail(prisma, user.email, 'reset'))) return;
       await sendPasswordReset({ to: user.email, resetUrl: url, user });
     },
   },
@@ -127,6 +148,7 @@ export const auth = betterAuth({
       });
     },
     sendVerificationEmail: async ({ user, url }) => {
+      if (!(await reserveMail(prisma, user.email, 'verification'))) return;
       const verify = new URL(url);
       const callback = new URL('/email-verified', FRONTEND_URL);
       const requested = new URL(verify.searchParams.get('callbackURL') || '/', FRONTEND_URL);

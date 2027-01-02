@@ -4,6 +4,7 @@ import { authenticatedUser, canResetPreviewAccounts } from './auth-helpers.ts';
 
 // Only the untouched user and single password credential created during sign-up.
 const emptySignup = {
+  suspendedAt: null,
   emailVerified: false,
   isAdmin: false,
   isAvsaMember: false,
