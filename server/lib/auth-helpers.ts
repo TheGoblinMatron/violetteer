@@ -110,3 +110,7 @@ export function canDeletePhoto(
   if (photo.source === 'USER' && photo.userId === user.id) return true;
   return false;
 }
+
+export function canManageAccess(actor: Pick<User, 'isAdmin' | 'emailVerified'>) {
+  return actor.isAdmin && actor.emailVerified;
+}

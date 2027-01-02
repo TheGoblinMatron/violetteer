@@ -100,6 +100,12 @@ Show usage in Settings and warn at 80% of either limit. Block uploads that would
 
 **Prototype for review.** Active catalog grants qualify for the higher tier, including ACC-009. Use decimal storage units. Avatar replacements share the minute limit. Budget 10 GB and 50,000 photos for archive uploads.
 
+### ACC-014 — Account abuse controls
+
+**Decided.** Limit failed password sign-ins by account and network. Limit verification and password reset messages per recipient and across the service. Keep responses generic when suppressing delivery. Limit authenticated application writes to 60 per minute for free accounts and 120 with full catalog access.
+
+Verified administrators can pause and resume new registrations without interrupting existing sign-ins. They can suspend and restore non-administrator accounts. Record each change with actor, time and affected account when applicable. Suspension revokes sessions and prevents new ones. Preserve personal records and require a fresh sign-in after restoration. See the [operating guide](../../storage-and-rate-limits.md).
+
 ## Legacy distinction
 
 The current system is a perpetual local catalog snapshot with time-limited updates. The proposed system is active/inactive service access: an expired user retains personal data but loses restricted catalog details. This difference must be disclosed clearly during transition.

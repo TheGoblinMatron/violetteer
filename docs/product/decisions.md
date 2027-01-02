@@ -44,6 +44,7 @@ Last reviewed: 2027-01-02
 | PD-038 | Decided | Group named collections in a gallery and keep Wishlist separate (COL-012). | A tab per collection crowds out navigation as a collection grows. A labeled New collection action distinguishes creating a group from adding plants. |
 | PD-039 | Decided | Summarize memberships on cultivar details and manage them in a searchable picker (COL-013). | Showing every collection obscures where a plant belongs. A single note editor makes clear that the note follows the personal plant across lists. |
 | PD-040 | Decided | Limit community photo bytes, counts and upload rates (ACC-013), and review submissions before publication (CAT-015). | Open registration creates storage and moderation risks. Separate limits protect processing capacity and preserve collector history through changes in paid access. |
+| PD-041 | Decided | Add account and mail controls (ACC-014), personal record ceilings (COL-014) and review limits (CAT-016). | Photo limits alone leave database growth, account abuse and outbound email costs unbounded. Reversible controls preserve collector history and let admins respond without deleting accounts. |
 
 ## Open decisions
 
