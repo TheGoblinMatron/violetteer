@@ -193,10 +193,7 @@ export default function PlantCatalog({
   };
 
   return (
-    <main
-      className={fullCatalog ? 'catalog browse-width' : 'catalog browse-width identity-only'}
-      aria-label="Browse plants"
-    >
+    <main className={fullCatalog ? 'catalog' : 'catalog identity-only'} aria-label="Browse plants">
       <form
         className="plant-search"
         role="search"

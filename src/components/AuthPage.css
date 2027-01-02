@@ -1,6 +1,5 @@
 .auth-page {
-  width: min(1120px, 90%);
-  margin: auto;
+  margin-block: auto;
   padding: 48px 0 8vh;
   display: grid;
   grid-template-columns: 54% minmax(0, 410px);
@@ -89,8 +88,8 @@
 }
 @media (max-width: 800px) {
   .auth-page {
-    grid-template-columns: 1fr;
-    max-width: 410px;
+    grid-template-columns: minmax(0, 410px);
+    justify-content: center;
     gap: 16px;
     padding: 16px 0 32px;
   }

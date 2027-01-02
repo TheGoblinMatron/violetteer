@@ -13,7 +13,6 @@ import { useState, useEffect, useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   useTheme,
-  Container,
   Typography,
   Box,
   Paper,
@@ -116,9 +115,9 @@ export default function AdminDashboard() {
   // Show loading while checking auth
   if (authLoading) {
     return (
-      <Container maxWidth="lg" sx={{ py: 4, textAlign: 'center' }}>
+      <Box sx={{ py: 4, textAlign: 'center' }}>
         <CircularProgress />
-      </Container>
+      </Box>
     );
   }
 
@@ -128,7 +127,7 @@ export default function AdminDashboard() {
   }
 
   return (
-    <Container maxWidth="lg" sx={{ py: 4 }}>
+    <Box sx={{ py: 4 }}>
       {/* Header */}
       <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 2, alignItems: 'center', mb: 3 }}>
         <Typography variant="h4" component="h1" sx={{ mr: 'auto' }}>
@@ -399,6 +398,6 @@ export default function AdminDashboard() {
           </Paper>
         </>
       ) : null}
-    </Container>
+    </Box>
   );
 }
