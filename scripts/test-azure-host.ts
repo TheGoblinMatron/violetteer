@@ -53,6 +53,12 @@ test('Azure preview protects the shell, deep links and API independently of app 
   }
   const home = await get(base + '/', { headers });
   assert.equal(home.status, 200);
+  assert.equal(home.headers.get('strict-transport-security'), 'max-age=31536000');
+  const policy = home.headers.get('content-security-policy') ?? '';
+  assert.match(policy, /default-src 'self';/);
+  assert.match(policy, /frame-ancestors 'none';/);
+  assert.match(policy, /object-src 'none';/);
+  assert.equal(home.headers.get('permissions-policy'), 'camera=(), microphone=(), geolocation=()');
   const html = await home.text();
   assert.match(html, /id="root"/);
   assert.equal(await (await get(base + '/plant/1', { headers })).text(), html);

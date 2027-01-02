@@ -38,6 +38,8 @@ Self-defined plants must not become globally searchable cultivars merely because
 
 **Decided direction.** Collections and wishlists require user-controlled visibility and should begin private. The initial visibility vocabulary remains open. Individual entries may be made more private than their parent list, and private notes must remain private regardless of list visibility.
 
+**Decided.** Public profile counts include only personal plants linked to published cultivars in public lists. Count each personal plant once in the profile total even when it appears in several public lists. Private lists, unidentified plants and unpublished cultivars contribute nothing to public counts.
+
 ### COL-007 — Notes and photos
 
 **Decided direction.** Notes and photos begin private. A user may eventually explicitly publish an individual item to a cultivar page without exposing the rest of the collection entry. Published contributions must remain clearly separate from official AVSA content and support attribution, moderation, reporting, editing, and withdrawal.

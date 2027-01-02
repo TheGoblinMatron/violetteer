@@ -37,7 +37,6 @@ import {
   CalendarMonth,
   LocalFlorist,
   Groups,
-  Badge,
   PhotoCamera,
   RateReview,
   FormatListBulleted,
@@ -287,16 +286,15 @@ export default function PublicProfilePage() {
           )}
 
           {/* Memberships */}
-          {(profile.isAvsaMember || profile.localClub || profile.otherAffiliation) && (
+          {(profile.selfReportedAvsaMember || profile.localClub || profile.otherAffiliation) && (
             <Paper sx={{ p: 3 }}>
               <Typography variant="h6" gutterBottom>
                 Memberships
               </Typography>
               <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-                {profile.isAvsaMember && (
+                {profile.selfReportedAvsaMember && (
                   <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                    <Badge fontSize="small" color="primary" />
-                    <Typography variant="body2">AVSA Member</Typography>
+                    <Typography variant="body2">AVSA member (self-reported)</Typography>
                   </Box>
                 )}
                 {profile.localClub && (
@@ -319,7 +317,7 @@ export default function PublicProfilePage() {
             !profile.socialInstagram &&
             !profile.socialFacebook &&
             !profile.socialTwitter &&
-            !profile.isAvsaMember &&
+            !profile.selfReportedAvsaMember &&
             !profile.localClub &&
             !profile.otherAffiliation && (
               <Paper sx={{ p: 3, textAlign: 'center' }}>
@@ -359,7 +357,7 @@ export default function PublicProfilePage() {
                 <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1.5 }}>
                   <Chip
                     icon={<LocalFlorist />}
-                    label={`Growing ${profile.stats.totalPlants} violet${profile.stats.totalPlants !== 1 ? 's' : ''}`}
+                    label={`${profile.stats.totalPlants} public violet${profile.stats.totalPlants !== 1 ? 's' : ''}`}
                     color="success"
                     variant="outlined"
                     sx={{ justifyContent: 'flex-start' }}
@@ -523,7 +521,7 @@ export default function PublicProfilePage() {
             <Box sx={{ display: 'flex', flexWrap: 'wrap', gap: 1 }}>
               <Chip
                 icon={<LocalFlorist />}
-                label={`Growing ${profile.stats.totalPlants} violet${profile.stats.totalPlants !== 1 ? 's' : ''}`}
+                label={`${profile.stats.totalPlants} public violet${profile.stats.totalPlants !== 1 ? 's' : ''}`}
                 color="success"
                 variant="outlined"
                 size="small"
@@ -601,16 +599,15 @@ export default function PublicProfilePage() {
         )}
 
         {/* Mobile: Memberships */}
-        {(profile.isAvsaMember || profile.localClub || profile.otherAffiliation) && (
+        {(profile.selfReportedAvsaMember || profile.localClub || profile.otherAffiliation) && (
           <Paper sx={{ p: 3, mb: 3 }}>
             <Typography variant="h6" gutterBottom>
               Memberships
             </Typography>
             <Box sx={{ display: 'flex', flexDirection: 'column', gap: 1 }}>
-              {profile.isAvsaMember && (
+              {profile.selfReportedAvsaMember && (
                 <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-                  <Badge fontSize="small" color="primary" />
-                  <Typography variant="body2">AVSA Member</Typography>
+                  <Typography variant="body2">AVSA member (self-reported)</Typography>
                 </Box>
               )}
               {profile.localClub && (

@@ -1,3 +1,4 @@
+import { profileLink } from '../../shared/profileLink.ts';
 import PhotoStorage from './PhotoStorage.tsx';
 import { useNotification } from '../design-system/useNotification.tsx';
 import StickyFormActions from './StickyFormActions.tsx';
@@ -59,6 +60,21 @@ function profileFields(profile: ReturnType<typeof useProfile>['profile']) {
   };
 }
 
+// Omit unchanged links so a hidden legacy address never blocks a privacy edit.
+function linkEdit(initial: string, value: string, message: string) {
+  const invalid = Boolean(value && !profileLink(value));
+  if (value === initial) {
+    return {
+      update: undefined,
+      error: false,
+      helperText: invalid
+        ? 'Hidden from your profile. Replace with an HTTPS address or clear this field.'
+        : undefined,
+    };
+  }
+  return { update: value, error: invalid, helperText: invalid ? message : undefined };
+}
+
 export default function SettingsPage() {
   const navigate = useNavigate();
   const { readOnly } = useAuth();
@@ -77,7 +93,14 @@ export default function SettingsPage() {
   const [checked, setChecked] = useState<{ username: string; available: boolean }>();
   const username = formData.username !== initial.username ? formData.username : '';
   const availability = username && checked?.username === username ? checked.available : undefined;
+  const website = linkEdit(initial.website, formData.website, 'Enter an HTTPS website address.');
+  const facebook = linkEdit(
+    initial.socialFacebook,
+    formData.socialFacebook,
+    'Enter an HTTPS Facebook address.',
+  );
   const invalidUsername = availability === false;
+  const saveDisabled = readOnly || invalidUsername || website.error || facebook.error;
 
   useEffect(() => {
     if (!username) return;
@@ -109,8 +132,12 @@ export default function SettingsPage() {
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
-    if (!dirty || saving || claiming || invalidUsername || readOnly) return;
-    const result = await updateProfile(formData);
+    if (!dirty || saving || claiming || saveDisabled) return;
+    const result = await updateProfile({
+      ...formData,
+      website: website.update,
+      socialFacebook: facebook.update,
+    });
     if (result) {
       setDraft(null);
       notify('Profile saved.');
@@ -135,7 +162,7 @@ export default function SettingsPage() {
   }
 
   const profileForm = profile && (
-    <form onSubmit={handleSubmit}>
+    <form noValidate onSubmit={handleSubmit}>
       <Box
         component="fieldset"
         disabled={saving || claiming || readOnly}
@@ -260,6 +287,8 @@ export default function SettingsPage() {
             placeholder="https://yourwebsite.com"
             margin="normal"
             type="url"
+            error={website.error}
+            helperText={website.helperText}
             slotProps={{
               input: {
                 startAdornment: (
@@ -299,6 +328,9 @@ export default function SettingsPage() {
           <TextField
             fullWidth
             label="Facebook"
+            type="url"
+            error={facebook.error}
+            helperText={facebook.helperText}
             value={formData.socialFacebook}
             onChange={handleChange('socialFacebook')}
             placeholder="https://facebook.com/yourprofile"
@@ -348,7 +380,7 @@ export default function SettingsPage() {
             color="text.secondary"
             sx={{ display: 'block', ml: 6, mt: -1, mb: 2 }}
           >
-            African Violet Society of America
+            Membership is self-reported. This does not verify membership or grant access.
           </Typography>
 
           <TextField
@@ -408,7 +440,7 @@ export default function SettingsPage() {
       <StickyFormActions
         dirty={dirty}
         saving={saving}
-        disabled={invalidUsername || readOnly}
+        disabled={saveDisabled}
         error={error ?? undefined}
         onCancel={() => navigate('/')}
         blocker={blocker}

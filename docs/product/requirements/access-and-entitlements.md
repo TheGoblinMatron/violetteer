@@ -85,6 +85,8 @@ Only a verified administrator in private preview may reset a disposable sign-up.
 
 ### ACC-012 — Profile edits
 
+**Decided.** Accept only HTTPS links for websites and Facebook profiles and suppress unsafe legacy links on public profiles. Identify grower-entered AVSA membership as self-reported. It grants no permissions or catalog access. Verification remains separate under ACC-004.
+
 **Decided.** Keep profile save and cancel actions visible within the profile form. Indicate unsaved changes, warn before leaving with them and preserve edits after a failed save. Saving establishes the new baseline for further edits. Avatar uploads, offline settings and access claims remain separate actions.
 
 ### ACC-013 — Personal photo storage

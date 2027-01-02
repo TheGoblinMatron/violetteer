@@ -1,6 +1,14 @@
 import { rateLimits } from '../shared/limits.ts';
 import type { Datasets } from '../shared/offline.ts';
-import type { Photo, PlantDetail, PlantList, UserPlant, ReviewItem, Pagination } from '../shared/api.ts';
+import type {
+  Photo,
+  PublicProfile,
+  PlantDetail,
+  PlantList,
+  UserPlant,
+  ReviewItem,
+  Pagination,
+} from '../shared/api.ts';
 import type { CultivarNames } from '../shared/cultivarNames.ts';
 import assert from 'node:assert/strict';
 import { writeFileSync } from 'node:fs';
@@ -788,6 +796,97 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
       );
     },
   );
+
+  await t.test(
+    'public profiles expose only public counts, self-reported membership and web links',
+    async () => {
+      const userId = 'claimant';
+      const path = '/users/claimant';
+      for (const website of [
+        'javascript:void(0)',
+        'data:text/plain,hello',
+        'ftp://example.org',
+        'http://example.org/',
+        '/relative',
+      ]) {
+        await request(userId, '/users/me', 400, 'PUT', { website });
+      }
+      for (const website of ['https://example.org/', '']) {
+        await request(userId, '/users/me', 200, 'PUT', { website });
+        assert.equal((await request<PublicProfile>(null, path)).website, website || null);
+      }
+      await request(userId, '/users/me', 400, 'PUT', { socialFacebook: 'http://facebook.com/test' });
+      const socialFacebook = 'https://facebook.com/test';
+      await request(userId, '/users/me', 200, 'PUT', { socialFacebook });
+      assert.equal((await request<PublicProfile>(null, path)).socialFacebook, socialFacebook);
+      await db.user.update({
+        where: { id: userId },
+        data: { website: 'http://example.org/legacy', socialFacebook: 'http://facebook.com/legacy' },
+      });
+      const wishlist = await db.list.findFirstOrThrow({ where: { userId, name: 'Wishlist' } });
+      const { id: catalogPlantId } = await db.plant.create({ data: { name: 'Published fixture' } });
+      const privatePlant = await db.userPlant.create({ data: { userId, catalogPlantId } });
+      await db.listPlant.create({ data: { listId: wishlist.id, userPlantId: privatePlant.id } });
+      assert.equal((await request<PublicProfile>(null, path)).stats.totalPlants, 0);
+      const visible = await db.userPlant.create({ data: { userId, catalogPlantId } });
+      const noid = await db.userPlant.create({ data: { userId, customName: 'Private' } });
+      const hidden = await db.plant.create({
+        data: { name: 'Unpublished fixture', contributionStatus: 'pending' },
+      });
+      const pending = await db.userPlant.create({ data: { userId, catalogPlantId: hidden.id } });
+      for (const name of ['First', 'Second']) {
+        const list = await db.list.create({ data: { userId, name, isPublic: true } });
+        await db.listPlant.createMany({
+          data: [visible, noid, pending].map(({ id }) => ({ listId: list.id, userPlantId: id })),
+        });
+      }
+      for (const viewer of [null, 'free', userId]) {
+        const profile = await request<PublicProfile>(viewer, path);
+        assert.equal(profile.website, null);
+        assert.equal(profile.socialFacebook, null);
+        assert.equal(profile.selfReportedAvsaMember, true);
+        assert.ok(!('isAvsaMember' in profile));
+        assert.equal(profile.stats.totalPlants, 1);
+        assert.deepEqual(
+          profile.lists.map((list) => list.plantCount),
+          [1, 1],
+        );
+      }
+      await request(userId, '/users/me', 200, 'PUT', { profileIsPublic: false });
+      await request(null, path, 404);
+      await request('free', path, 404);
+      await request(userId, path);
+    },
+  );
+
+  await t.test('internal query errors stay out of profile and statistics responses', async (t) => {
+    const fail = () => {
+      throw new Error('private database details');
+    };
+    // Prisma delegates expose methods through a proxy without method descriptors.
+    const { findUnique } = db.user;
+    const { findMany } = db.tag;
+    t.after(() => {
+      db.user.findUnique = findUnique;
+      db.tag.findMany = findMany;
+    });
+    db.user.findUnique = fail;
+    db.tag.findMany = fail;
+    for (const path of ['/users/check-username/fixture', '/users/fixture', '/admin/stats']) {
+      const actor = path === '/admin/stats' ? 'admin' : null;
+      assert.deepEqual(await request(actor, path, 500), { error: 'Request failed' });
+    }
+  });
+
+  await t.test('security headers cover even unauthenticated error responses', async () => {
+    const response = await fetch(base + '/users/me');
+    assert.equal(response.status, 401);
+    assert.equal(response.headers.get('x-frame-options'), 'DENY');
+    assert.equal(response.headers.get('x-content-type-options'), 'nosniff');
+    assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
+    assert.equal(response.headers.get('x-powered-by'), null);
+    assert.match(response.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
+  });
 
   await t.test('session rate limits do not block password or passkey sign-in', async () => {
     let response: Response | undefined;
