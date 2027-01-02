@@ -5,7 +5,13 @@ import { createRequire } from 'node:module';
 import assert from 'node:assert/strict';
 
 // Use a separately installed Playwright and its matching browser binaries.
-export async function checkBrowser(app: express.Express, url: string, password: string, server: Server) {
+export async function checkBrowser(
+  app: express.Express,
+  url: string,
+  password: string,
+  server: Server,
+  collectionId: number,
+) {
   const engine = process.env.OFFLINE_BROWSER!;
   assert.ok(['chromium', 'firefox', 'webkit'].includes(engine));
   const playwright = createRequire(import.meta.url)('playwright-core');
@@ -232,7 +238,7 @@ export async function checkBrowser(app: express.Express, url: string, password: 
     await page.getByRole('button', { name: /Available offline/ }).waitFor();
     await visitOffline('/plant/1');
     await page.getByText('Test Violet', { exact: false }).first().waitFor();
-    await visitOffline('/list/1');
+    await visitOffline('/list/' + collectionId);
     await page.getByText('my history', { exact: false }).first().waitFor();
     if (engine === 'chromium') {
       await page.getByRole('button', { name: 'Offline · Available offline' }).click();

@@ -111,6 +111,15 @@ test(
     assert.equal((await post(reset, { email, userId }, admin, 'https://other.invalid')).status, 403);
     assert.equal((await post(reset, { email }, admin)).status, 422);
     assert.deepEqual(await (await post(inspect, { email }, admin)).json(), { userId });
+    const wishlist = await prisma.list.findUniqueOrThrow({
+      where: { userId_name: { userId, name: 'Wishlist' } },
+    });
+    await prisma.list.update({ where: { id: wishlist.id }, data: { description: null } });
+    assert.equal((await remove()).status, 422);
+    await prisma.list.update({
+      where: { id: wishlist.id },
+      data: { description: wishlist.description, updatedAt: wishlist.updatedAt },
+    });
     // Every destructive request must recheck state after the inspection.
     for (const flag of ['emailVerified', 'isAdmin', 'isAvsaMember']) {
       await prisma.user.update({ where: { email }, data: { [flag]: true } });

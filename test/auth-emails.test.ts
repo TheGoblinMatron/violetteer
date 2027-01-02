@@ -59,6 +59,14 @@ test(
     const callbackURL = emailCallback('email-verified', new URL('/register' + query, origin));
     const signup = await post('/sign-up/email', { name: 'Rose', email, password, callbackURL });
     assert.ok(signup.ok);
+    const lists = () =>
+      prisma.list.findMany({
+        where: { user: { email } },
+        select: { name: true, isPublic: true },
+        orderBy: { name: 'asc' },
+      });
+    const wishlist = { name: 'Wishlist', isPublic: false };
+    assert.deepEqual(await lists(), [wishlist]);
     const signIn = await post('/sign-in/email', { email, password });
     assert.equal(signIn.status, 403);
     assert.equal((await signIn.json()).code, 'EMAIL_NOT_VERIFIED');
@@ -76,6 +84,8 @@ test(
     const verified = await followEmail();
     assert.equal(verified.location.pathname, '/email-verified');
     assert.ok(verified.response.headers.has('set-cookie'));
+    assert.deepEqual(await lists(), [{ name: 'My Collection', isPublic: false }, wishlist]);
+    await prisma.list.deleteMany({ where: { user: { email }, name: 'My Collection' } });
     assert.ok((await post('/sign-in/email', { email, password })).ok);
 
     await resend(email);
@@ -93,5 +103,6 @@ test(
     assert.ok(!(await post('/reset-password', { token, newPassword: password })).ok);
     assert.equal((await post('/sign-in/email', { email, password })).status, 401);
     assert.ok((await post('/sign-in/email', { email, password: newPassword })).ok);
+    assert.deepEqual(await lists(), [wishlist]);
   },
 );

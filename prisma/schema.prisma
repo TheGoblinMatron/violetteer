@@ -190,6 +190,7 @@ model Plant {
   nameReviews           GrowerNameReview[]
 }
 
+// PostgreSQL triggers in 20270102000000_protect_wishlist create and protect each user’s Wishlist.
 model List {
   publicId String @unique @default(dbgenerated("gen_random_uuid()")) @db.Uuid
   id          Int      @id @default(autoincrement())

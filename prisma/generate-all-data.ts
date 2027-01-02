@@ -56,7 +56,6 @@ async function clearData() {
   await prisma.review.deleteMany();
   await prisma.plantPhoto.deleteMany();
   await prisma.listPlant.deleteMany();
-  await prisma.list.deleteMany();
   await prisma.plant.deleteMany();
 
   // Delete auth-related tables
@@ -113,15 +112,8 @@ async function seedFoundation() {
     },
   });
 
-  const wishlistList = await prisma.list.create({
-    data: {
-      userId: demoUser.id,
-      name: 'Wishlist',
-      description: 'Plants I want to acquire',
-      color: '#2196f3',
-      isDefault: true,
-      isPublic: false,
-    },
+  const wishlistList = await prisma.list.findUniqueOrThrow({
+    where: { userId_name: { userId: demoUser.id, name: 'Wishlist' } },
   });
 
   // Create 20 demo plants with real Cloudinary images
@@ -951,10 +943,6 @@ async function generateTestUsers() {
     // Create their lists
     const collection = await prisma.list.create({
       data: { userId: user.id, name: 'My Collection', isDefault: true },
-    });
-
-    await prisma.list.create({
-      data: { userId: user.id, name: 'Wishlist', isDefault: true },
     });
 
     // Add plants based on probability distribution
