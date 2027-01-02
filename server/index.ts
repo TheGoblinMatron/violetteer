@@ -23,8 +23,9 @@ import { prisma } from './lib/prisma.ts';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './lib/auth.ts';
 import { requireAuth, optionalAuth, requireAdmin, requireCatalogEditor } from './middleware/auth.ts';
-import { approvePhoto, photoUsage, PhotoLimitError } from './lib/photoLimits.ts';
-import { authenticatedUser, canCurateArchive, canSetCoverPhoto } from './lib/auth-helpers.ts';
+import { PhotoLimitError } from './lib/photoLimits.ts';
+import { registerPhotoRoutes } from './lib/photoRoutes.ts';
+import { authenticatedUser, canCurateArchive } from './lib/auth-helpers.ts';
 import {
   catalogPhotos,
   catalogReadSelect,
@@ -46,7 +47,6 @@ import {
   useLocalMedia,
   uploadAvatar,
 } from './lib/media.ts';
-import { addPlantPhoto, removePlantPhoto } from './lib/plantPhotos.ts';
 import multer from 'multer';
 
 type ReviewInput = Pick<Review, 'content'> & Partial<Pick<Review, 'userName' | 'rating' | 'title'>>;
@@ -125,6 +125,8 @@ const validateText: express.RequestHandler = (req, res, next) => {
       : ['description', 'bio', 'attributionNote'].includes(key)
         ? textLimits.description
         : textLimits.short;
+    if (req.is('multipart/form-data') && typeof value !== 'string')
+      return res.status(400).json({ error: 'Expected one value per field.' });
     if (typeof value === 'string' && value.length > limit)
       return res.status(400).json({ error: `${key} must be at most ${limit} characters.` });
     if (value && typeof value === 'object' && 'set' in value)
@@ -138,6 +140,10 @@ registerPreviewAccounts(app, prisma, requireAdmin, () => {
 });
 registerNameReviewRoutes(app, prisma, requireAdmin);
 registerSync(app, prisma, requireAuth);
+registerPhotoRoutes(app, prisma, {
+  personal: [requireAuth, allowUpload, limit.uploadAttempts, upload.single('photo'), validateText],
+  archive: [...requireAdmin, allowUpload, upload.single('photo'), validateText],
+});
 
 if (useLocalMedia) {
   app.get('/api/local-avatars/:userId/:version.webp', requireAuth, async (req, res) => {
@@ -372,32 +378,24 @@ app.post(
   upload.single('avatar'),
   async (req, res) => {
     const userId = authenticatedUser(req).id;
-    try {
-      if (!req.file) {
-        return res.status(400).json({ error: 'No image file provided' });
-      }
 
-      const imageUrl = await uploadAvatar(req.file.buffer, userId);
-
-      // Update user's image URL in database
-      const user = await prisma.user.update({
-        where: { id: userId },
-        data: { image: imageUrl },
-        select: {
-          id: true,
-          image: true,
-        },
-      });
-
-      res.json({ image: user.image });
-    } catch (error) {
-      if (error instanceof InvalidImageError)
-        return res.status(422).json({
-          error: `Choose a JPEG, PNG or WebP image under ${photoLimits.maxPixels / 1_000_000} megapixels.`,
-        });
-      console.error('Avatar upload error:', error);
-      res.status(500).json({ error: 'Failed to upload avatar' });
+    if (!req.file) {
+      return res.status(400).json({ error: 'No image file provided' });
     }
+
+    const imageUrl = await uploadAvatar(req.file.buffer, userId);
+
+    // Update user's image URL in database
+    const user = await prisma.user.update({
+      where: { id: userId },
+      data: { image: imageUrl },
+      select: {
+        id: true,
+        image: true,
+      },
+    });
+
+    res.json({ image: user.image });
   },
 );
 
@@ -1119,236 +1117,6 @@ app.delete('/api/user-plants/:id', requireAuth, async (req, res) => {
   }
 });
 
-// ===== PLANT PHOTOS =====
-
-const contributionSelect = {
-  id: true,
-  imageUrl: true,
-  thumbnailUrl: true,
-  pending: true,
-  caption: true,
-  plant: { select: { name: true } },
-} as const;
-app.get('/api/users/me/photos', requireAuth, async (req, res) => {
-  const userId = authenticatedUser(req).id;
-  const usage = await photoUsage(prisma, { source: 'USER', userId });
-  const photos = await prisma.plantPhoto.findMany({
-    where: { source: 'USER', userId, plant: publishedPlant },
-    select: contributionSelect,
-    orderBy: { id: 'desc' },
-  });
-  res.json({ usage, photos });
-});
-app.get('/api/admin/photos/pending', ...requireAdmin, async (req, res) => {
-  const photos = await prisma.plantPhoto.findMany({
-    where: { source: 'USER', pending: true, plant: publishedPlant },
-    select: contributionSelect,
-    orderBy: { id: 'asc' },
-    take: 50,
-  });
-  const usage = await photoUsage(prisma, { source: 'ARCHIVE', userId: authenticatedUser(req).id });
-  res.json({ photos, usage });
-});
-app.post('/api/admin/photos/:id/approve', ...requireAdmin, async (req, res) => {
-  const id = Number(req.params.id);
-  if (!Number.isSafeInteger(id) || id <= 0 || !(await approvePhoto(prisma, id)))
-    return res.status(404).json({ error: 'Submission unavailable.' });
-  res.json({ id });
-});
-
-// GET photos for a plant
-app.get('/api/plants/:plantId/photos', requireAuth, async (req, res) => {
-  const fullCatalog = req.fullCatalog === true;
-  try {
-    const photos = catalogPhotos(fullCatalog);
-    const rows = await prisma.plantPhoto.findMany({
-      ...photos,
-      where: { ...photos.where, plantId: parseInt(String(req.params.plantId)), plant: publishedPlant },
-    });
-    res.json(galleryFor(authenticatedUser(req), rows));
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
-});
-
-// An arbitrary URL cannot establish community provenance for a catalog asset.
-app.post('/api/plants/:plantId/photos', requireAuth, (req, res) => {
-  res.status(410).json({ error: 'Use the photo upload endpoint' });
-});
-
-/**
- * UPLOAD photo for a plant
- *
- * Accepts multipart form data with an image file.
- * Creates main (up to 1600px) and thumbnail (300x300) versions.
- * Uploads to object storage and creates PlantPhoto record.
- */
-app.post(
-  '/api/plants/:plantId/photos/upload',
-  requireAuth,
-  allowUpload,
-  limit.uploadAttempts,
-  upload.single('photo'),
-  validateText,
-  async (req, res) => {
-    try {
-      const plantId = Number(req.params.plantId);
-      if (!Number.isSafeInteger(plantId) || plantId <= 0)
-        return res.status(400).json({ error: 'Invalid plant ID' });
-
-      if (!req.file) {
-        return res.status(400).json({ error: 'No image file provided' });
-      }
-
-      // Defense in depth: client also gates submit, but trust nothing from client.
-      // Boolean parsed from multipart form data may arrive as string 'true'.
-      const affirmed = req.body.affirmedOwnWork === true || req.body.affirmedOwnWork === 'true';
-      if (!affirmed) {
-        return res.status(400).json({ error: 'You must affirm this is your own photo to upload.' });
-      }
-
-      if (req.body.caption != null && typeof req.body.caption !== 'string')
-        return res.status(400).json({ error: 'Invalid caption' });
-      const actor = authenticatedUser(req);
-      const photo = await addPlantPhoto(prisma, req.file.buffer, {
-        plantId,
-        userId: actor.id,
-        source: 'USER',
-        caption: req.body.caption || null,
-      });
-      if (!photo) return res.status(404).json({ error: 'Plant not found' });
-      res.json({ ...galleryFor(actor, [photo])[0], pending: true });
-    } catch (error) {
-      if (error instanceof PhotoLimitError) return res.status(error.status).json({ error: error.message });
-      if (error instanceof InvalidImageError) {
-        return res.status(422).json({
-          error: `Try a JPEG, PNG or WebP photo under ${photoLimits.maxPixels / 1_000_000} megapixels.`,
-        });
-      }
-      console.error('Photo upload error:', error);
-      res.status(500).json({ error: 'Failed to upload photo' });
-    }
-  },
-);
-
-/**
- * UPLOAD an archive photo (admin only).
- *
- * Used for historical / permissioned photos where the photographer is not
- * the uploader. Requires photographerName + attributionNote (free text).
- */
-app.post(
-  '/api/admin/photos/archive',
-  ...requireAdmin,
-  allowUpload,
-  upload.single('photo'),
-  validateText,
-  async (req, res) => {
-    try {
-      if (!req.file) {
-        return res.status(400).json({ error: 'No image file provided' });
-      }
-      const {
-        plantId,
-        photographerName,
-        attributionNote,
-        caption,
-      }: {
-        plantId?: string;
-        photographerName?: string;
-        attributionNote?: string;
-        caption?: string;
-      } = req.body;
-      if (
-        typeof plantId !== 'string' ||
-        !Number.isSafeInteger(Number(plantId)) ||
-        Number(plantId) <= 0 ||
-        Number(plantId) > 2147483647
-      )
-        return res.status(400).json({ error: 'plantId is required' });
-      if (typeof photographerName !== 'string' || !photographerName.trim()) {
-        return res.status(400).json({ error: 'photographerName is required for archive uploads' });
-      }
-      if (typeof attributionNote !== 'string' || !attributionNote.trim()) {
-        return res.status(400).json({ error: 'attributionNote is required for archive uploads' });
-      }
-
-      const photo = await addPlantPhoto(prisma, req.file.buffer, {
-        plantId: Number(plantId),
-        userId: authenticatedUser(req).id,
-        source: 'ARCHIVE',
-        caption: caption || null,
-        photographerName: photographerName.trim(),
-        attributionNote: attributionNote.trim(),
-      });
-      if (!photo) return res.status(404).json({ error: 'Plant not found' });
-      // Archive curation alone does not grant access to official photos.
-      res.json(req.fullCatalog ? galleryFor(authenticatedUser(req), [photo])[0] : { id: photo.id });
-    } catch (error) {
-      if (error instanceof PhotoLimitError) return res.status(error.status).json({ error: error.message });
-      if (error instanceof InvalidImageError) {
-        return res.status(422).json({
-          error: `Try a JPEG, PNG or WebP photo under ${photoLimits.maxPixels / 1_000_000} megapixels.`,
-        });
-      }
-      console.error('Archive photo upload error:', error);
-      res.status(500).json({ error: 'Failed to upload archive photo' });
-    }
-  },
-);
-
-/**
- * Set the primary (cover) photo for a plant.
- * Body: { photoId }
- */
-app.patch('/api/plants/:id/primary-photo', requireAuth, async (req, res) => {
-  try {
-    const plantId = parseInt(String(req.params.id));
-    const { photoId }: { photoId?: string | number } = req.body;
-    if (!photoId) return res.status(400).json({ error: 'photoId is required' });
-
-    const plant = await prisma.plant.findUnique({ where: { id: plantId } });
-    if (!plant) return res.status(404).json({ error: 'Plant not found' });
-
-    if (!canSetCoverPhoto(authenticatedUser(req), plant)) {
-      return res.status(403).json({ error: 'Forbidden' });
-    }
-
-    // Confirm the photo belongs to this plant
-    const photo = await prisma.plantPhoto.findUnique({
-      where: { id: parseInt(String(photoId)), pending: false },
-      select: { id: true, plantId: true },
-    });
-    if (!photo || photo.plantId !== plantId) {
-      return res.status(400).json({ error: 'Photo does not belong to this plant' });
-    }
-
-    const updated = await prisma.plant.update({
-      where: { id: plantId },
-      data: { primaryPhotoId: parseInt(String(photoId)) },
-      select: { id: true },
-    });
-    res.json(updated);
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
-});
-
-// DELETE photo
-app.delete('/api/photos/:id', requireAuth, async (req, res) => {
-  try {
-    const photoId = Number(req.params.id);
-    if (!Number.isSafeInteger(photoId) || photoId <= 0)
-      return res.status(400).json({ error: 'Invalid photo ID' });
-    const result = await removePlantPhoto(prisma, authenticatedUser(req), photoId);
-    if (result === 'missing') return res.status(404).json({ error: 'Photo not found' });
-    if (result === 'forbidden') return res.status(403).json({ error: 'Forbidden' });
-    res.json({ message: 'Photo deleted' });
-  } catch {
-    res.status(500).json({ error: 'Request failed' });
-  }
-});
-
 // ===== REVIEWS =====
 
 // GET reviews for a plant
@@ -1607,8 +1375,11 @@ if (hosted) {
 const handleError: express.ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
   if (error.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Image too large' });
+  if (error instanceof PhotoLimitError) return res.status(error.status).json({ error: error.message });
   if (error instanceof InvalidImageError)
-    return res.status(422).json({ error: 'Choose a JPEG, PNG or WebP image.' });
+    return res.status(422).json({
+      error: `Choose a JPEG, PNG or WebP image under ${photoLimits.maxPixels / 1_000_000} megapixels.`,
+    });
   if (error instanceof multer.MulterError) return res.status(400).json({ error: 'Invalid upload fields.' });
   if (error.code === 'P2025') return res.status(404).json({ error: 'Record not found' });
   res.status(error.status || 500).json({ error: 'Request failed' });

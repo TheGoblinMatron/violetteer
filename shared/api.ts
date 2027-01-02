@@ -168,6 +168,7 @@ export interface ReviewResult {
 }
 
 export interface PhotoInventory {
+  unavailable?: { id: number; uploadedAt: string }[];
   usage: {
     bytes: number;
     maxBytes: number;

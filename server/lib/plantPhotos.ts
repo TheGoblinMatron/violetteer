@@ -1,9 +1,9 @@
-import { chargePhoto, checkUpload } from './photoLimits.ts';
+import { chargePhoto, checkUpload, checkCapacity } from './photoLimits.ts';
 import { randomUUID } from 'node:crypto';
 import type { PlantPhoto, PrismaClient } from '@prisma/client';
 import { canDeletePhoto } from './auth-helpers.ts';
 import { catalogPhotos, publishedPlant } from './catalog.ts';
-import { deletePhotoFiles, uploadImageVersions } from './media.ts';
+import { deletePhotoFiles, prepareImageVersions, uploadImageVersions } from './media.ts';
 
 type Contribution = { plantId: number; userId: string; caption: string | null } & (
   { source: 'USER' } | { source: 'ARCHIVE'; photographerName: string; attributionNote: string }
@@ -33,9 +33,11 @@ export async function addPlantPhoto(db: PrismaClient, image: Buffer, input: Cont
   const where = { id: plantId, ...publishedPlant };
   if (!(await db.plant.findUnique({ where, select: { id: true } }))) return null;
 
-  await checkUpload(db, input);
+  const { usage } = await checkUpload(db, input);
   const prefix = source === 'USER' ? 'user-photos' : 'archive-photos';
-  const urls = await uploadImageVersions(image, `${prefix}/${plantId}/${randomUUID()}`);
+  const versions = await prepareImageVersions(image);
+  checkCapacity(usage, versions.storedBytes);
+  const urls = await uploadImageVersions(versions, `${prefix}/${plantId}/${randomUUID()}`);
   const data = {
     ...input,
     pending: source === 'USER',
@@ -79,4 +81,24 @@ export async function removePlantPhoto(
   await removeUnsharedFiles(db, photo, id);
   await db.plantPhoto.delete({ where: photo });
   return 'deleted';
+}
+
+export async function approvePhoto(db: PrismaClient, id: number) {
+  return db.$transaction(async (tx) => {
+    const photo = await tx.plantPhoto.findFirst({
+      where: { id, pending: true, source: 'USER', plant: publishedPlant },
+      select: { plantId: true },
+    });
+    if (!photo) return false;
+    const updated = await tx.plantPhoto.updateMany({
+      where: { id, pending: true },
+      data: { pending: false },
+    });
+    if (!updated.count) return false;
+    await tx.plant.updateMany({
+      where: { id: photo.plantId, primaryPhotoId: null },
+      data: { primaryPhotoId: id },
+    });
+    return true;
+  });
 }

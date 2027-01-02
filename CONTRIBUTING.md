@@ -86,10 +86,6 @@ If the primary checkout has no `.env`, setup warns and skips the copy. After cre
 
 For a shared local demo database, keep synthetic catalog images in `demo-photos.local/` at the primary checkout root. Setup links this optional directory into each worktree without replacing existing files. Vite serves these files at `/demo-photos.local/` during development without requiring sign-in. Use only non-sensitive test images here. Git ignores the directory and the production build excludes it.
 
-### Photo storage
+## Storage and rate limits
 
-Edit [shared/limits.ts](shared/limits.ts) to tune request rates, upload quotas, text limits and client pacing. [Rate middleware](server/middleware/rateLimits.ts) applies the request counters. [Photo enforcement](server/lib/photoLimits.ts) checks stored bytes and rolling submission counts. Use the normal migration process before starting the updated server. Existing verified accounts use their creation date as an estimate of verification time. Older photos with unknown sizes reserve 5 MiB each. In an authorized environment with the matching database and media store, run `node server/measure-photo-storage.ts` for a read-only inventory. After confirming both targets and obtaining explicit write approval, add `--apply` to save measured sizes. Missing or unmanaged files retain the estimate. The hosted store requires production mode and the app's managed identity.
-
-The short upload and registration counters are per server process. The hosted configuration trusts one proxy hop. Verify the ingress appends the client IP before opening registration. Daily usage and storage checks share PostgreSQL across processes.
-
-The Azure template sends hourly usage alerts to the existing budget contacts. Initial thresholds are 20 GB stored, 1 GB inbound, 5 GB outbound and 900 CPU seconds for the whole web app. Investigate growth before adjusting thresholds in [main.bicep](deploy/azure/main.bicep). The existing `DISABLE_UPLOADS=true` switch pauses uploads while preserving reads and deletion.
+Edit [shared/limits.ts](shared/limits.ts) to tune application limits. See the [storage and rate limit guide](docs/storage-and-rate-limits.md) for counter scopes, moderation, rollout, measuring older files, incident response and verification.

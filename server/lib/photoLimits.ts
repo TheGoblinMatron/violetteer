@@ -1,6 +1,5 @@
 import { photoLimits, rateLimits } from '../../shared/limits.ts';
-import { publishedPlant } from './catalog.ts';
-import type { Prisma, PrismaClient } from '@prisma/client';
+import type { Prisma } from '@prisma/client';
 import { catalogAccess } from './auth-helpers.ts';
 
 const submissions = rateLimits.photoSubmissions;
@@ -44,7 +43,7 @@ export async function photoUsage(db: Prisma.TransactionClient, store: Store) {
   };
 }
 
-function checkCapacity(usage: Awaited<ReturnType<typeof photoUsage>>, incoming: number) {
+export function checkCapacity(usage: Awaited<ReturnType<typeof photoUsage>>, incoming: number) {
   if (usage.full || usage.bytes + incoming > usage.maxBytes)
     throw new PhotoLimitError('Photo storage limit reached. Remove photos or choose a smaller image.');
 }
@@ -56,14 +55,15 @@ export async function chargePhoto(tx: Prisma.TransactionClient, store: Store, by
   const key = archive ? 'archive' : 'photos:' + store.userId;
   await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtextextended(${key}, 0))`;
   const uploads = await checkUpload(tx, store, bytes);
-  if (uploads) await tx.user.update({ where: { id: store.userId }, data: { photoUploads: uploads } });
+  if (uploads.recent)
+    await tx.user.update({ where: { id: store.userId }, data: { photoUploads: uploads.recent } });
 }
 
 // Preflight before encoding and check again under the transaction lock.
 export async function checkUpload(tx: Prisma.TransactionClient, store: Store, bytes = 0) {
   const usage = await photoUsage(tx, store);
   checkCapacity(usage, bytes);
-  if (store.source === 'ARCHIVE') return;
+  if (store.source === 'ARCHIVE') return { usage };
   const account = await tx.user.findUniqueOrThrow({
     where: { id: store.userId },
     select: { verifiedAt: true, photoUploads: true },
@@ -80,25 +80,5 @@ export async function checkUpload(tx: Prisma.TransactionClient, store: Store, by
   }
   if (usage.daily !== null && recent.length >= usage.daily)
     throw new PhotoLimitError('Daily photo limit reached. Try again later.', 429);
-  return [...recent, now];
-}
-
-export async function approvePhoto(db: PrismaClient, id: number) {
-  return db.$transaction(async (tx) => {
-    const photo = await tx.plantPhoto.findFirst({
-      where: { id, pending: true, source: 'USER', plant: publishedPlant },
-      select: { plantId: true },
-    });
-    if (!photo) return false;
-    const updated = await tx.plantPhoto.updateMany({
-      where: { id, pending: true },
-      data: { pending: false },
-    });
-    if (!updated.count) return false;
-    await tx.plant.updateMany({
-      where: { id: photo.plantId, primaryPhotoId: null },
-      data: { primaryPhotoId: id },
-    });
-    return true;
-  });
+  return { usage, recent: [...recent, now] };
 }

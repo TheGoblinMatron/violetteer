@@ -1,3 +1,4 @@
+import { photoLimits } from '../shared/limits.ts';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
 import { randomUUID } from 'node:crypto';
@@ -46,6 +47,7 @@ test(
     const { prisma } = await import('../server/lib/prisma.ts');
     const { localAvatarPath, localPhotoPath, measurePhoto } = await import('../server/lib/media.ts');
     assert.ok(localAvatarPath('owner').startsWith(home + '/'));
+    let verified = true;
     let actor = 'owner';
     let isAdmin = false;
     let full = false;
@@ -59,7 +61,9 @@ test(
       },
     });
     t.mock.method(auth.api, 'getSession', async () =>
-      actor ? { user: { id: actor, isAdmin, emailVerified: true }, session: {}, catalog: { full } } : null,
+      actor
+        ? { user: { id: actor, isAdmin, emailVerified: verified }, session: {}, catalog: { full } }
+        : null,
     );
     const server = app.listen(0, '127.0.0.1');
     t.after(async () => {
@@ -106,7 +110,21 @@ test(
       assert.deepEqual(await gallery(), []);
       isAdmin = true;
       assert.equal((await fetch(base + urls[0])).status, 200);
-      assert.equal((await approve()).status, 200);
+      const queue = async () => (await fetch(base + '/api/admin/photos/pending')).json();
+      assert.equal((await queue()).photos.length, 1);
+      const cover = await fetch(base + '/api/plants/' + plant.id + '/primary-photo', {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ photoId: photo.id }),
+      });
+      assert.equal(cover.status, 400);
+      const decisions = await Promise.all([approve(), approve()]);
+      assert.deepEqual(decisions.map((d) => d.status).sort(), [200, 404]);
+      assert.equal((await queue()).photos.length, 0);
+      assert.equal(
+        (await prisma.plant.findUniqueOrThrow({ where: { id: plant.id } })).primaryPhotoId,
+        photo.id,
+      );
       isAdmin = false;
       assert.equal((await gallery()).length, 1);
       for (const [index, url] of urls.entries()) {
@@ -124,6 +142,10 @@ test(
       actor = 'owner';
       for (const url of urls) assert.equal((await fetch(base + url)).status, 404);
       assert.equal((await post()).status, 404);
+      const hidden = await inventory();
+      assert.equal(hidden.photos.length, 0);
+      assert.deepEqual(hidden.unavailable, [{ id: photo.id, uploadedAt: photo.uploadedAt }]);
+      assert.equal(hidden.usage.photos, 1);
       for (const file of files) assert.ok((await stat(file)).isFile());
       assert.equal((await remove(photo.id)).status, 200);
       for (const file of files) await assert.rejects(stat(file), { code: 'ENOENT' });
@@ -134,6 +156,14 @@ test(
       const shared = await prisma.plantPhoto.create({
         data: { plantId: plant.id, source: 'USER', userId: actor, imageUrl: next.thumbnailUrl },
       });
+      const inventoryRun = (...args: string[]) =>
+        execFileSync(process.execPath, ['server/measure-photo-storage.ts', ...args], { encoding: 'utf8' });
+      assert.equal((await inventory()).usage.unmeasured, 1);
+      assert.match(inventoryRun(), /updated: 0/);
+      assert.equal((await inventory()).usage.unmeasured, 1);
+      assert.match(inventoryRun('--apply'), /updated: 1/);
+      assert.equal((await inventory()).usage.unmeasured, 0);
+      assert.match(inventoryRun('--apply'), /updated: 0/);
       assert.equal((await remove(next.id)).status, 200);
       assert.equal((await fetch(base + next.thumbnailUrl)).status, 200);
       assert.equal((await remove(shared.id)).status, 200);
@@ -264,6 +294,42 @@ test(
       }
       isAdmin = false;
       full = false;
+    });
+    await t.test('verification, upload pause, exact file boundary and shared attempt limit', async () => {
+      actor = 'boundary';
+      await prisma.user.create({
+        data: { id: actor, email: 'boundary@example.invalid', emailVerified: true },
+      });
+      const plant = await prisma.plant.create({ data: { name: 'Boundary violet' } });
+      const form = new FormData();
+      const submit = () =>
+        fetch(base + '/api/plants/' + plant.id + '/photos/upload', { method: 'POST', body: form });
+      verified = false;
+      assert.equal((await submit()).status, 403);
+      verified = true;
+      process.env.DISABLE_UPLOADS = 'true';
+      assert.equal((await submit()).status, 503);
+      process.env.DISABLE_UPLOADS = 'false';
+      const png = await sharp({ create: { width: 20, height: 20, channels: 3, background: 'red' } })
+        .png()
+        .toBuffer();
+      const file = (size: number) =>
+        new Blob([new Uint8Array(png), new Uint8Array(size - png.length)], { type: 'image/png' });
+      form.set('affirmedOwnWork', 'true');
+      form.set('photo', file(photoLimits.uploadBytes + 1), 'large.png');
+      assert.equal((await submit()).status, 413);
+      form.set('photo', file(photoLimits.uploadBytes), 'exact.png');
+      assert.equal((await submit()).status, 200);
+      form.set('photo', file(png.length), 'test.png');
+      form.set('caption', 'a'.repeat(501));
+      assert.equal((await submit()).status, 400);
+      form.append('caption', 'duplicate');
+      assert.equal((await submit()).status, 400);
+      form.set('caption', 'a'.repeat(500));
+      assert.equal((await submit()).status, 200);
+      assert.equal((await fetch(base + '/api/users/me/avatar', { method: 'POST' })).status, 429);
+      const account = await prisma.user.findUniqueOrThrow({ where: { id: actor } });
+      assert.equal(account.photoUploads.length, 2);
     });
     actor = 'avatar-owner';
     await prisma.user.create({

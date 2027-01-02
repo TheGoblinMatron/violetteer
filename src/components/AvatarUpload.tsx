@@ -64,7 +64,7 @@ export default function AvatarUpload({
     }
 
     if (file.size > photoLimits.uploadBytes) {
-      setError(`Image must be less than ${uploadSizeMB}MB`);
+      setError(`Image must be ${uploadSizeMB} MB or less`);
       return;
     }
 

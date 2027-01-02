@@ -85,9 +85,21 @@ export default function PhotoStorage({ review = false }: { review?: boolean }) {
               Includes thumbnails and submissions awaiting review. Your avatar is separate.
             </Typography>
           )}
+          {inventory.unavailable?.map((photo) => (
+            <Box key={photo.id} sx={{ mt: 2 }}>
+              <Typography>
+                Listing unavailable · Uploaded {new Date(photo.uploadedAt).toLocaleDateString()}
+              </Typography>
+              <DeletePhoto id={photo.id} preview={null} onDeleted={reload} />
+            </Box>
+          ))}
           {inventory.photos.length === 0 ? (
             <Typography sx={{ mt: 1 }}>
-              {review ? 'No photos awaiting review.' : 'No community photos yet.'}
+              {review
+                ? 'No photos awaiting review.'
+                : inventory.unavailable?.length
+                  ? 'No photos on current listings.'
+                  : 'No community photos yet.'}
             </Typography>
           ) : (
             <details style={{ marginTop: 12 }}>

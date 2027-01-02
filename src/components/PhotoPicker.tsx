@@ -32,10 +32,10 @@ export default function PhotoPicker({
           event.target.value = '';
           if (!next) return;
           const valid = next.size && ['image/jpeg', 'image/png', 'image/webp'].includes(next.type);
-          if (!valid || next.size >= photoLimits.uploadBytes) {
+          if (!valid || next.size > photoLimits.uploadBytes) {
             onChange(null);
             return onError(
-              valid ? `Choose a photo smaller than ${uploadSizeMB} MB.` : 'Choose a JPEG, PNG or WebP image.',
+              valid ? `Choose a photo of ${uploadSizeMB} MB or less.` : 'Choose a JPEG, PNG or WebP image.',
             );
           }
           onError('');
@@ -122,7 +122,7 @@ export function PhotoFrame({
         )}
       </Button>
       <Typography id={hint} variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
-        {compact && !file && <>{label} · </>}1024 × 768 px recommended · Under {uploadSizeMB} MB
+        {compact && !file && <>{label} · </>}1024 × 768 px recommended · Max {uploadSizeMB} MB
       </Typography>
     </Box>
   );
