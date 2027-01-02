@@ -30,7 +30,7 @@ import { AuthContext, useAuthValue } from './useAuth.ts';
  */
 export function AuthProvider({ children }: React.PropsWithChildren) {
   const { isPending, blocked, forbidden, scope, value } = useAuthValue();
-  const error = !value.offline.signedOut && value.error;
+  const error = value.error;
   if (error && isAzureSite(location) && [401, 403].includes(error.status))
     return (
       <main role="alert" style={{ maxWidth: '30rem', margin: '10vh auto', padding: '1.5rem' }}>

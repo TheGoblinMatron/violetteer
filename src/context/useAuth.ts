@@ -101,7 +101,7 @@ export function useAuthValue() {
     async function finishLogout() {
       try {
         const result = await signOut();
-        if (!result.error) {
+        if (result.data?.success === true) {
           await refresh();
           if (!cancelled) allowLogin();
           return;

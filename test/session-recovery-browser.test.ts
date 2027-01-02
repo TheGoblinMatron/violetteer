@@ -25,6 +25,11 @@ test('session recovery', { skip: !engine }, async (t) => {
     if (status === 429) res.set('Retry-After', '2');
     res.status(status).json(status === 200 ? session : { message: 'Unavailable' });
   });
+  let acknowledgeLogout = false;
+  app.post('/api/auth/sign-out', (_req, res) => {
+    if (acknowledgeLogout) guest = true;
+    res.json({ success: acknowledgeLogout });
+  });
   app.get('/api/auth/passkey/list-user-passkeys', (_req, res) => res.json([]));
   app.get('/api/users/me', (_req, res) => res.json({ displayName: 'Grower' }));
   app.put('/api/users/me', (_req, res) => {
@@ -159,6 +164,23 @@ test('session recovery', { skip: !engine }, async (t) => {
     await retry.click();
     await page.getByText('Connection restored.').waitFor();
     assert.equal(await email.inputValue(), 'guest@example.invalid');
+    guest = false;
+  });
+  await t.test('HTTP success alone cannot clear a pending logout', async () => {
+    session.session.expiresAt = new Date(Date.now() + 3600000);
+    await page.goto(origin + '/settings');
+    await profile.waitFor();
+    const logout = page.waitForResponse(origin + '/api/auth/sign-out');
+    await page.getByRole('button', { name: 'Account menu' }).click();
+    await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+    await logout;
+    await page.getByRole('link', { name: 'Create a free account' }).waitFor();
+    const nextAttempt = page.waitForResponse(origin + '/api/auth/sign-out');
+    await nextAttempt;
+    assert.equal(await page.evaluate(() => localStorage.getItem('violetteer:logout')), 'pending');
+    assert.equal(await profile.count(), 0);
+    acknowledgeLogout = true;
+    await page.waitForFunction(() => !localStorage.getItem('violetteer:logout'));
     guest = false;
   });
   await t.test('a hidden tab stops polling and coalesces simultaneous resume signals', async () => {
