@@ -179,7 +179,7 @@ async function backfillCreditsFromAvmlDb(counts: Counts, path: string) {
 
     // PhotoID format: <RecNum><letter>, e.g., "10003b" — no separator.
     // Violetteer's stored image URLs use a different shape:
-    //   https://violetteer-images.sfo3.cdn.digitaloceanspaces.com/catalog/<RecNum>-<letter>-main.webp
+    //   https://legacy.example.invalid/catalog/<RecNum>-<letter>-main.webp
     // So we parse PhotoID into its parts and match the URL fragment.
     const m = PhotoID.match(/^(\d+)([a-z])$/);
     if (!m) {

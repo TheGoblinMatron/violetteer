@@ -1,4 +1,9 @@
 **
+!vite.config.ts
+!index.html
+!src/**
+!public/**
+!scripts/check-package.ts
 !package.json
 !package-lock.json
 !.npmrc
@@ -16,3 +21,5 @@
 !shared/*.ts
 
 **/[Pp][Oo][Ww][Ee][Rr].[Dd][Aa][Tt]*
+!deploy/grants.sql
+!deploy/migrate.mjs

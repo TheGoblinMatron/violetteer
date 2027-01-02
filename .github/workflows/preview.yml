@@ -1,4 +1,4 @@
-name: Preview delivery
+name: Verify Violetteer
 
 on:
   pull_request:
@@ -6,6 +6,11 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      digest:
+        description: 'Promote the staging sha256 digest for main to production. Leave blank to verify only.'
+        type: string
+        required: false
 
 permissions:
   contents: read
@@ -23,6 +28,7 @@ jobs:
       - name: Check out the exact revision of this public repository
         run: |
           git init -q
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
           git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
           git checkout --detach FETCH_HEAD
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
@@ -45,6 +51,7 @@ jobs:
         if: matrix.check == 'quality'
         run: |
           npm run lint
+          bash deploy/azure/test-release.sh
           npm run format:check
       - name: Smoke test npm run dev before Prisma setup
         if: matrix.check == 'tests'
@@ -83,36 +90,44 @@ jobs:
       - name: Exercise account boundaries and disposable database migrations
         if: matrix.check == 'tests'
         run: CATALOG_ROUTE_TESTS=1 npm test
-      - name: Typecheck, build the frontend and validate the Worker
+      - name: Build and test the Azure preview locally
         if: matrix.check == 'build'
         run: |
-          npm run build:worker
+          npm run build
+          node scripts/test-azure-host.ts
           if grep -rl 'localhost:3001' dist; then exit 1; fi
-          sh -n deploy/publish-worker.sh
-          WRANGLER_SEND_METRICS=false ./deploy/cloudflare/node_modules/.bin/wrangler deploy --dry-run --outdir .deploy/worker
 
-  promote:
-    if: github.event_name != 'pull_request' && github.ref == 'refs/heads/main'
+  release:
     needs: verify
-    permissions:
-      contents: write
+    if: >-
+      github.repository == 'TheGoblinMatron/violetteer' &&
+      github.ref == 'refs/heads/main' &&
+      ((github.event_name == 'push' && vars.STAGING_ENABLED == 'true') ||
+      (github.event_name == 'workflow_dispatch' && inputs.digest != '' && vars.PRODUCTION_ENABLED == 'true'))
+    environment: ${{ github.event_name == 'push' && 'staging' || 'production' }}
+    concurrency:
+      group: violetteer-${{ github.event_name == 'push' && 'staging' || 'production' }}
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
-    timeout-minutes: 3
-    concurrency: violetteer-preview
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
     steps:
-      - name: Advance the hosts' source branch only for a verified main tip
-        env:
-          GH_TOKEN: ${{ github.token }}
+      - name: Check out the verified revision
         run: |
-          refs="repos/$GITHUB_REPOSITORY/git"
-          if [ "$(gh api "$refs/ref/heads/main" --jq .object.sha)" != "$GITHUB_SHA" ]; then
-            echo 'A newer main revision is already in review. Skipping.'
-            exit 0
-          fi
-          if gh api "$refs/ref/heads/preview" --silent 2>/dev/null; then
-            gh api --method PATCH "$refs/refs/heads/preview" -f sha="$GITHUB_SHA" -F force=false --silent
-          else
-            gh api --method POST "$refs/refs" -f ref=refs/heads/preview -f sha="$GITHUB_SHA" --silent
-          fi
-          test "$(gh api "$refs/ref/heads/preview" --jq .object.sha)" = "$GITHUB_SHA"
-          echo "Promoted \`$GITHUB_SHA\` to preview. Check both providers for rollout status." >> "$GITHUB_STEP_SUMMARY"
+          git init -q
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Migrate and release
+        env:
+          STAGE: ${{ github.event_name == 'push' && 'staging' || 'production' }}
+          DIGEST: ${{ inputs.digest }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          SITE: ${{ vars.SITE }}
+          REGISTRY: ${{ vars.REGISTRY }}
+        run: bash deploy/azure/release.sh

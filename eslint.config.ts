@@ -6,7 +6,7 @@ import reactRefresh from 'eslint-plugin-react-refresh';
 import { defineConfig, globalIgnores } from 'eslint/config';
 
 export default defineConfig([
-  globalIgnores(['dist', '.deploy/', '.wrangler/']),
+  globalIgnores(['dist', '.deploy/']),
   {
     files: ['**/*.{ts,tsx}'],
     extends: [
@@ -31,7 +31,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.{ts,tsx}', 'deploy/worker.ts'],
+    files: ['src/**/*.{ts,tsx}'],
     languageOptions: { globals: globals.browser },
   },
   {

@@ -2,7 +2,7 @@ import type { Datasets } from '../shared/offline.ts';
 import type { Photo, PlantDetail, PlantList, UserPlant, ReviewItem, Pagination } from '../shared/api.ts';
 import type { CultivarNames } from '../shared/cultivarNames.ts';
 import assert from 'node:assert/strict';
-import { readFileSync, writeFileSync } from 'node:fs';
+import { writeFileSync } from 'node:fs';
 import { isolatedDatabase } from './isolated-database.ts';
 import { randomUUID } from 'node:crypto';
 import { once } from 'node:events';
@@ -10,10 +10,10 @@ import { createServer } from 'node:http';
 import { join } from 'node:path';
 import process from 'node:process';
 import test from 'node:test';
-import { DeleteObjectCommand, PutObjectCommand, S3Client } from '@aws-sdk/client-s3';
+
 import { hashPassword } from 'better-auth/crypto';
 import sharp from 'sharp';
-import worker from '../deploy/worker.ts';
+import { blobs } from '../server/lib/blob.ts';
 import { catalogAccess } from '../server/lib/auth-helpers.ts';
 import { sessionDeadline } from '../src/lib/catalog-session.ts';
 import { catalogSelect } from '../server/lib/catalog.ts';
@@ -72,14 +72,9 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     BETTER_AUTH_URL: origin,
     FRONTEND_URL: origin,
     RESEND_API_KEY: '',
-    DO_SPACES_BUCKET: '',
-    R2_BUCKET: 'test-preview',
-    R2_ACCOUNT_ID: 'b'.repeat(32),
-    R2_ACCESS_KEY_ID: 'fake',
-    R2_SECRET_ACCESS_KEY: 'fake',
+    NODE_ENV: 'test',
+    AZURE_STORAGE_ACCOUNT: 'fixture',
     DISABLE_UPLOADS: 'false',
-    DO_SPACES_REGION: 'test',
-    DO_SPACES_ENDPOINT: 'example.invalid',
   });
   const { prisma: db } = await import('../server/lib/prisma.ts');
   const { app } = await import('../server/index.ts');
@@ -175,67 +170,38 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
   }
   await db.plant.update({ where: { id: 1 }, data: { primaryPhotoId: 1 } });
 
-  await t.test(
-    'a private avatar survives the Worker round trip only for its owner until deletion',
-    async (t) => {
-      const config: { r2_buckets: { bucket_name: string; binding: string }[] } = JSON.parse(
-        readFileSync(new URL('../wrangler.json', import.meta.url), 'utf8'),
-      );
-      const bucket = config.r2_buckets.find((b) => b.bucket_name === 'violetteer-preview');
-      assert.ok(bucket);
-      const objects = new Map<string, { body: Uint8Array<ArrayBuffer> }>();
-      t.mock.method(S3Client.prototype, 'send', async (command: PutObjectCommand | DeleteObjectCommand) => {
-        const { Bucket, Key } = command.input;
-        assert.ok(Key);
-        assert.equal(Bucket, 'test-preview');
-        if (command instanceof PutObjectCommand) {
-          assert.ok(command.input.Body instanceof Uint8Array);
-          objects.set(Key, { body: new Uint8Array(command.input.Body) });
-        } else if (command instanceof DeleteObjectCommand) objects.delete(Key);
-        else assert.fail('Unexpected storage operation');
-      });
-      const get = t.mock.fn(async (key: string) => objects.get(key));
-      const env = { API_ORIGIN: 'https://test.ondigitalocean.app', [bucket.binding]: { get } };
-      const localFetch = globalThis.fetch;
-      t.mock.method(globalThis, 'fetch', (target: URL, init: RequestInit) =>
-        localFetch(new URL(target.pathname, base), { ...init, duplex: 'half' } as RequestInit),
-      );
-      function viaWorker(actor: string, path: string, method = 'GET', body?: BodyInit) {
-        return worker.fetch(
-          new Request(new URL(path, process.env.FRONTEND_URL), {
-            method,
-            body,
-            headers: { 'Cf-Access-Jwt-Assertion': 'test', cookie: cookies[actor] || '' },
-          }),
-          env,
-        );
-      }
-
-      await db.user.update({ where: { id: 'free' }, data: { profileIsPublic: false } });
-      const image = await sharp({ create: { width: 40, height: 30, channels: 3, background: 'purple' } })
-        .png()
-        .toBuffer();
-      const form = new FormData();
-      form.append('avatar', new Blob([new Uint8Array(image)], { type: 'image/png' }), 'test.png');
-      const endpoint = '/api/users/me/avatar';
-      const upload = await viaWorker('free', endpoint, 'POST', form);
-      assert.equal(upload.status, 200);
-      const path = (await upload.json()).image;
-      assert.equal(path, '/api/media/avatars/free.webp');
-      assert.equal((await viaWorker('visitor', path)).status, 401);
-      assert.equal((await viaWorker('paid', path)).status, 404);
-      assert.equal(get.mock.callCount(), 0);
-      const photo = await viaWorker('free', path);
-      assert.equal(photo.status, 200);
-      assert.equal(photo.headers.get('cache-control'), 'private, no-store');
-      const { format, width, height } = await sharp(await photo.arrayBuffer()).metadata();
-      assert.deepEqual([format, width, height], ['webp', 200, 200]);
-      assert.equal((await viaWorker('free', endpoint, 'DELETE')).status, 200);
-      assert.equal(objects.size, 0);
-      assert.equal((await viaWorker('free', path)).status, 404);
-      assert.equal(get.mock.callCount(), 1);
-    },
-  );
+  await t.test('only the owner can read a private avatar until deletion', async (t) => {
+    const objects = new Map<string, Buffer>();
+    t.mock.method(blobs, 'put', async (key: string, body: Buffer) => objects.set(key, body));
+    t.mock.method(blobs, 'remove', async (key: string) => objects.delete(key));
+    const get = t.mock.method(blobs, 'read', async (key: string) => objects.get(key));
+    function viaApi(actor: string, path: string, method = 'GET', body?: BodyInit) {
+      return fetch(origin + path, { method, body, headers: { cookie: cookies[actor] || '' } });
+    }
+    await db.user.update({ where: { id: 'free' }, data: { profileIsPublic: false } });
+    const image = await sharp({ create: { width: 40, height: 30, channels: 3, background: 'purple' } })
+      .png()
+      .toBuffer();
+    const form = new FormData();
+    form.append('avatar', new Blob([new Uint8Array(image)], { type: 'image/png' }), 'test.png');
+    const endpoint = '/api/users/me/avatar';
+    const upload = await viaApi('free', endpoint, 'POST', form);
+    assert.equal(upload.status, 200);
+    const path = (await upload.json()).image;
+    assert.equal(path, '/api/media/avatars/free.webp');
+    assert.equal((await viaApi('visitor', path)).status, 401);
+    assert.equal((await viaApi('paid', path)).status, 404);
+    assert.equal(get.mock.callCount(), 0);
+    const photo = await viaApi('free', path);
+    assert.equal(photo.status, 200);
+    assert.equal(photo.headers.get('cache-control'), 'private, no-store');
+    const { format, width, height } = await sharp(await photo.arrayBuffer()).metadata();
+    assert.deepEqual([format, width, height], ['webp', 200, 200]);
+    assert.equal((await viaApi('free', endpoint, 'DELETE')).status, 200);
+    assert.equal(objects.size, 0);
+    assert.equal((await viaApi('free', path)).status, 404);
+    assert.equal(get.mock.callCount(), 1);
+  });
 
   await t.test(
     'offline snapshots check permissions before validators and track publication changes',
@@ -280,7 +246,8 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     },
   );
 
-  await t.test('private image reads enforce the current account grant for both sizes', async () => {
+  await t.test('private image reads enforce the current account grant for both sizes', async (t) => {
+    const read = t.mock.method(blobs, 'read', async (key: string) => Buffer.from(key));
     const baseKey = 'archive-photos/1/abc';
     const imageUrl = '/api/media/' + baseKey + '-main.webp';
     const thumbnailUrl = '/api/media/' + baseKey + '-thumb.webp';
@@ -291,13 +258,11 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
       const url = new URL(path, base);
       for (const actor of ['free', 'expired', 'admin', 'paid']) {
         const response = await fetch(url, { headers: { cookie: cookies[actor] } });
-        assert.equal(response.status, actor === 'paid' ? 204 : 404);
-        assert.equal(
-          response.headers.get('x-violetteer-media'),
-          actor === 'paid' ? path.slice('/api/media/'.length) : null,
-        );
+        assert.equal(response.status, actor === 'paid' ? 200 : 404);
+        if (actor === 'paid') assert.equal(await response.text(), path.slice('/api/media/'.length));
       }
     }
+    assert.equal(read.mock.callCount(), 2);
     await db.plantPhoto.delete({ where: { id: photo.id } });
   });
 
@@ -411,16 +376,12 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
       const plant = await db.plant.create({ data: { name: 'Photo deletion fixture' } });
       const deleted: string[] = [];
       let failMain = true;
-      t.mock.method(S3Client.prototype, 'send', async (command: DeleteObjectCommand) => {
-        assert.ok(command instanceof DeleteObjectCommand);
-        assert.equal(command.input.Bucket, 'test-preview');
-        const key = command.input.Key;
-        assert.ok(key);
+      t.mock.method(blobs, 'remove', async (key: string) => {
         if (key.endsWith('-main.webp') && failMain) {
           failMain = false;
           throw new Error('Simulated storage outage');
         }
-        if (deleted.includes(key)) throw Object.assign(new Error('Already deleted'), { name: 'NoSuchKey' });
+        if (deleted.includes(key)) return;
         deleted.push(key);
       });
       for (const source of ['USER', 'ARCHIVE']) {

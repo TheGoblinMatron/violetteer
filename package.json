@@ -11,8 +11,6 @@
     "server": "nodemon --ext ts,json --exec node --env-file=.env server/index.ts",
     "typecheck": "prisma generate && tsc --noEmit",
     "build": "npm run typecheck && vite build && node scripts/check-package.ts dist",
-    "build:worker": "npm --prefix deploy/cloudflare ci --ignore-scripts --no-audit --no-fund && npm run build",
-    "deploy:worker": "node scripts/check-package.ts dist && sh deploy/publish-worker.sh",
     "test": "prisma generate && node --test \"test/**/*.test.ts\" scripts/test-auth-helpers.ts",
     "lint": "eslint . --max-warnings=0",
     "format": "prettier --write .",
@@ -25,11 +23,9 @@
     "generate-test-data": "node prisma/generate-test-data.ts",
     "generate-test-users": "node prisma/generate-test-users.ts",
     "recalculate-popularity": "node prisma/recalculate-popularity.ts",
-    "upload-catalog-photos": "node --env-file=.env prisma/upload-catalog-photos.ts",
-    "migrate-photos": "node --env-file=.env prisma/migrate-to-spaces.ts"
+    "azure:check": "sh deploy/azure/check.sh"
   },
   "dependencies": {
-    "@aws-sdk/client-s3": "^3.1199.0",
     "@emotion/react": "^11.14.0",
     "@emotion/styled": "^11.14.1",
     "@mui/icons-material": "^9.6.0",
@@ -68,7 +64,7 @@
     "eslint-plugin-react-refresh": "^0.5.8",
     "globals": "^17.15.1",
     "jiti": "2.7.0",
-    "nodemon": "^3.1.15",
+    "nodemon": "^3.1.14",
     "prettier": "3.10.3",
     "typescript": "5.9.3",
     "typescript-eslint": "8.77.0",
@@ -83,6 +79,16 @@
     },
     "prisma": {
       "mysql2": "3.27.0"
+    },
+    "nodemon": {
+      "minimatch": "^11.0.1"
+    }
+  },
+  "devEngines": {
+    "packageManager": {
+      "name": "npm",
+      "version": ">=11.10.0",
+      "onFail": "error"
     }
   }
 }
