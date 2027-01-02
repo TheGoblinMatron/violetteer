@@ -10,11 +10,12 @@ export GITHUB_STEP_SUMMARY=/dev/null
 export DIGEST=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
 export FIXTURE_DIGEST=$DIGEST STAGING_SITE=violet-staging
 export STAGE=production GITHUB_EVENT_NAME=workflow_dispatch
-export log_file
+export log_file cleanup_log
+cleanup_log=$(mktemp)
 log_file=$(mktemp)
 export GITHUB_OUTPUT
 GITHUB_OUTPUT=$(mktemp)
-trap 'rm -f "$log_file" "$GITHUB_OUTPUT"' EXIT
+trap 'rm -f "$cleanup_log" "$log_file" "$GITHUB_OUTPUT"' EXIT
 docker() {
   case "$1" in
     build|tag) [[ $GITHUB_EVENT_NAME == push ]] ;;
@@ -43,10 +44,13 @@ az() {
     "account show"*) echo test ;;
     "acr repository show"*) echo "${PASSED-$FIXTURE_DIGEST}" ;;
     *-migrate/config/web*ipSecurityRestrictionsDefaultAction*) echo "${DEFAULT_ACTION:-Deny}" ;;
-    *-migrate*publicNetworkAccess*) ;;
+    *-migrate*publicNetworkAccess*Disabled*) record_cleanup disable ;;
+    *-migrate*publicNetworkAccess*Enabled*) echo enabled >> "$cleanup_log" ;;
     *-migrate/config/web*)
-      [[ $* == *"$FIXTURE_DIGEST"* && $* == *"node deploy/migrate.mts"* ]] || return 1 ;;
-    *-migrate/stop*|*-migrate/start*) ;;
+      [[ $* == *"$FIXTURE_DIGEST"* && $* == *"node deploy/migrate.mts"* ]] || return 1
+      if [[ $* == *'node deploy/migrate.mts"'* ]]; then record_cleanup idle; fi ;;
+    *-migrate/stop*) record_cleanup stop ;;
+    *-migrate/start*) ;;
     "storage blob list"*)
       local prefix
       prefix="$*"
@@ -63,8 +67,18 @@ az() {
     *) return 1 ;;
   esac
 }
-export -f sh docker git sleep curl az
+record_cleanup() {
+  grep -qx enabled "$cleanup_log" || return 0
+  if [[ ${FAIL_ONCE:-} == "$1" ]] && ! grep -qx "$1" "$cleanup_log"; then
+    echo "$1" >> "$cleanup_log"
+    return 1
+  fi
+  echo "$1" >> "$cleanup_log"
+  [[ ${FAIL_CLEANUP:-} != "$1" ]]
+}
+export -f sh docker git sleep curl az record_cleanup
 run() {
+  : > "$cleanup_log"
   : > "$log_file"
   : > "$GITHUB_OUTPUT"
   env "$@" bash deploy/azure/release.sh >/dev/null
@@ -91,6 +105,18 @@ for failure in SERVED=other CODE=302; do
   if run "$failure"; then exit 1; fi
   [[ $(wc -l < "$log_file") -eq 2 ]] || exit 1
   tail -1 "$log_file" | grep -q previous
+done
+# A failed cleanup operation must not cancel the remaining safeguards or release the site.
+for operation in disable stop idle; do
+  run FAIL_ONCE="$operation"
+  [[ $(grep -cx "$operation" "$cleanup_log") -eq 2 ]]
+  if run JOB=Failed FAIL_ONCE="$operation"; then exit 1; fi
+  [[ ! -s $log_file ]]
+  if run FAIL_CLEANUP="$operation"; then exit 1; fi
+  [[ ! -s $log_file ]]
+  for required in disable stop idle; do
+    grep -qx "$required" "$cleanup_log" || { echo "Skipped $required after $operation failed"; exit 1; }
+  done
 done
 run STAGE=staging GITHUB_EVENT_NAME=push DIGEST=
 tail -1 "$log_file" | grep -q "passed-$GITHUB_SHA"
