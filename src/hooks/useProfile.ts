@@ -92,15 +92,18 @@ export function useProfile() {
    * @param {string} username - Username to check
    * @returns {Object} { available: boolean, reason?: string }
    */
-  const checkUsername = async (username: string): Promise<{ available: boolean; reason?: string }> => {
-    try {
-      const response = await fetch(`${API_URL}/users/check-username/${username}`);
-      return await response.json();
-    } catch (err) {
-      console.error('Error checking username:', err);
-      return { available: false, reason: 'Error checking availability' };
-    }
-  };
+  const checkUsername = useCallback(
+    async (username: string): Promise<{ available: boolean; reason?: string }> => {
+      try {
+        const response = await fetch(`${API_URL}/users/check-username/${username}`);
+        return await response.json();
+      } catch (err) {
+        console.error('Error checking username:', err);
+        return { available: false, reason: 'Error checking availability' };
+      }
+    },
+    [],
+  );
 
   /**
    * Fetch a public profile by username

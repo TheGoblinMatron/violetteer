@@ -42,7 +42,7 @@ import PreviewAccountReset from './PreviewAccountReset.tsx';
 import { useAuth } from '../context/useAuth.ts';
 
 export default function AdminDashboard() {
-  const { isAdmin, isAuthenticated, canResetPreviewAccounts, loading: authLoading } = useAuth();
+  const { isAdmin, canResetPreviewAccounts, loading: authLoading } = useAuth();
   const navigate = useNavigate();
   const { palette } = useTheme();
   const tooltipProps = {
@@ -63,10 +63,10 @@ export default function AdminDashboard() {
 
   // Redirect non-admins
   useEffect(() => {
-    if (!authLoading && (!isAuthenticated || !isAdmin)) {
+    if (!authLoading && !isAdmin) {
       navigate('/');
     }
-  }, [authLoading, isAuthenticated, isAdmin, navigate]);
+  }, [authLoading, isAdmin, navigate]);
 
   const fetchStats = useCallback(async () => {
     return fetch('/api/admin/stats', {

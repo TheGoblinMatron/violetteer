@@ -1,5 +1,15 @@
 type Destination = { pathname: string; search: string; hash: string };
 
+export function isAuthPage(pathname: string) {
+  return /^\/(login|register|forgot-password|reset-password|email-verified)\/*$/i.test(pathname);
+}
+
+// The landing page and the signed-in catalog share the root path.
+export function isCatalogLink(search: string) {
+  const params = new URLSearchParams(search);
+  return ['q', 'tags', 'sort', 'photos', 'page'].some((key) => params.has(key));
+}
+
 // Keep the catalog query intact. Only app routes can supply a return path.
 export function authLink(page: 'login' | 'register' | 'forgot-password', location: Destination) {
   const { pathname, search, hash } = location;
@@ -17,12 +27,15 @@ export function afterAuth({ search, hash }: Pick<Destination, 'search' | 'hash'>
   const fallback = '/' + (params.size ? '?' + params : '') + hash;
   if (!/^\/(?!\/)/.test(target) || /[\\\r\n\t]/.test(target)) return fallback;
   const url = new URL(target, 'https://local.invalid');
-  if (
-    !/^\/(?:plant\/\d+|list\/(?:new|\d+(?:\/edit)?)|user\/[^/]+|settings|admin(?:\/name-reviews)?)?\/?$/.test(
-      url.pathname,
-    ) ||
-    url.pathname.startsWith('//')
-  )
+  // Accept future app paths without a second route registry. Check the normalized
+  // path as well, since dot segments and URL encoding can hide a second slash.
+  let path: string;
+  try {
+    path = decodeURIComponent(url.pathname);
+  } catch {
+    return fallback;
+  }
+  if (path.startsWith('//') || /[\\\r\n\t]/.test(path) || isAuthPage(path) || /^\/api(?:\/|$)/i.test(path))
     return fallback;
   params.forEach((value, key) => url.searchParams.append(key, value));
   return url.pathname + url.search + (hash || url.hash);

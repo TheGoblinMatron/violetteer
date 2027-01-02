@@ -1,3 +1,5 @@
+import StickyFormActions from './StickyFormActions.tsx';
+import { fieldsChanged, useUnsavedChanges } from '../hooks/useUnsavedChanges.ts';
 import { OfflineSettings } from './OfflineAccess.tsx';
 /**
  * SettingsPage - User profile settings
@@ -6,7 +8,7 @@ import { OfflineSettings } from './OfflineAccess.tsx';
  * social links, and privacy settings.
  */
 
-import { useState, useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   Container,
@@ -15,8 +17,6 @@ import {
   TextField,
   Button,
   Box,
-  Avatar,
-  Divider,
   Switch,
   FormControlLabel,
   Alert,
@@ -60,33 +60,33 @@ function profileFields(profile: ReturnType<typeof useProfile>['profile']) {
 
 export default function SettingsPage() {
   const navigate = useNavigate();
-  const { isAuthenticated, readOnly } = useAuth();
+  const { readOnly } = useAuth();
   const { profile, loading, error, saving, updateProfile, checkUsername, refetch } = useProfile();
 
-  const [formData, setFormData] = useState(() => profileFields(profile));
+  const initial = profileFields(profile);
+  const [draft, setDraft] = useState<typeof initial | null>(null);
+  const formData = draft ?? initial;
+  const dirty = !!profile && fieldsChanged(initial, formData);
+  const { blocker } = useUnsavedChanges(dirty && !readOnly);
 
-  // Username validation
-  const [usernameStatus, setUsernameStatus] = useState<{ checking: boolean; available: boolean | null }>({
-    checking: false,
-    available: null,
-  });
-  const [usernameTimeout, setUsernameTimeout] = useState<ReturnType<typeof setTimeout> | null>(null);
-
-  // Success message
   const [showSuccess, setShowSuccess] = useState(false);
+  const [checked, setChecked] = useState<{ username: string; available: boolean }>();
+  const username = formData.username !== initial.username ? formData.username : '';
+  const availability = username && checked?.username === username ? checked.available : undefined;
+  const invalidUsername = availability === false;
 
-  // Redirect if not authenticated
   useEffect(() => {
-    if (!loading && !isAuthenticated) {
-      navigate('/');
-    }
-  }, [isAuthenticated, loading, navigate]);
-
-  const [previousProfile, setPreviousProfile] = useState(profile);
-  if (profile !== previousProfile) {
-    setPreviousProfile(profile);
-    if (profile) setFormData(profileFields(profile));
-  }
+    if (!username) return;
+    let current = true;
+    const timer = setTimeout(async () => {
+      const { available } = await checkUsername(username);
+      if (current) setChecked({ username, available });
+    }, 500);
+    return () => {
+      current = false;
+      clearTimeout(timer);
+    };
+  }, [username, checkUsername]);
 
   // Handle input changes
   const handleChange =
@@ -95,42 +95,25 @@ export default function SettingsPage() {
         event.target.type === 'checkbox' && 'checked' in event.target
           ? event.target.checked
           : event.target.value;
-      setFormData((prev) => ({ ...prev, [field]: value }));
-
-      // Special handling for username - check availability
-      if (field === 'username') {
-        const username = event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '');
-        setFormData((prev) => ({ ...prev, username }));
-
-        // Debounce username check
-        if (usernameTimeout) clearTimeout(usernameTimeout);
-
-        if (username && username !== profile?.username) {
-          setUsernameStatus({ checking: true, available: null });
-          const timeout = setTimeout(async () => {
-            const result = await checkUsername(username);
-            setUsernameStatus({ checking: false, available: result.available });
-          }, 500);
-          setUsernameTimeout(timeout);
-        } else if (username === profile?.username) {
-          setUsernameStatus({ checking: false, available: true });
-        } else {
-          setUsernameStatus({ checking: false, available: null });
-        }
-      }
+      setDraft({
+        ...formData,
+        [field]: field === 'username' ? event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') : value,
+      });
     };
 
   // Handle form submission
   const handleSubmit = async (e: React.FormEvent<HTMLFormElement>) => {
     e.preventDefault();
 
+    if (!dirty || saving || invalidUsername || readOnly) return;
     const result = await updateProfile(formData);
     if (result) {
+      setDraft(null);
       setShowSuccess(true);
     }
   };
 
-  if (readOnly && isAuthenticated) {
+  if (readOnly) {
     return (
       <Container maxWidth="sm" sx={{ py: 4 }}>
         <OfflineSettings />
@@ -138,7 +121,7 @@ export default function SettingsPage() {
       </Container>
     );
   }
-  if (loading) {
+  if (loading && !profile) {
     return (
       <Container maxWidth="sm" sx={{ py: 4, textAlign: 'center' }}>
         <CircularProgress />
@@ -146,26 +129,27 @@ export default function SettingsPage() {
     );
   }
 
-  return (
-    <Container maxWidth="sm" sx={{ py: 4 }}>
-      <Typography variant="h4" gutterBottom>
-        Settings
-      </Typography>
-
-      {isAuthenticated && <OfflineSettings />}
-      {error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
-          {error}
-        </Alert>
-      )}
-
-      <FirstClassAccess />
-      <form onSubmit={handleSubmit}>
+  const profileForm = profile && (
+    <form onSubmit={handleSubmit}>
+      <Box component="fieldset" disabled={saving} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
         {/* Profile Section */}
         <Paper sx={{ p: 3, mb: 3 }}>
-          <Typography variant="h6" gutterBottom>
-            Profile
-          </Typography>
+          <Box
+            sx={{
+              display: 'flex',
+              justifyContent: 'space-between',
+              alignItems: 'center',
+              flexWrap: 'wrap',
+              mb: 1,
+            }}
+          >
+            <Typography variant="h6">Profile</Typography>
+            {profile.username && (
+              <Button type="button" onClick={() => navigate(`/user/${profile.username}`)}>
+                View Profile
+              </Button>
+            )}
+          </Box>
 
           {/* Avatar Upload */}
           <Box sx={{ mb: 3 }}>
@@ -200,27 +184,30 @@ export default function SettingsPage() {
           <TextField
             fullWidth
             label="Username"
+            error={invalidUsername}
             value={formData.username}
             onChange={handleChange('username')}
             placeholder="your_username"
             margin="normal"
             helperText={
-              formData.username
-                ? `Your profile URL: /user/${formData.username}`
-                : 'Choose a unique username for your profile URL'
+              invalidUsername
+                ? 'Choose an available username.'
+                : formData.username
+                  ? `Your profile URL: /user/${formData.username}`
+                  : 'Choose a unique username for your profile URL'
             }
             slotProps={{
               input: {
                 startAdornment: <InputAdornment position="start">@</InputAdornment>,
-                endAdornment: formData.username && (
+                endAdornment: username && (
                   <InputAdornment position="end">
-                    {usernameStatus.checking ? (
+                    {availability === undefined ? (
                       <CircularProgress size={20} />
-                    ) : usernameStatus.available === true ? (
+                    ) : availability ? (
                       <Check color="success" />
-                    ) : usernameStatus.available === false ? (
+                    ) : (
                       <Close color="error" />
-                    ) : null}
+                    )}
                   </InputAdornment>
                 ),
               },
@@ -408,25 +395,33 @@ export default function SettingsPage() {
             Display your email address on your public profile page
           </Typography>
         </Paper>
+      </Box>
+      <StickyFormActions
+        dirty={dirty}
+        saving={saving}
+        disabled={invalidUsername}
+        error={error ?? undefined}
+        onCancel={() => navigate('/')}
+        blocker={blocker}
+      />
+    </form>
+  );
 
-        {/* Save Button */}
-        <Box sx={{ display: 'flex', gap: 2 }}>
-          <Button
-            type="submit"
-            variant="contained"
-            size="large"
-            disabled={saving || (!!formData.username && usernameStatus.available === false)}
-            sx={{ flex: 1 }}
-          >
-            {saving ? <CircularProgress size={24} /> : 'Save Changes'}
-          </Button>
-          {formData.username && (
-            <Button variant="outlined" size="large" onClick={() => navigate(`/user/${formData.username}`)}>
-              View Profile
-            </Button>
-          )}
-        </Box>
-      </form>
+  return (
+    <Container maxWidth="sm" sx={{ py: 4 }}>
+      <Typography variant="h4" gutterBottom>
+        Settings
+      </Typography>
+
+      <OfflineSettings />
+      {!profile && error && (
+        <Alert severity="error" sx={{ mb: 2 }}>
+          {error}
+        </Alert>
+      )}
+
+      <FirstClassAccess />
+      {profileForm}
 
       {/* Success Snackbar */}
       <Snackbar

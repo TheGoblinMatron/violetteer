@@ -20,7 +20,16 @@ import { namesFor } from '../shared/cultivarNames.ts';
 import { Alert, Button, ConfirmDialog } from './design-system/index.ts';
 import { DesignProvider } from './design-system/DesignProvider.tsx';
 import { useEffect, useState } from 'react';
-import { BrowserRouter, Routes, Route, useParams, useLocation } from 'react-router-dom';
+import {
+  createBrowserRouter,
+  RouterProvider,
+  Navigate,
+  Routes,
+  Route,
+  useParams,
+  useLocation,
+} from 'react-router-dom';
+import { authLink, isCatalogLink } from './lib/auth-navigation.ts';
 import AuthPage from './components/AuthPage.tsx';
 import LandingPage from './components/LandingPage.tsx';
 import Layout from './components/Layout.tsx';
@@ -42,32 +51,53 @@ import { usePlants } from './hooks/usePlants.ts';
 import { useLists } from './hooks/useLists.ts';
 import { useUserPlants } from './hooks/useUserPlants.ts';
 
-/**
- * App - Root component that sets up providers
- *
- * AuthProvider must wrap everything that needs auth.
- * BrowserRouter must wrap everything that uses routing.
- */
+// A data router lets forms block navigation, including browser Back and Forward.
+const router = createBrowserRouter([{ path: '*', element: <AppContent /> }]);
+
 export default function App() {
   return (
     <DesignProvider>
       <AuthProvider>
-        <BrowserRouter>
-          <AppContent />
-        </BrowserRouter>
+        <RouterProvider router={router} />
       </AuthProvider>
     </DesignProvider>
   );
 }
 
-/**
- * AppContent - The actual app that uses hooks
- *
- * Separated from App because hooks (useAuth, usePlants, useLists)
- * can only be called inside their respective providers.
- */
+// Only these pages are shared with visitors. Add new app pages to SignedInApp.
+const publicRoutes = (
+  <>
+    {/* Public user profile page */}
+    <Route path="/user/:username" element={<PublicProfilePage />} />
+
+    <Route path="/login" element={<AuthPage key="login" />} />
+    <Route path="/register" element={<AuthPage key="register" register />} />
+
+    {/* Auth pages — landings from email links */}
+    <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+    <Route path="/reset-password" element={<ResetPasswordPage />} />
+    <Route path="/email-verified" element={<EmailVerifiedPage />} />
+  </>
+);
+
 function AppContent() {
-  const { isAuthenticated, fullCatalog, readOnly } = useAuth();
+  const { isAuthenticated } = useAuth();
+  const location = useLocation();
+  if (isAuthenticated) return <SignedInApp />;
+
+  return (
+    <Layout>
+      <Routes>
+        {publicRoutes}
+        {!isCatalogLink(location.search) && <Route path="/" element={<LandingPage />} />}
+        <Route path="*" element={<Navigate replace to={authLink('login', location)} />} />
+      </Routes>
+    </Layout>
+  );
+}
+
+function SignedInApp() {
+  const { fullCatalog, readOnly } = useAuth();
   const location = useLocation();
 
   // Use our custom hooks - all the API logic is encapsulated here
@@ -148,9 +178,7 @@ function AppContent() {
     return <div>Loading...</div>;
   }
 
-  const signInPrompt = <Alert severity="info">Sign in to search the catalog and manage your plants.</Alert>;
-
-  const listEditor = isAuthenticated ? (
+  const listEditor = (
     <ListEditorPage
       lists={lists}
       createList={createList}
@@ -158,8 +186,6 @@ function AppContent() {
       deleteList={deleteList}
       onAddToList={handleAddCatalogPlantToList}
     />
-  ) : (
-    signInPrompt
   );
 
   return (
@@ -183,24 +209,21 @@ function AppContent() {
         </ConfirmDialog>
       )}
       <Routes>
+        {publicRoutes}
         {/* Catalog - browse all plants */}
         <Route
           path="/"
           element={
-            !isAuthenticated ? (
-              <LandingPage />
-            ) : (
-              <PlantCatalog
-                plants={catalogPlants}
-                error={catalogError}
-                lists={lists}
-                pagination={pagination}
-                onPageChange={fetchCatalogPage}
-                onAddToList={handleAddCatalogPlantToList}
-                onRemoveFromList={requestRemoval}
-                getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
-              />
-            )
+            <PlantCatalog
+              plants={catalogPlants}
+              error={catalogError}
+              lists={lists}
+              pagination={pagination}
+              onPageChange={fetchCatalogPage}
+              onAddToList={handleAddCatalogPlantToList}
+              onRemoveFromList={requestRemoval}
+              getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
+            />
           }
         />
 
@@ -211,58 +234,41 @@ function AppContent() {
         <Route
           path="/list/:id"
           element={
-            !isAuthenticated ? (
-              signInPrompt
-            ) : (
-              <ListViewWrapper
-                lists={lists}
-                allPlants={allPlants}
-                allPlantsError={allPlantsError}
-                allPlantsLoading={allPlantsLoading}
-                fetchAllPlants={fetchAllPlants}
-                onRemoveFromList={requestRemoval}
-                onUpdateUserPlant={updateUserPlant}
-                onAddToList={handleAddCatalogPlantToList}
-                onCreateCustomPlant={handleCreateCustomUserPlantAndAddToList}
-              />
-            )
+            <ListViewWrapper
+              lists={lists}
+              allPlants={allPlants}
+              allPlantsError={allPlantsError}
+              allPlantsLoading={allPlantsLoading}
+              fetchAllPlants={fetchAllPlants}
+              onRemoveFromList={requestRemoval}
+              onUpdateUserPlant={updateUserPlant}
+              onAddToList={handleAddCatalogPlantToList}
+              onCreateCustomPlant={handleCreateCustomUserPlantAndAddToList}
+            />
           }
         />
 
-        <Route
-          path="/plant/new"
-          element={isAuthenticated ? <PlantEditorPage onSave={savePlant} /> : signInPrompt}
-        />
-        <Route
-          path="/plant/:id/edit"
-          element={isAuthenticated ? <PlantEditorPage onSave={savePlant} /> : signInPrompt}
-        />
+        <Route path="/plant/new" element={<PlantEditorPage onSave={savePlant} />} />
+        <Route path="/plant/:id/edit" element={<PlantEditorPage onSave={savePlant} />} />
 
         {/* Plant detail page */}
         <Route
           path="/plant/:id"
           element={
-            !isAuthenticated ? (
-              signInPrompt
-            ) : (
-              <PlantDetail
-                lists={lists}
-                onAddToList={handleAddCatalogPlantToList}
-                onRemoveFromList={requestRemoval}
-                onUpdateUserPlant={updateUserPlant}
-                onDeletePlant={handleDeletePlant}
-                getListsForPlant={getListsForPlant}
-                getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
-              />
-            )
+            <PlantDetail
+              lists={lists}
+              onAddToList={handleAddCatalogPlantToList}
+              onRemoveFromList={requestRemoval}
+              onUpdateUserPlant={updateUserPlant}
+              onDeletePlant={handleDeletePlant}
+              getListsForPlant={getListsForPlant}
+              getUserPlantForCatalogPlant={getUserPlantForCatalogPlant}
+            />
           }
         />
 
         {/* User settings page (private) */}
         <Route path="/settings" element={<SettingsPage />} />
-
-        {/* Public user profile page */}
-        <Route path="/user/:username" element={<PublicProfilePage />} />
 
         {/* Admin dashboard (admin only) */}
         <Route path="/admin" element={<AdminDashboard />} />
@@ -278,13 +284,7 @@ function AppContent() {
           }
         />
 
-        <Route path="/login" element={<AuthPage key="login" />} />
-        <Route path="/register" element={<AuthPage key="register" register />} />
-
-        {/* Auth pages — landings from email links */}
-        <Route path="/forgot-password" element={<ForgotPasswordPage />} />
-        <Route path="/reset-password" element={<ResetPasswordPage />} />
-        <Route path="/email-verified" element={<EmailVerifiedPage />} />
+        <Route path="*" element={<Alert severity="info">Page not found.</Alert>} />
       </Routes>
     </Layout>
   );

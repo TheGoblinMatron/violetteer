@@ -1,6 +1,6 @@
 import { Button } from '../design-system/index.ts';
 import { useEffect } from 'react';
-import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, Navigate, useNavigate, useSearchParams } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.ts';
 import { afterAuth, emailDestination } from '../lib/auth-navigation.ts';
 import { AuthLayout } from './AuthLayout.tsx';
@@ -20,22 +20,20 @@ export default function EmailVerifiedPage() {
     return () => clearTimeout(timer);
   }, [failed, isAuthenticated, destination, navigate]);
 
+  if (!failed && !isAuthenticated) return <Navigate replace to={login} />;
+
   return (
     <AuthLayout artwork="verified">
-      {failed || !isAuthenticated ? (
+      {failed ? (
         <section role="alert">
-          <h1>{failed ? 'Verification failed.' : 'Sign in to continue.'}</h1>
-          {failed && (
-            <p>
-              This link may have expired or already been used. Try the latest verification email from
-              Violetteer.
-            </p>
-          )}
-          {failed && (
-            <Link replace to={emailDestination(params, 'register')} state={{ checkEmail: true }}>
-              Request another verification email
-            </Link>
-          )}
+          <h1>Verification failed.</h1>
+          <p>
+            This link may have expired or already been used. Try the latest verification email from
+            Violetteer.
+          </p>
+          <Link replace to={emailDestination(params, 'register')} state={{ checkEmail: true }}>
+            Request another verification email
+          </Link>
           <Button component={Link} variant="contained" size="large" replace to={login}>
             Sign in
           </Button>

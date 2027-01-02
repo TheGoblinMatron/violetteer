@@ -66,8 +66,7 @@ function Reviews({ onReviewed }: ReviewProps) {
 }
 
 export default function NameReviewPage({ onReviewed }: ReviewProps) {
-  const { isAdmin, isAuthenticated, loading } = useAuth();
-  if (loading) return null;
+  const { isAdmin } = useAuth();
   return (
     <main className="name-review">
       {isAdmin && <Link to="/admin">← Admin dashboard</Link>}
@@ -81,11 +80,7 @@ export default function NameReviewPage({ onReviewed }: ReviewProps) {
           <Reviews onReviewed={onReviewed} />
         </>
       ) : (
-        <p>
-          {isAuthenticated
-            ? 'An administrator account is required.'
-            : 'Sign in with an administrator account to review names.'}
-        </p>
+        <p>An administrator account is required.</p>
       )}
     </main>
   );

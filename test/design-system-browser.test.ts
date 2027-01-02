@@ -25,6 +25,12 @@ test(
     app.get(
       [
         '/reset-password',
+        '/email-verified',
+        '/future/section',
+        '/user/rose',
+        '/settings',
+        '/admin',
+        '/admin/name-reviews',
         '/plant/1',
         '/plant/new',
         '/plant/:id/edit',
@@ -47,7 +53,7 @@ test(
     page.setDefaultTimeout(6000);
     const origin = `http://127.0.0.1:${address.port}`;
     const focused = (id: string) => page.locator('#' + id + ':focus').waitFor();
-    await page.goto(origin + '/?q=violet');
+    await page.goto(origin + '/?source=violet');
     const signIn = page.getByRole('link', { name: 'Sign in', exact: true });
     const register = page.getByRole('link', { name: 'Create a free account' });
     await register.waitFor();
@@ -97,7 +103,7 @@ test(
             ),
           );
           await page.keyboard.press('Enter');
-          await page.waitForURL('**' + expected + '?q=violet');
+          await page.waitForURL('**' + expected + '?source=violet');
           await focused(action === register ? 'name' : 'email');
           assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
           const password = page.locator('input[name=password]');
@@ -127,6 +133,14 @@ test(
     await page.getByText('try again').click();
     await focused('email');
 
+    await page.goto(origin + '/email-verified?login=' + encodeURIComponent('/login?returnTo=%2Fsettings'));
+    await focused('email');
+    assert.equal(page.url(), origin + '/login?returnTo=%2Fsettings');
+    await page.goto(origin + '/email-verified?error=expired');
+    await page.getByRole('heading', { name: 'Verification failed.' }).waitFor();
+    await page.goto(origin + '/user/rose');
+    await page.getByText('Profile Not Found').waitFor();
+    assert.equal(page.url(), origin + '/user/rose');
     await page.goto(origin + '/reset-password');
     await page.getByRole('alert').waitFor();
     assert.equal(await page.locator('input').count(), 0);
@@ -151,7 +165,10 @@ test(
         session: { id: 'synthetic', expiresAt: new Date(Date.now() + 3600000) },
         user: { isAdmin: true, id: 'collector', name: 'Tester', email: 'test@example.invalid' },
       };
-      session = admin;
+      app.post('/api/auth/sign-in/email', (_req, res) => {
+        session = admin;
+        res.json({ user: admin.user, redirect: false });
+      });
       let pendingRefresh: Promise<void> | undefined;
       let staleSnapshot: typeof lists | undefined;
       app.get('/api/lists', async (_req, res) => {
@@ -167,6 +184,39 @@ test(
       app.get('/api/plants', (_req, res) =>
         res.json({ plants: [plant], total: 1, totalPages: 1, page: 1, limit: 20 }),
       );
+      const search = '?q=violet&tags=1,2&page=3#results';
+      await page.goto(origin + '/' + search);
+      await focused('email');
+      assert.equal(page.url(), origin + '/login' + search);
+      const login = async () => {
+        await page.locator('#email').fill(admin.user.email);
+        await page.locator('input[name=password]').fill('synthetic-password');
+        await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+      };
+      await login();
+      await page.waitForURL(origin + '/' + search);
+      await page.getByRole('button', { name: 'Add plant' }).waitFor();
+      session = null;
+      const destination = '/plant/1/edit?tab=details#registration';
+      for (const path of [
+        '/future/section?filter=new#details',
+        '/settings',
+        '/admin',
+        '/admin/name-reviews',
+        '/list/1',
+        '/plant/1',
+        destination,
+      ]) {
+        await page.goto(origin + path);
+        await focused('email');
+        assert.equal(page.url(), origin + '/login?returnTo=' + encodeURIComponent(path));
+      }
+      await login();
+      await page.waitForURL(origin + destination);
+      await page.getByRole('heading', { name: 'Edit Cultivar' }).waitFor();
+      await page.goto(origin + '/future/section');
+      await page.getByText('Page not found.').waitFor();
+
       const catalog = origin + '/?q=violet';
       await page.goto(catalog);
       const create = page.getByRole('button', { name: 'Add plant' });
@@ -187,6 +237,7 @@ test(
           .evaluate((input: HTMLInputElement) => input === document.activeElement),
       );
       await cancel.click();
+      await page.getByRole('button', { name: 'Discard changes' }).click();
       await page.waitForURL(catalog);
 
       app.use(express.json());
@@ -245,8 +296,25 @@ test(
       await page.locator('h1:focus').waitFor();
       assert.equal(await page.getByRole('dialog').count(), 0);
       assert.equal(await name.inputValue(), plant.name);
+      const save = page.getByRole('button', { name: 'Save Changes' });
+      const unsaved = page.getByText('Unsaved changes', { exact: true });
+      assert.ok(await save.isDisabled());
+      await name.fill('Discard');
+      await unsaved.waitFor();
+      assert.ok(await save.isEnabled());
+      const warnsOnUnload = () =>
+        page.evaluate(() => !window.dispatchEvent(new Event('beforeunload', { cancelable: true })));
+      assert.ok(await warnsOnUnload());
+      await name.fill(plant.name);
+      assert.equal(await warnsOnUnload(), false);
+      assert.ok(await save.isDisabled());
+      assert.equal(await unsaved.count(), 0);
       await name.fill('Discard');
       await cancel.click();
+      await page.getByRole('button', { name: 'Keep editing' }).click();
+      assert.equal(await name.inputValue(), 'Discard');
+      await page.goBack();
+      await page.getByRole('button', { name: 'Discard changes' }).click();
       await edit.click();
       assert.equal(await name.inputValue(), plant.name);
       await page.reload();
@@ -259,10 +327,23 @@ test(
         await page.setViewportSize({ width, height: 820 });
         await page.emulateMedia({ colorScheme: width === 320 ? 'dark' : 'light' });
         assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        await page.evaluate(() => window.scrollTo(0, 0));
+        await page.waitForFunction(() => window.scrollY === 0);
+        for (const action of [save, cancel]) {
+          const bounds = await action.boundingBox();
+          assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 820);
+        }
       }
+      await page.setViewportSize({ width: 390, height: 520 });
+      await name.focus();
+      await page.keyboard.press('Tab');
+      const number = page.getByLabel('AVSA Registration Number');
+      assert.ok(await number.evaluate((input: HTMLElement) => input === document.activeElement));
+      const field = await number.boundingBox();
+      const status = await unsaved.boundingBox();
+      assert.ok(field && status && field.y + field.height < status.y);
       await page.setViewportSize({ width: 390, height: 820 });
       await page.getByLabel('Hybridizer').fill('Test grower');
-      const save = page.getByRole('button', { name: 'Save Changes' });
       await name.fill('Proposed correction');
       await save.click();
       await page.getByText('Registry review required.').waitFor();
@@ -603,6 +684,68 @@ test(
         await page.getByText(/This list is empty/).waitFor();
       });
 
+      await t.test('profile changes stay visible through retries and reset after saving', async () => {
+        const profile = { displayName: 'Grower', username: 'grower' };
+        app.get('/api/users/me', (_req, res) => res.json(profile));
+        let attempts = 0;
+        app.put('/api/users/me', (req, res) => {
+          if (++attempts === 1) return res.status(400).json({ error: 'Try saving again.' });
+          res.json({ ...profile, ...req.body });
+        });
+        await page.goto(origin + '/settings');
+        const displayName = page.getByLabel('Display Name');
+        await displayName.waitFor();
+        assert.ok(await save.isDisabled());
+        await displayName.fill('New grower');
+        await unsaved.waitFor();
+        const username = page.getByLabel('Username', { exact: true });
+        app.get('/api/users/check-username/taken', (_req, res) => res.json({ available: false }));
+        await username.fill('taken');
+        await page.locator('button[type=submit]:disabled').filter({ hasText: 'Save Changes' }).waitFor();
+        await username.fill('grower');
+        assert.ok(await save.isEnabled());
+        for (const width of [320, 1280]) {
+          await page.setViewportSize({ width, height: 620 });
+          await page.emulateMedia({ colorScheme: width === 320 ? 'dark' : 'light' });
+          // Offline and access settings sit above the independently saved profile.
+          await displayName.evaluate((field: HTMLElement) => field.scrollIntoView({ block: 'center' }));
+          const bounds = await save.boundingBox();
+          assert.ok(bounds && bounds.y >= 0 && bounds.y + bounds.height <= 620);
+          assert.equal(await page.evaluate(() => document.documentElement.scrollWidth), width);
+        }
+        await save.click();
+        await page.getByText('Try saving again.').waitFor();
+        assert.equal(await displayName.inputValue(), 'New grower');
+        await save.click();
+        await page.getByText('Profile saved successfully!').waitFor();
+        assert.ok(await save.isDisabled());
+        await displayName.fill('Second draft');
+        await cancel.click();
+        await page.getByRole('button', { name: 'Keep editing' }).click();
+        let signOuts = 0;
+        app.post('/api/auth/sign-out', (_req, res) => {
+          signOuts++;
+          session = null;
+          res.json({ success: true });
+        });
+        const signOut = async () => {
+          await page.getByRole('button', { name: 'Account menu' }).click();
+          await page.getByRole('menuitem', { name: 'Sign Out' }).click();
+        };
+        await signOut();
+        await page.getByRole('button', { name: 'Keep editing' }).click();
+        assert.equal(signOuts, 0);
+        assert.equal(await displayName.inputValue(), 'Second draft');
+        await displayName.fill('New grower');
+        assert.ok(await save.isDisabled());
+        await displayName.fill('Third draft');
+        await signOut();
+        await page.getByRole('button', { name: 'Discard changes' }).click();
+        await register.waitFor();
+        assert.equal(signOuts, 1);
+        session = admin;
+      });
+
       await t.test('list settings reuse the full-page form and preserve drafts on errors', async () => {
         const settings = page.getByTitle('Edit list settings');
         const remove = page.getByRole('button', { name: 'Delete List' });
@@ -615,8 +758,11 @@ test(
         assert.equal(await remove.count(), 0);
         assert.equal(await title.inputValue(), 'Collection');
         assert.ok(await title.evaluate((el: HTMLElement) => el === document.activeElement));
+        assert.ok(await save.isDisabled());
         await title.fill('Discard');
+        await unsaved.waitFor();
         await cancel.click();
+        await page.getByRole('button', { name: 'Discard changes' }).click();
         await page.waitForURL(origin + '/list/1');
         await page.getByRole('tab', { name: 'Collection' }).waitFor();
 

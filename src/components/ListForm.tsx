@@ -1,3 +1,5 @@
+import StickyFormActions from './StickyFormActions.tsx';
+import { fieldsChanged, useUnsavedChanges } from '../hooks/useUnsavedChanges.ts';
 import { SwatchButton } from '../design-system/SwatchButton.tsx';
 import type { PlantList } from '../../shared/api.ts';
 import type { Lists, ListActions } from './props.ts';
@@ -135,7 +137,10 @@ function Editor({
   const { state } = useLocation();
   const form = useRef<HTMLFormElement>(null);
   const [partialList, setPartialList] = useState<number>();
-  const [fields, setFields] = useState(() => initialFields(list));
+  const [initial] = useState(() => initialFields(list));
+  const [fields, setFields] = useState(initial);
+  const dirty = !partialList && fieldsChanged(initial, fields);
+  const { blocker, markSaved } = useUnsavedChanges(dirty);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [confirmingDelete, setConfirmingDelete] = useState(false);
@@ -147,11 +152,12 @@ function Editor({
   async function submit(event: React.SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = fields.name.trim();
-    if (!name || saving || readOnly) return;
+    if (!dirty || !name || saving || readOnly) return;
     setSaving(true);
     setError('');
     if (list) {
       if (await updateList({ ...fields, name, id: list.id })) {
+        markSaved();
         if (form.current) returnToSource();
       } else {
         setError('Could not save changes. Check that the name is unique and try again.');
@@ -165,6 +171,7 @@ function Editor({
       setError('Could not create the list. Check that the name is unique and try again.');
       return;
     }
+    markSaved();
     if (state?.plantId) {
       const added = await onAddToList(created.id, state.plantId);
       if (!added) {
@@ -187,41 +194,45 @@ function Editor({
 
   return (
     <Container maxWidth="sm">
-      <Paper component="form" ref={form} onSubmit={submit} sx={{ p: { xs: 2, sm: 4 } }}>
-        <Typography component="h1" variant="h4" gutterBottom>
-          {list ? 'Edit List' : 'Create New List'}
-        </Typography>
-        {!list && state?.plantId && (
-          <Typography>Creating this list will add {state.plantName} to it.</Typography>
-        )}
-        {readOnly && <Alert severity="info">Reconnect to {list ? 'edit' : 'create'} a list.</Alert>}
-        <Box component="fieldset" disabled={saving || readOnly} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
-          <ListFieldsForm formData={fields} setFormData={setFields} />
-        </Box>
-        {error && (
-          <Alert severity="error" sx={{ mt: 2 }}>
-            {error}
-          </Alert>
-        )}
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', flexWrap: 'wrap', gap: 1, mt: 3 }}>
+      <Paper component="form" ref={form} onSubmit={submit}>
+        <Box sx={{ px: { xs: 2, sm: 3 }, pt: { xs: 2, sm: 3 } }}>
+          <Typography component="h1" variant="h4" gutterBottom>
+            {list ? 'Edit List' : 'Create New List'}
+          </Typography>
+          {!list && state?.plantId && (
+            <Typography>Creating this list will add {state.plantName} to it.</Typography>
+          )}
+          {readOnly && <Alert severity="info">Reconnect to {list ? 'edit' : 'create'} a list.</Alert>}
+          <Box component="fieldset" disabled={saving || readOnly} sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}>
+            <ListFieldsForm
+              formData={fields}
+              setFormData={(next) => {
+                setFields(next);
+                setError('');
+              }}
+            />
+          </Box>
           {canDelete && (
             <Button
               type="button"
               color="error"
               disabled={saving || readOnly}
               onClick={() => setConfirmingDelete(true)}
-              sx={{ mr: 'auto' }}
+              sx={{ mt: 2 }}
             >
               Delete List
             </Button>
           )}
-          <Button type="button" onClick={returnToSource} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" variant="contained" disabled={saving || readOnly || !fields.name.trim()}>
-            {saving ? 'Saving…' : list ? 'Save Changes' : 'Create List'}
-          </Button>
         </Box>
+        <StickyFormActions
+          dirty={dirty}
+          saving={saving}
+          saveLabel={list ? 'Save Changes' : 'Create List'}
+          disabled={readOnly || !fields.name.trim()}
+          error={error}
+          onCancel={returnToSource}
+          blocker={blocker}
+        />
       </Paper>
       {canDelete && confirmingDelete && !readOnly && (
         <ConfirmDialog
@@ -232,6 +243,7 @@ function Editor({
           onClose={() => setConfirmingDelete(false)}
           onConfirm={async () => {
             const deleted = await deleteList(list.id);
+            if (deleted) markSaved();
             if (deleted && form.current) navigate('/', { replace: true });
             return deleted;
           }}

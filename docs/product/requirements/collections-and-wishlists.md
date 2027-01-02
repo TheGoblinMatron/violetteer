@@ -56,6 +56,10 @@ Self-defined plants must not become globally searchable cultivars merely because
 
 **Prototype for review.** Require full catalog access for custom label printing and label CSVs. Keep the catalog name first. Offer separate optional lines for Cyrillic, English translation and alias when available. Omit missing and duplicate values. Exclude suggestions unless the grower opts in, then mark them with a question mark. Where suggested spellings differ, let the grower choose one per cultivar. Apply the same name choices to the preview, printout and label CSV. Custom plants retain the grower's own text.
 
+### COL-011 — List creation and editing
+
+**Decided.** Keep Cancel and the primary action (Create List or Save Changes) visible while scrolling. Show when list settings differ from their initial values, warn before leaving unsaved edits and retain the draft after a failed save. Keep deletion separate from these actions.
+
 ## Core acceptance journey
 
 ```text

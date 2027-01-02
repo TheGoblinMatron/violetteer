@@ -7,7 +7,7 @@ import type { PlantList } from '../../shared/api.ts';
  * - Login button when not authenticated
  * - User avatar menu when authenticated
  */
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Box,
   Typography,
@@ -30,7 +30,7 @@ import {
   Translate,
 } from '../design-system/icons.ts';
 import { Link, useNavigate, useLocation } from 'react-router-dom';
-import { authLink } from '../lib/auth-navigation.ts';
+import { authLink, isAuthPage } from '../lib/auth-navigation.ts';
 import { headerPanel } from '../theme.ts';
 import { useAuth } from '../context/useAuth.ts';
 import { useProfile } from '../hooks/useProfile.ts';
@@ -43,9 +43,7 @@ export default function Layout({ children, lists = [] }: { children: React.React
   // Auth state
   const { user, isAuthenticated, isAdmin, loading, signOut, readOnly } = useAuth();
   const { profile } = useProfile();
-  const authPage = /^\/(login|register|forgot-password|reset-password|email-verified)\/?$/i.test(
-    location.pathname,
-  );
+  const authPage = isAuthPage(location.pathname);
   const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null);
 
   const handleTabChange = (event: React.SyntheticEvent, newValue: string) => {
@@ -61,12 +59,17 @@ export default function Layout({ children, lists = [] }: { children: React.React
     setUserMenuAnchor(null);
   };
 
-  const handleLogout = async () => {
+  const handleLogout = () => {
     handleUserMenuClose();
-    // Sign-out remounts the router with a new account scope. Leave private routes first.
-    navigate('/', { replace: true });
-    await signOut();
+    // Let the form block this navigation before ending the session.
+    navigate('/', { replace: true, state: { signOut: true } });
   };
+
+  useEffect(() => {
+    if (!isAuthenticated || !location.state?.signOut) return;
+    navigate('/', { replace: true });
+    void signOut();
+  }, [isAuthenticated, location.state, navigate, signOut]);
 
   // Build tabs from lists
   // Only show list tabs when authenticated

@@ -89,6 +89,10 @@ Aliases improve matching but are not official alternatives. Alias records should
 
 **Prototype for review.** Queue differing Cyrillic pairs and English proposals marked “Possibly:”. Record the reviewer, time, original proposal and successive decisions. An approved name replaces the suggestion in grower displays and label options. Keep original Cyrillic spellings searchable for handwritten labels. A changed proposal requires fresh review. Use the existing admin role for this prototype.
 
+### CAT-014 — Creating and editing cultivars
+
+**Decided.** Keep Cancel and the primary action (Add to Catalog or Save Changes) visible while scrolling through the cultivar form. Show an unsaved changes indicator when editable fields differ from the initial values. Disable saving until something changes and clear the indicator if all changes are reversed. Warn before leaving with unsaved edits. A failed save preserves the draft and shows the error alongside the actions. Community photo uploads are separate from these edits.
+
 ## Open areas
 
 - Exact lifecycle for submission, review, correction, approval, and publication
