@@ -18,6 +18,7 @@
  *    are allowed to make authentication requests
  */
 
+import { issueStagingGrant } from './staging-grant.ts';
 import { customSession } from 'better-auth/plugins';
 import { canResetPreviewAccounts, catalogAccess } from './auth-helpers.ts';
 import { betterAuth } from 'better-auth';
@@ -73,6 +74,14 @@ export const auth = betterAuth({
       userOptions,
     ),
   ],
+
+  databaseHooks: {
+    session: {
+      create: {
+        after: async (session) => issueStagingGrant(prisma, session.userId, process.env),
+      },
+    },
+  },
 
   // Enable email/password authentication
   emailAndPassword: {

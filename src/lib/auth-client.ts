@@ -17,6 +17,7 @@
  * 4. useSession checks that cookie to know if you're logged in
  */
 
+import { sessionFetch } from './session-fetch.ts';
 import type { auth } from '../../server/lib/auth.ts';
 import { customSessionClient } from 'better-auth/client/plugins';
 import { createAuthClient } from 'better-auth/react';
@@ -25,6 +26,7 @@ import { createAuthClient } from 'better-auth/react';
 export const authClient = createAuthClient({
   plugins: [customSessionClient<typeof auth>()],
   baseURL: window.location.origin,
+  fetchOptions: { customFetchImpl: sessionFetch },
   sessionOptions: { refetchInterval: 60 },
 });
 

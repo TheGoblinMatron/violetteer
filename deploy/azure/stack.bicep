@@ -12,6 +12,8 @@ param imageSha256 string
 param entraClientId string
 @minLength(1)
 param testerObjectIds string[]
+param stagingCatalogHashes string[] = []
+param stagingCatalogGrantor string = ''
 param pauseUploads bool = false
 @allowed(['staging', 'production'])
 param stage string
@@ -76,6 +78,8 @@ module app 'main.bicep' = {
     imageSha256: imageSha256
     entraClientId: entraClientId
     testerObjectIds: testerObjectIds
+    stagingCatalogHashes: stagingCatalogHashes
+    stagingCatalogGrantor: stagingCatalogGrantor
     pauseUploads: pauseUploads
     stage: stage
     productionRehearsal: productionRehearsal

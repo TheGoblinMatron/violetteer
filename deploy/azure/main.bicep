@@ -10,6 +10,8 @@ param imageSha256 string
 param entraClientId string
 @minLength(1)
 param testerObjectIds string[]
+param stagingCatalogHashes string[] = []
+param stagingCatalogGrantor string = ''
 param pauseUploads bool = false
 @allowed(['staging', 'production'])
 param stage string
@@ -307,6 +309,8 @@ resource site 'Microsoft.Web/sites@2023-12-01' = {
         { name: 'AZURE_STORAGE_ACCOUNT', value: storage.name }
         { name: 'AZURE_TENANT_ID', value: tenant().tenantId }
         { name: 'AZURE_CLIENT_ID', value: entraClientId }
+        { name: 'STAGING_CATALOG_HASHES', value: stage == 'staging' ? join(stagingCatalogHashes, ',') : '' }
+        { name: 'STAGING_CATALOG_GRANTOR', value: stage == 'staging' ? stagingCatalogGrantor : '' }
         { name: 'AZURE_TESTER_IDS', value: join(testerObjectIds, ',') }
         { name: 'OVERRIDE_USE_MI_FIC_ASSERTION_CLIENTID', value: runtime.properties.clientId }
         { name: 'DISABLE_UPLOADS', value: string(pauseUploads) }

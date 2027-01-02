@@ -2,6 +2,14 @@
 
 Local development still uses `npm run dev`, local PostgreSQL and local media. Both Azure environments require invitation through Entra and a separate application login. A production deployment does not open public registration or authorize importing AVSA records. Use synthetic data in staging. Keep the legacy password file out of the image and repository.
 
+## Staging sign-in
+
+Keep `stagingCatalogHashes` and `stagingCatalogGrantor` in the private staging parameters when redeploying the stack. Supply the lowercase SHA-256 hex digest of each approved email address after trimming and lowercasing it, and the name of the person authorizing access. Treat the hashes as private. Both settings default to empty and production ignores them.
+
+On the first verified sign-in, each matching account receives one year of full catalog access. This leaves membership and admin roles unchanged. Removing a hash stops future issuance. To end an existing grant, set its `revokedAt` through an authorized grant operation and retain the record to prevent reissuance.
+
+If Azure rejects a session check with HTTP 403, the client tries [App Service token refresh](https://learn.microsoft.com/en-us/azure/app-service/configure-authentication-oauth-tokens#refresh-auth-tokens) once and repeats the session read on success. If refresh fails, sign in to Microsoft again.
+
 ## Architecture
 
 [stack.bicep](../deploy/azure/stack.bicep) targets one subscription and one stage at a time. Use West US 2 for both. Each stage gets a dedicated resource group named `rg-violetteer-staging` or `rg-violetteer-production`. The only shared application infrastructure is a private container registry in `rg-violetteer-images`. Staging publishes images. Production can only pull them.
