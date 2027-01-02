@@ -9,7 +9,7 @@ compiler=${BICEP_CLI:-bicep}
 if [ -z "${BICEP_CLI:-}" ] && [ -x .deploy/bin/bicep-osx-arm64 ]; then
   compiler=.deploy/bin/bicep-osx-arm64
 fi
-for template in registry access firewall main stack bootstrap-auth email; do
+for template in registry access firewall main stack bootstrap-auth email monitor; do
   "$compiler" build "deploy/azure/$template.bicep" --no-restore --outfile ".deploy/$template.json"
 done
 

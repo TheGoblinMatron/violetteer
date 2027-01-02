@@ -149,13 +149,13 @@ async function send(kind: Kind, to: string, user: Recipient, url: string) {
       replyTo: REPLY_TO,
     });
     if (result.error) {
-      console.error('[email] Resend returned error:', result.error);
-      return { ok: false, error: result.error };
+      console.error('[email] Resend rejected delivery');
+      return { ok: false, error: 'Email delivery failed' };
     }
     return { ok: true, id: result.data?.id };
-  } catch (err) {
-    console.error('[email] send failed:', err);
-    return { ok: false, error: err instanceof Error ? err.message : String(err) };
+  } catch {
+    console.error('[email] Resend delivery request failed');
+    return { ok: false, error: 'Email delivery failed' };
   }
 }
 
