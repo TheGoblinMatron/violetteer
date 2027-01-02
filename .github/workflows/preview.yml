@@ -6,107 +6,23 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
-    inputs:
-      digest:
-        description: 'Promote the staging sha256 digest for main to production. Leave blank to verify only.'
-        type: string
-        required: false
 
 permissions:
   contents: read
 
 jobs:
   verify:
-    name: ${{ matrix.check }}
-    strategy:
-      fail-fast: false
-      matrix:
-        check: [quality, tests, build, container]
-    runs-on: ubuntu-24.04
-    timeout-minutes: 20
-    steps:
-      - name: Check out the exact revision of this public repository
-        run: |
-          git init -q
-          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
-          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
-          git checkout --detach FETCH_HEAD
-          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
-      - name: Exercise the release container and private origin
-        if: matrix.check == 'container'
-        run: sh deploy/test-container.sh
-      - name: Select preinstalled Node 26 and PostgreSQL
-        if: matrix.check != 'container'
-        run: |
-          node_bin=$(find "$RUNNER_TOOL_CACHE/node" -path '*/26.*/x64/bin/node' | sort -V | tail -1)
-          test -x "$node_bin"
-          dirname "$node_bin" >> "$GITHUB_PATH"
-          pg_config --bindir >> "$GITHUB_PATH"
-      - name: Install locked dependencies
-        if: matrix.check != 'container'
-        run: |
-          node --version
-          npm ci --ignore-scripts --no-audit --no-fund
-      - name: Check repository lint and formatting
-        if: matrix.check == 'quality'
-        run: |
-          npm run lint
-          bash deploy/azure/test-release.sh
-          npm run format:check
-      - name: Smoke test npm run dev before Prisma setup
-        if: matrix.check == 'tests'
-        run: |
-          db=$(mktemp -d)
-          initdb -D "$db/data" -U violet --auth-local=trust --auth-host=reject
-          pg_ctl -D "$db/data" -l "$db/log" -o "-h '' -k '$db'" -w start
-          export DATABASE_URL="postgresql://violet@localhost/postgres?host=$db"
-          # Stop the whole process group, including the watcher's children.
-          setsid npm run dev -- --port 5179 --strictPort > >(tee "$db/dev.log") &
-          dev=$!
-          trap 'kill -- -"$dev" 2>/dev/null || true; pg_ctl -D "$db/data" -m fast -w stop' EXIT
-          wait_for_api() {
-            for _ in {1..30}; do
-              kill -0 "$dev"
-              if [ "$(grep -c '^API: ' "$db/dev.log")" = "$1" ]; then
-                status=$(curl -s -o /dev/null -w '%{http_code}' --max-time 2 http://localhost:5179/api/users/me || true)
-                if [ "$status" = 401 ]; then return 0; fi
-              fi
-              sleep 1
-            done
-            echo "Expected a working API after startup number $1"
-            return 1
-          }
-          wait_for_api 1
-          psql "$DATABASE_URL" -v ON_ERROR_STOP=1 -c 'SELECT revision FROM "SyncRevision" WHERE id = 1' >/dev/null
-          # Restarting the combined server disconnects every Vite client.
-          touch "$(node -p "require.resolve('vite')")"
-          sleep 2
-          test "$(grep -c '^API: ' "$db/dev.log")" = 1
-          touch server/index.ts
-          wait_for_api 2
-      - name: Prepare Prisma
-        if: matrix.check == 'tests' || matrix.check == 'build'
-        run: npm rebuild --ignore-scripts=false @prisma/engines prisma
-      - name: Exercise account boundaries and disposable database migrations
-        if: matrix.check == 'tests'
-        run: CATALOG_ROUTE_TESTS=1 npm test
-      - name: Build and test the Azure preview locally
-        if: matrix.check == 'build'
-        run: |
-          npm run build
-          node scripts/test-azure-host.ts
-          if grep -rl 'localhost:3001' dist; then exit 1; fi
+    uses: ./.github/workflows/checks.yml
 
   release:
     needs: verify
     if: >-
       github.repository == 'violetteer/violetteer' &&
       github.ref == 'refs/heads/main' &&
-      ((github.event_name == 'push' && vars.STAGING_ENABLED == 'true') ||
-      (github.event_name == 'workflow_dispatch' && inputs.digest != '' && vars.PRODUCTION_ENABLED == 'true'))
-    environment: ${{ github.event_name == 'push' && 'staging' || 'production' }}
+      github.event_name == 'push' && vars.STAGING_ENABLED == 'true'
+    environment: staging
     concurrency:
-      group: violetteer-${{ github.event_name == 'push' && 'staging' || 'production' }}
+      group: violetteer-staging
       cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -123,8 +39,7 @@ jobs:
           test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
       - name: Migrate and release
         env:
-          STAGE: ${{ github.event_name == 'push' && 'staging' || 'production' }}
-          DIGEST: ${{ inputs.digest }}
+          STAGE: staging
           AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
           AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
           AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}

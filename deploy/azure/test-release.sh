@@ -8,14 +8,16 @@ export AZURE_CLIENT_ID=test AZURE_SUBSCRIPTION_ID=test AZURE_TENANT_ID=test
 export ACTIONS_ID_TOKEN_REQUEST_TOKEN=test ACTIONS_ID_TOKEN_REQUEST_URL=https://example.invalid/
 export GITHUB_STEP_SUMMARY=/dev/null
 export DIGEST=sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa
-export FIXTURE_DIGEST=$DIGEST
+export FIXTURE_DIGEST=$DIGEST STAGING_SITE=violet-staging
 export STAGE=production GITHUB_EVENT_NAME=workflow_dispatch
 export log_file
 log_file=$(mktemp)
-trap 'rm -f "$log_file"' EXIT
+export GITHUB_OUTPUT
+GITHUB_OUTPUT=$(mktemp)
+trap 'rm -f "$log_file" "$GITHUB_OUTPUT"' EXIT
 docker() {
   case "$1" in
-    build|tag) ;;
+    build|tag) [[ $GITHUB_EVENT_NAME == push ]] ;;
     inspect) echo "$REGISTRY/violetteer@$FIXTURE_DIGEST" ;;
     push) echo "$2" >> "$log_file" ;;
     *) return 1 ;;
@@ -27,6 +29,8 @@ sleep() { :; }
 curl() {
   if [[ $* == *api.ipify.org* ]]; then echo 192.0.2.10
   elif [[ $* == *-migrate.azurewebsites.net* ]]; then echo OK
+  elif [[ $* == *violet-staging.azurewebsites.net/healthz* ]]; then
+    printf 'X-Release: %s\r\nstatus=%s\n' "${STAGING_SERVED:-$GITHUB_SHA}" "${STAGING_CODE:-200}"
   elif [[ $* == *healthz* ]]; then
     printf 'X-Release: %s\r\nstatus=%s\n' "${SERVED:-$GITHUB_SHA}" "${CODE:-200}"
   else
@@ -37,7 +41,7 @@ az() {
   case "$*" in
     login*|"account set"*|"acr login"*) ;;
     "account show"*) echo test ;;
-    "acr repository show"*) echo "${PASSED:-$DIGEST}" ;;
+    "acr repository show"*) echo "${PASSED-$FIXTURE_DIGEST}" ;;
     *-migrate/config/web*ipSecurityRestrictionsDefaultAction*) echo "${DEFAULT_ACTION:-Deny}" ;;
     *-migrate*publicNetworkAccess*) ;;
     *-migrate/config/web*)
@@ -54,6 +58,7 @@ az() {
         Running) echo "old/succeeded" ;;
       esac ;;
     *"rest -m patch"*) echo "$*" >> "$log_file" ;;
+    *violet-staging/config/web*) echo "DOCKER|$REGISTRY/violetteer@${CONFIGURED:-$FIXTURE_DIGEST}" ;;
     *config/web*) echo "DOCKER|$REGISTRY/violetteer@sha256:previous" ;;
     *) return 1 ;;
   esac
@@ -61,12 +66,24 @@ az() {
 export -f sh docker git sleep curl az
 run() {
   : > "$log_file"
+  : > "$GITHUB_OUTPUT"
   env "$@" bash deploy/azure/release.sh >/dev/null
 }
+inspect() {
+  run STAGE=staging SITE="$STAGING_SITE" DIGEST= "$@"
+}
+inspect
+[[ ! -s $log_file ]]
+grep -qx "digest=$FIXTURE_DIGEST" "$GITHUB_OUTPUT"
+grep -qx "site=$STAGING_SITE" "$GITHUB_OUTPUT"
+for failure in PASSED= PASSED=invalid CONFIGURED=other STAGING_SERVED=other STAGING_CODE=503 DIGEST="$DIGEST" HEAD_SHA=other; do
+  if inspect "$failure"; then exit 1; fi
+  [[ ! -s $GITHUB_OUTPUT && ! -s $log_file ]]
+done
 run
 grep -q "$DIGEST" "$log_file"
 [[ $(wc -l < "$log_file") -eq 1 ]] || exit 1
-for failure in GITHUB_REPOSITORY=other/violetteer DEFAULT_ACTION=Allow PASSED=other HEAD_SHA=other JOB=Failed JOB=Running GITHUB_REF=refs/heads/topic DIGEST=invalid; do
+for failure in STAGING_SITE= STAGING_SITE="$SITE" STAGING_SERVED=other STAGING_CODE=503 GITHUB_EVENT_NAME=push GITHUB_REPOSITORY=other/violetteer DEFAULT_ACTION=Allow PASSED=other HEAD_SHA=other JOB=Failed JOB=Running GITHUB_REF=refs/heads/topic DIGEST=invalid; do
   if run "$failure"; then exit 1; fi
   [[ ! -s $log_file ]] || exit 1
 done

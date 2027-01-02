@@ -1,0 +1,88 @@
+name: Promote staging to production
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  guard:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Require main and enabled production releases
+        env:
+          ENABLED: ${{ vars.PRODUCTION_ENABLED }}
+        run: |
+          if [[ "$GITHUB_REPOSITORY" != violetteer/violetteer || "$GITHUB_REF" != refs/heads/main || "$ENABLED" != true ]]; then
+            echo "::error::Promotion requires main and an enabled production environment."
+            exit 1
+          fi
+
+  verify:
+    needs: guard
+    uses: ./.github/workflows/checks.yml
+
+  candidate:
+    needs: verify
+    name: Identify the live staging image
+    environment: staging
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      id-token: write
+    outputs:
+      digest: ${{ steps.candidate.outputs.digest }}
+      site: ${{ steps.candidate.outputs.site }}
+    steps:
+      - name: Check out the verified revision
+        run: |
+          git init -q
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Pin the healthy staging image for approval
+        id: candidate
+        env:
+          STAGE: staging
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          SITE: ${{ vars.SITE }}
+          REGISTRY: ${{ vars.REGISTRY }}
+        run: bash deploy/azure/release.sh
+
+  promote:
+    name: Promote ${{ needs.candidate.outputs.digest }}
+    needs: candidate
+    if: vars.PRODUCTION_ENABLED == 'true'
+    environment: production
+    concurrency:
+      group: violetteer-production
+      cancel-in-progress: false
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - name: Check out the verified revision
+        run: |
+          git init -q
+          git remote add origin "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git"
+          git fetch --no-tags --depth=1 "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY.git" "$GITHUB_SHA"
+          git checkout --detach FETCH_HEAD
+          test "$(git rev-parse HEAD)" = "$GITHUB_SHA"
+      - name: Recheck staging and deploy the approved image
+        env:
+          STAGE: production
+          DIGEST: ${{ needs.candidate.outputs.digest }}
+          STAGING_SITE: ${{ needs.candidate.outputs.site }}
+          AZURE_CLIENT_ID: ${{ vars.AZURE_CLIENT_ID }}
+          AZURE_TENANT_ID: ${{ vars.AZURE_TENANT_ID }}
+          AZURE_SUBSCRIPTION_ID: ${{ vars.AZURE_SUBSCRIPTION_ID }}
+          SITE: ${{ vars.SITE }}
+          REGISTRY: ${{ vars.REGISTRY }}
+        run: bash deploy/azure/release.sh
