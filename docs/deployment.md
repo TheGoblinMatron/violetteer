@@ -49,7 +49,7 @@ Each stage gets three managed identities. The web identity reads that vault, man
 
 ## Local checks
 
-Use the [repository prerequisites](../README.md). Supply a reviewed Bicep CLI on PATH, set `BICEP_CLI` or use the verified local macOS executable in `.deploy/bin/bicep-osx-arm64`. The Bicep check compiles the templates offline into ignored files.
+Use the [repository prerequisites](../CONTRIBUTING.md#local-setup). Supply a reviewed Bicep CLI on PATH, set `BICEP_CLI` or use the verified local macOS executable in `.deploy/bin/bicep-osx-arm64`. The Bicep check compiles the templates offline into ignored files.
 
 ```sh
 npm run azure:check
