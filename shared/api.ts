@@ -166,3 +166,23 @@ export interface ReviewResult {
   items: ReviewItem[];
   names: CultivarNames;
 }
+
+export interface PhotoInventory {
+  usage: {
+    bytes: number;
+    maxBytes: number;
+    photos: number;
+    maxPhotos: number;
+    warning: boolean;
+    full: boolean;
+    unmeasured: number;
+  };
+  photos: {
+    id: number;
+    imageUrl: string;
+    thumbnailUrl: string | null;
+    caption: string | null;
+    plant: { name: string };
+    pending: boolean;
+  }[];
+}

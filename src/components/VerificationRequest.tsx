@@ -1,3 +1,4 @@
+import { minutesLabel, rateLimits } from '../../shared/limits.ts';
 import { useEffect, useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import { Alert, Button } from '../design-system/index.ts';
@@ -14,7 +15,7 @@ export default function VerificationRequest({ email }: { email?: string }) {
 
   useEffect(() => {
     if (!cooldown) return;
-    const timer = setTimeout(() => setCooldown(false), 60_000);
+    const timer = setTimeout(() => setCooldown(false), rateLimits.verificationCooldownMs);
     return () => clearTimeout(timer);
   }, [cooldown]);
 
@@ -75,7 +76,10 @@ export default function VerificationRequest({ email }: { email?: string }) {
       <Button size="large" variant="contained" type="submit" disabled={pending || cooldown}>
         {pending ? 'Requesting email…' : 'Resend verification email'}
       </Button>
-      <p>Check your spam folder too.{cooldown && ' You can request another email in one minute.'}</p>
+      <p>
+        Check your spam folder too.
+        {cooldown && ` You can request another email in ${minutesLabel(rateLimits.verificationCooldownMs)}.`}
+      </p>
       <Link className="neutral-action" replace to={authLink('login', location)}>
         Back to sign in
       </Link>

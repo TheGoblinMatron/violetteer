@@ -93,6 +93,12 @@ Aliases improve matching but are not official alternatives. Alias records should
 
 **Decided.** Keep Cancel and the primary action (Add to Catalog or Save Changes) visible while scrolling through the cultivar form. Show an unsaved changes indicator when editable fields differ from the initial values. Disable saving until something changes and clear the indicator if all changes are reversed. Warn before leaving with unsaved edits. A failed save preserves the draft and shows the error alongside the actions. Community photo uploads are separate from these edits.
 
+### CAT-015 — Community photo submissions
+
+**Decided.** Accept single JPEG, PNG or WebP photos up to 5 MiB. Keep optimized images within 1600 × 1600 pixels and discard originals. Require explicit permission to display a submission. Hold new submissions for review before displaying them in galleries, covers, or offline catalog data. Preserve existing published contributions. Keep private collection material separate (COL-007).
+
+**Prototype for review.** The contributor and administrators can see pending images. Contributors can withdraw them in Settings. Administrators approve or delete submissions in the dashboard. Approval can fill an empty cover. It preserves community attribution and does not confer official status.
+
 ## Open areas
 
 - Exact lifecycle for submission, review, correction, approval, and publication

@@ -403,3 +403,53 @@ output runtimeId string = runtime.properties.principalId
 output migratorId string = migrator.properties.principalId
 output githubClientId string = release.properties.clientId
 output databaseHost string = pg.properties.fullyQualifiedDomainName
+
+// Alert on aggregate load even if each new account stays under its own limits.
+// CPU covers the entire app, including decoding rejected images.
+resource mediaContacts 'Microsoft.Insights/actionGroups@2023-01-01' = {
+  name: 'violetteer-media'
+  location: 'global'
+  properties: {
+    groupShortName: 'violetmedia'
+    enabled: true
+    emailReceivers: [for (address, i) in budgetEmails: {
+      name: 'contact-${i}'
+      emailAddress: address
+      useCommonAlertSchema: true
+    }]
+  }
+}
+
+var mediaMetrics = [
+  { metric: 'UsedCapacity', threshold: 20000000000, aggregation: 'Average' }
+  { metric: 'Egress', threshold: 5000000000, aggregation: 'Total' }
+  { metric: 'Ingress', threshold: 1000000000, aggregation: 'Total' }
+  { metric: 'CpuTime', threshold: 900, aggregation: 'Total' }
+]
+
+resource mediaAlerts 'Microsoft.Insights/metricAlerts@2018-03-01' = [for item in mediaMetrics: {
+  name: 'violetteer-${item.metric}'
+  location: 'global'
+  properties: {
+    severity: 2
+    enabled: true
+    scopes: [item.metric == 'CpuTime' ? site.id : storage.id]
+    evaluationFrequency: 'PT15M'
+    windowSize: 'PT1H'
+    criteria: {
+      'odata.type': 'Microsoft.Azure.Monitor.SingleResourceMultipleMetricCriteria'
+      allOf: [
+        {
+          name: 'HourlyLoad'
+          criterionType: 'StaticThresholdCriterion'
+          metricName: item.metric
+          metricNamespace: item.metric == 'CpuTime' ? 'Microsoft.Web/sites' : 'Microsoft.Storage/storageAccounts'
+          operator: 'GreaterThanOrEqual'
+          threshold: item.threshold
+          timeAggregation: item.aggregation
+        }
+      ]
+    }
+    actions: [{ actionGroupId: mediaContacts.id }]
+  }
+}]

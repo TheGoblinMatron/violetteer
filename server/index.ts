@@ -17,12 +17,14 @@ import { fileURLToPath } from 'node:url';
 import process from 'node:process';
 import express from 'express';
 import cors from 'cors';
-import { rateLimit } from 'express-rate-limit';
+import { createRateLimiters } from './middleware/rateLimits.ts';
+import { photoLimits, textLimits } from '../shared/limits.ts';
 import { prisma } from './lib/prisma.ts';
 import { toNodeHandler } from 'better-auth/node';
 import { auth } from './lib/auth.ts';
 import { requireAuth, optionalAuth, requireAdmin, requireCatalogEditor } from './middleware/auth.ts';
-import { authenticatedUser, canSetCoverPhoto } from './lib/auth-helpers.ts';
+import { approvePhoto, photoUsage, PhotoLimitError } from './lib/photoLimits.ts';
+import { authenticatedUser, canCurateArchive, canSetCoverPhoto } from './lib/auth-helpers.ts';
 import {
   catalogPhotos,
   catalogReadSelect,
@@ -71,39 +73,36 @@ app.use((_req, res, next) => {
 });
 if (hosted) app.use(azureGate(process.env));
 
-// Key hosted limits by a signed tester identity, never a caller-supplied IP.
-function requestLimit(max: number, windowMs: number) {
-  return rateLimit({
-    max,
-    windowMs,
-    standardHeaders: true,
-    legacyHeaders: false,
-    ...(hosted && { keyGenerator: (req) => req.tester! }),
-    message: { error: 'Too many requests, please try again later.' },
-  });
+const limit = createRateLimiters(hosted);
+if (hosted) {
+  // Trust only the nearest App Service proxy for network limits.
+  app.set('trust proxy', 1);
+  app.use(limit.hosted);
 }
+app.post('/api/auth/sign-up/email', limit.registrationsByIp);
 
-if (hosted) app.use(requestLimit(600, 60_000));
-const uploadLimit = requestLimit(30, 60_000);
 function allowUpload(req: express.Request, res: express.Response, next: express.NextFunction) {
   if (process.env.DISABLE_UPLOADS === 'true') {
     return res.status(503).json({ error: 'Uploads temporarily disabled' });
   }
-  return hosted ? uploadLimit(req, res, next) : next();
+  if (!authenticatedUser(req).emailVerified)
+    return res.status(403).json({ error: 'Verify your email before uploading.' });
+  return limit.uploadsByIp(req, res, next);
 }
 
 // Configure multer for handling file uploads (memory storage)
 const upload = multer({
   storage: multer.memoryStorage(),
   limits: {
-    fileSize: 5 * 1024 * 1024, // 5MB max
+    fileSize: photoLimits.uploadBytes,
+    ...photoLimits.multipart,
   },
   fileFilter: (req, file, cb) => {
     // Only allow images
-    if (file.mimetype.startsWith('image/')) {
+    if (['image/jpeg', 'image/png', 'image/webp'].includes(file.mimetype)) {
       cb(null, true);
     } else {
-      cb(new Error('Only image files are allowed'));
+      cb(new InvalidImageError('Unsupported image format'));
     }
   },
 });
@@ -114,11 +113,26 @@ app.use(
     credentials: true,
   }),
 );
-const authLimiter = requestLimit(100, 15 * 60_000);
-app.post('/api/auth/send-verification-email', requestLimit(5, 15 * 60_000));
-app.use('/api/auth', authLimiter, toNodeHandler(auth));
+app.post('/api/auth/send-verification-email', limit.verificationEmail);
+app.use('/api/auth', limit.auth, toNodeHandler(auth));
 
 app.use(express.json());
+const validateText: express.RequestHandler = (req, res, next) => {
+  const fields: Record<string, unknown> = req.body ?? {};
+  for (const [key, value] of Object.entries(fields)) {
+    const limit = ['notes', 'customNotes', 'sourceNotes', 'content'].includes(key)
+      ? textLimits.notes
+      : ['description', 'bio', 'attributionNote'].includes(key)
+        ? textLimits.description
+        : textLimits.short;
+    if (typeof value === 'string' && value.length > limit)
+      return res.status(400).json({ error: `${key} must be at most ${limit} characters.` });
+    if (value && typeof value === 'object' && 'set' in value)
+      return res.status(400).json({ error: 'Invalid field value.' });
+  }
+  next();
+};
+app.use(validateText);
 registerPreviewAccounts(app, prisma, requireAdmin, () => {
   adminStatsCache.data = null;
 });
@@ -141,15 +155,7 @@ if (useLocalMedia) {
   });
 }
 
-const claimLimit = rateLimit({
-  windowMs: 15 * 60_000,
-  max: 10,
-  keyGenerator: (req) => authenticatedUser(req).id,
-  standardHeaders: true,
-  legacyHeaders: false,
-  message: { error: 'Too many attempts. Please try again later.' },
-});
-app.post('/api/v1/me/first-class', requireAuth, claimLimit, async (req, res) => {
+app.post('/api/v1/me/first-class', requireAuth, limit.firstClassClaims, async (req, res) => {
   const user = authenticatedUser(req);
   if (!user.emailVerified) return res.status(403).json({ error: 'Verify your email first.' });
   const result = await redeemFirstClass(prisma, user.id, req.body, process.env.FIRST_CLASS_POWER_FILE);
@@ -171,7 +177,16 @@ app.get('/api/media/*path', requireAuth, async (req, res) => {
     : await prisma.plantPhoto.findFirst({
         where: {
           AND: [
-            catalogPhotos(req.fullCatalog === true).where,
+            {
+              OR: [
+                catalogPhotos(req.fullCatalog === true).where,
+                {
+                  source: 'USER',
+                  pending: true,
+                  ...(canCurateArchive(req.user) ? {} : { userId: authenticatedUser(req).id }),
+                },
+              ],
+            },
             { OR: [{ imageUrl: url }, { thumbnailUrl: url }] },
           ],
           plant: publishedPlant,
@@ -349,31 +364,42 @@ app.get('/api/users/check-username/:username', async (req, res) => {
  * Accepts multipart form data with an image file.
  * Stores a 200×200 WebP and updates user.image.
  */
-app.post('/api/users/me/avatar', requireAuth, allowUpload, upload.single('avatar'), async (req, res) => {
-  const userId = authenticatedUser(req).id;
-  try {
-    if (!req.file) {
-      return res.status(400).json({ error: 'No image file provided' });
+app.post(
+  '/api/users/me/avatar',
+  requireAuth,
+  allowUpload,
+  limit.uploadAttempts,
+  upload.single('avatar'),
+  async (req, res) => {
+    const userId = authenticatedUser(req).id;
+    try {
+      if (!req.file) {
+        return res.status(400).json({ error: 'No image file provided' });
+      }
+
+      const imageUrl = await uploadAvatar(req.file.buffer, userId);
+
+      // Update user's image URL in database
+      const user = await prisma.user.update({
+        where: { id: userId },
+        data: { image: imageUrl },
+        select: {
+          id: true,
+          image: true,
+        },
+      });
+
+      res.json({ image: user.image });
+    } catch (error) {
+      if (error instanceof InvalidImageError)
+        return res.status(422).json({
+          error: `Choose a JPEG, PNG or WebP image under ${photoLimits.maxPixels / 1_000_000} megapixels.`,
+        });
+      console.error('Avatar upload error:', error);
+      res.status(500).json({ error: 'Failed to upload avatar' });
     }
-
-    const imageUrl = await uploadAvatar(req.file.buffer, userId);
-
-    // Update user's image URL in database
-    const user = await prisma.user.update({
-      where: { id: userId },
-      data: { image: imageUrl },
-      select: {
-        id: true,
-        image: true,
-      },
-    });
-
-    res.json({ image: user.image });
-  } catch (error) {
-    console.error('Avatar upload error:', error);
-    res.status(500).json({ error: 'Failed to upload avatar' });
-  }
-});
+  },
+);
 
 /**
  * DELETE avatar image
@@ -444,7 +470,7 @@ app.get('/api/users/:username', optionalAuth, async (req, res) => {
       }),
       // Photos contributed
       prisma.plantPhoto.count({
-        where: { userId: user.id },
+        where: { userId: user.id, pending: false },
       }),
       // Reviews written
       prisma.review.count({
@@ -1095,6 +1121,41 @@ app.delete('/api/user-plants/:id', requireAuth, async (req, res) => {
 
 // ===== PLANT PHOTOS =====
 
+const contributionSelect = {
+  id: true,
+  imageUrl: true,
+  thumbnailUrl: true,
+  pending: true,
+  caption: true,
+  plant: { select: { name: true } },
+} as const;
+app.get('/api/users/me/photos', requireAuth, async (req, res) => {
+  const userId = authenticatedUser(req).id;
+  const usage = await photoUsage(prisma, { source: 'USER', userId });
+  const photos = await prisma.plantPhoto.findMany({
+    where: { source: 'USER', userId, plant: publishedPlant },
+    select: contributionSelect,
+    orderBy: { id: 'desc' },
+  });
+  res.json({ usage, photos });
+});
+app.get('/api/admin/photos/pending', ...requireAdmin, async (req, res) => {
+  const photos = await prisma.plantPhoto.findMany({
+    where: { source: 'USER', pending: true, plant: publishedPlant },
+    select: contributionSelect,
+    orderBy: { id: 'asc' },
+    take: 50,
+  });
+  const usage = await photoUsage(prisma, { source: 'ARCHIVE', userId: authenticatedUser(req).id });
+  res.json({ photos, usage });
+});
+app.post('/api/admin/photos/:id/approve', ...requireAdmin, async (req, res) => {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0 || !(await approvePhoto(prisma, id)))
+    return res.status(404).json({ error: 'Submission unavailable.' });
+  res.json({ id });
+});
+
 // GET photos for a plant
 app.get('/api/plants/:plantId/photos', requireAuth, async (req, res) => {
   const fullCatalog = req.fullCatalog === true;
@@ -1119,14 +1180,16 @@ app.post('/api/plants/:plantId/photos', requireAuth, (req, res) => {
  * UPLOAD photo for a plant
  *
  * Accepts multipart form data with an image file.
- * Creates main (1024px) and thumbnail (300x300) versions.
+ * Creates main (up to 1600px) and thumbnail (300x300) versions.
  * Uploads to object storage and creates PlantPhoto record.
  */
 app.post(
   '/api/plants/:plantId/photos/upload',
   requireAuth,
   allowUpload,
+  limit.uploadAttempts,
   upload.single('photo'),
+  validateText,
   async (req, res) => {
     try {
       const plantId = Number(req.params.plantId);
@@ -1144,6 +1207,8 @@ app.post(
         return res.status(400).json({ error: 'You must affirm this is your own photo to upload.' });
       }
 
+      if (req.body.caption != null && typeof req.body.caption !== 'string')
+        return res.status(400).json({ error: 'Invalid caption' });
       const actor = authenticatedUser(req);
       const photo = await addPlantPhoto(prisma, req.file.buffer, {
         plantId,
@@ -1152,10 +1217,13 @@ app.post(
         caption: req.body.caption || null,
       });
       if (!photo) return res.status(404).json({ error: 'Plant not found' });
-      res.json(galleryFor(actor, [photo])[0]);
+      res.json({ ...galleryFor(actor, [photo])[0], pending: true });
     } catch (error) {
+      if (error instanceof PhotoLimitError) return res.status(error.status).json({ error: error.message });
       if (error instanceof InvalidImageError) {
-        return res.status(422).json({ error: 'Try a JPEG, PNG or WebP photo under 50 megapixels.' });
+        return res.status(422).json({
+          error: `Try a JPEG, PNG or WebP photo under ${photoLimits.maxPixels / 1_000_000} megapixels.`,
+        });
       }
       console.error('Photo upload error:', error);
       res.status(500).json({ error: 'Failed to upload photo' });
@@ -1174,6 +1242,7 @@ app.post(
   ...requireAdmin,
   allowUpload,
   upload.single('photo'),
+  validateText,
   async (req, res) => {
     try {
       if (!req.file) {
@@ -1216,8 +1285,11 @@ app.post(
       // Archive curation alone does not grant access to official photos.
       res.json(req.fullCatalog ? galleryFor(authenticatedUser(req), [photo])[0] : { id: photo.id });
     } catch (error) {
+      if (error instanceof PhotoLimitError) return res.status(error.status).json({ error: error.message });
       if (error instanceof InvalidImageError) {
-        return res.status(422).json({ error: 'Try a JPEG, PNG or WebP photo under 50 megapixels.' });
+        return res.status(422).json({
+          error: `Try a JPEG, PNG or WebP photo under ${photoLimits.maxPixels / 1_000_000} megapixels.`,
+        });
       }
       console.error('Archive photo upload error:', error);
       res.status(500).json({ error: 'Failed to upload archive photo' });
@@ -1244,7 +1316,7 @@ app.patch('/api/plants/:id/primary-photo', requireAuth, async (req, res) => {
 
     // Confirm the photo belongs to this plant
     const photo = await prisma.plantPhoto.findUnique({
-      where: { id: parseInt(String(photoId)) },
+      where: { id: parseInt(String(photoId)), pending: false },
       select: { id: true, plantId: true },
     });
     if (!photo || photo.plantId !== plantId) {
@@ -1535,6 +1607,9 @@ if (hosted) {
 const handleError: express.ErrorRequestHandler = (error, req, res, next) => {
   if (res.headersSent) return next(error);
   if (error.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: 'Image too large' });
+  if (error instanceof InvalidImageError)
+    return res.status(422).json({ error: 'Choose a JPEG, PNG or WebP image.' });
+  if (error instanceof multer.MulterError) return res.status(400).json({ error: 'Invalid upload fields.' });
   if (error.code === 'P2025') return res.status(404).json({ error: 'Record not found' });
   res.status(error.status || 500).json({ error: 'Request failed' });
 };

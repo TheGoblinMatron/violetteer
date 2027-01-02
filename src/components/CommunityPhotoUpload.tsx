@@ -7,21 +7,16 @@ import type { Photo } from '../../shared/api.ts';
 export default function CommunityPhotoUpload({
   plantId,
   compact,
-  removed,
-  onUploaded,
   onUploading,
 }: {
   plantId: number;
   compact?: boolean;
-  removed?: ReadonlySet<number>;
-  onUploaded?: (photo: Photo) => void;
   onUploading?: (busy: boolean) => void;
 }) {
   const { catalogFetch } = useAuth();
   const [error, setError] = useState('');
   const [uploading, setUploading] = useState(false);
-  const [lastUpload, setSaved] = useState<Photo | null>(null);
-  const saved = lastUpload && removed?.has(lastUpload.id) ? null : lastUpload;
+  const [saved, setSaved] = useState<Photo | null>(null);
   const [file, setFile] = useState<File | null>(null);
   const [affirmed, setAffirmed] = useState(false);
 
@@ -50,7 +45,6 @@ export default function CommunityPhotoUpload({
       const photo: Photo = await response.json();
       select(null);
       setSaved(photo);
-      onUploaded?.(photo);
     } catch {
       setError('Could not upload the photo. Check your connection and try again.');
     } finally {
@@ -63,16 +57,14 @@ export default function CommunityPhotoUpload({
     <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5 }}>
       {saved && (
         <>
-          {!onUploaded && (
-            <Box
-              component="img"
-              src={saved.imageUrl}
-              alt="Community photo"
-              sx={{ width: '100%', maxWidth: 480 }}
-            />
-          )}
+          <Box
+            component="img"
+            src={saved.imageUrl}
+            alt="Community photo"
+            sx={{ width: '100%', maxWidth: 480 }}
+          />
           <Typography variant="caption" role="status">
-            Community photo saved.
+            Awaiting review. Manage your submission in Settings.
           </Typography>
         </>
       )}
@@ -95,7 +87,7 @@ export default function CommunityPhotoUpload({
                 onChange={(e) => setAffirmed(e.target.checked)}
               />
             }
-            label="I took this photo and give Violetteer permission to display it on this site."
+            label="I took this photo and give Violetteer permission to display it on this site after review."
           />
           <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
             <Button type="button" variant="contained" disabled={!affirmed || uploading} onClick={upload}>

@@ -1,3 +1,4 @@
+import { minutesLabel, rateLimits } from '../../shared/limits.ts';
 import { useState } from 'react';
 import { Alert, Button, Paper, TextField, Typography } from '../design-system/index.ts';
 import { useAuth } from '../context/useAuth.ts';
@@ -47,7 +48,10 @@ export default function FirstClassAccess({ claimed, profileBusy, pending, setPen
       if (response.status === 201) await refreshSession();
       else if (response.status === 400) setError('Check your First Class update password and try again.');
       else if (response.status === 422) setAlreadyUsed(true);
-      else if (response.status === 429) setError('Too many attempts. Please try again in 15 minutes.');
+      else if (response.status === 429)
+        setError(
+          `Too many attempts. Please try again in ${minutesLabel(rateLimits.firstClassClaims.windowMs)}.`,
+        );
       else setError('We couldn’t check your password right now. Please try again later.');
     } catch {
       setError('Couldn’t reach the server. Check your connection and try again.');

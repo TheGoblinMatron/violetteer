@@ -1,5 +1,6 @@
+import { photoLimits } from '../../shared/limits.ts';
 import { createHash, randomUUID } from 'node:crypto';
-import { mkdir, rename, rm, writeFile } from 'node:fs/promises';
+import { mkdir, rename, rm, stat, writeFile } from 'node:fs/promises';
 import { homedir } from 'node:os';
 import { dirname, join } from 'node:path';
 import process from 'node:process';
@@ -46,8 +47,13 @@ export class InvalidImageError extends Error {}
 async function optimizeImage(buffer: Buffer, options: ResizeOptions & { quality?: number }) {
   const { width, height, fit = 'cover', quality = 80 } = options;
 
-  // Process with Sharp
-  let processed = sharp(buffer, { limitInputPixels: 50_000_000 }).autoOrient();
+  const decoded = sharp(buffer, { limitInputPixels: photoLimits.maxPixels });
+  const info = await decoded.metadata().catch((cause) => {
+    throw new InvalidImageError('Invalid image', { cause });
+  });
+  if (!['jpeg', 'png', 'webp'].includes(info.format) || (info.pages ?? 1) > 1)
+    throw new InvalidImageError('Unsupported image format');
+  let processed = decoded.autoOrient();
 
   if (width || height) {
     processed = processed.resize({
@@ -55,6 +61,7 @@ async function optimizeImage(buffer: Buffer, options: ResizeOptions & { quality?
       height,
       fit,
       // 'attention' focuses on the most interesting part of the image
+      withoutEnlargement: fit === 'inside',
       position: fit === 'cover' ? 'attention' : undefined,
     });
   }
@@ -76,16 +83,17 @@ async function uploadSingleImage(buffer: Buffer, key: string, options: ResizeOpt
   } else {
     await blobs.put(key, optimizedBuffer);
   }
-  return `/api/media/${key}`;
+  return { url: `/api/media/${key}`, bytes: optimizedBuffer.length };
 }
 
 // Use a fresh base key for each upload. Let both writes settle before
 // compensating a partial failure so a late write cannot recreate an orphan.
 export async function uploadImageVersions(buffer: Buffer, baseKey: string) {
   const [main, thumb] = await Promise.allSettled([
-    // Main image: max 1024px wide, preserve aspect ratio
+    // Bound portrait and landscape images alike.
     uploadSingleImage(buffer, `${baseKey}-main.webp`, {
-      width: 1024,
+      width: photoLimits.maxEdge,
+      height: photoLimits.maxEdge,
       fit: 'inside', // Preserves aspect ratio, fits within dimensions
       quality: 80,
     }),
@@ -106,7 +114,7 @@ export async function uploadImageVersions(buffer: Buffer, baseKey: string) {
     await removeDerivative(`${baseKey}-main.webp`);
     throw thumb.reason;
   }
-  return { main: main.value, thumb: thumb.value };
+  return { main: main.value.url, thumb: thumb.value.url, storedBytes: main.value.bytes + thumb.value.bytes };
 }
 
 /**
@@ -118,7 +126,7 @@ export async function uploadImageVersions(buffer: Buffer, baseKey: string) {
  */
 export async function uploadAvatar(buffer: Buffer, userId: string) {
   const options = { width: 200, height: 200, fit: 'cover', quality: 80 } as const;
-  if (!useLocalMedia) return uploadSingleImage(buffer, `avatars/${userId}.webp`, options);
+  if (!useLocalMedia) return (await uploadSingleImage(buffer, `avatars/${userId}.webp`, options)).url;
 
   const image = await optimizeImage(buffer, options);
   await mkdir(mediaDirectory('avatars'), { recursive: true, mode: 0o700 });
@@ -158,6 +166,27 @@ function getKeyFromUrl(url: string) {
   return url.startsWith('/api/media/') ? url.slice('/api/media/'.length) : null;
 }
 
+export async function measurePhoto(photo: Pick<PlantPhoto, 'imageUrl' | 'thumbnailUrl'>) {
+  let total = 0;
+  for (const url of new Set([photo.imageUrl, photo.thumbnailUrl])) {
+    if (url === null) continue;
+    const key = getKeyFromUrl(url);
+    if (!key || !photoKey.test(key)) return null;
+    const size = useLocalMedia
+      ? await stat(localPhotoPath(key)).then(
+          (file) => file.size,
+          (error: NodeJS.ErrnoException) => {
+            if (error.code === 'ENOENT') return null;
+            throw error;
+          },
+        )
+      : await blobs.size(key);
+    if (!size) return null;
+    total += size;
+  }
+  return total;
+}
+
 export async function checkThumbnail(
   photo: { imageUrl: string; thumbnailUrl?: string | null; source: string; plantId: number },
   apply: boolean,
@@ -174,7 +203,7 @@ export async function checkThumbnail(
   if (!body) return { status: 'unavailable' };
   const prefix = photo.source === 'USER' ? 'user-photos' : 'archive-photos';
   const key = prefix + '/' + photo.plantId + '/' + randomUUID() + '-thumb.webp';
-  const url = await uploadSingleImage(body, key, {
+  const { url } = await uploadSingleImage(body, key, {
     width: 300,
     height: 300,
     fit: 'cover',

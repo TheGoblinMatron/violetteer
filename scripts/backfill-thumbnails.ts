@@ -1,5 +1,5 @@
 import { prisma } from '../server/lib/prisma.ts';
-import { checkThumbnail } from '../server/lib/media.ts';
+import { checkThumbnail, measurePhoto } from '../server/lib/media.ts';
 import { publishedPlant, catalogPhotos } from '../server/lib/catalog.ts';
 
 const apply = process.argv.includes('--apply');
@@ -28,7 +28,7 @@ try {
     if (url) {
       const { count } = await prisma.plantPhoto.updateMany({
         where: { ...photo, primaryFor: { is: { id: photo.plantId, ...publishedPlant } } },
-        data: { thumbnailUrl: url },
+        data: { thumbnailUrl: url, storedBytes: await measurePhoto({ ...photo, thumbnailUrl: url }) },
       });
       if (!count) {
         totals.changed++;

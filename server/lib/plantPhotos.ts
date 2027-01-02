@@ -1,3 +1,4 @@
+import { chargePhoto, checkUpload } from './photoLimits.ts';
 import { randomUUID } from 'node:crypto';
 import type { PlantPhoto, PrismaClient } from '@prisma/client';
 import { canDeletePhoto } from './auth-helpers.ts';
@@ -32,17 +33,26 @@ export async function addPlantPhoto(db: PrismaClient, image: Buffer, input: Cont
   const where = { id: plantId, ...publishedPlant };
   if (!(await db.plant.findUnique({ where, select: { id: true } }))) return null;
 
+  await checkUpload(db, input);
   const prefix = source === 'USER' ? 'user-photos' : 'archive-photos';
   const urls = await uploadImageVersions(image, `${prefix}/${plantId}/${randomUUID()}`);
-  const data = { ...input, imageUrl: urls.main, thumbnailUrl: urls.thumb };
+  const data = {
+    ...input,
+    pending: source === 'USER',
+    storedBytes: urls.storedBytes,
+    imageUrl: urls.main,
+    thumbnailUrl: urls.thumb,
+  };
   try {
     return await db.$transaction(async (tx) => {
+      await chargePhoto(tx, input, urls.storedBytes);
       const created = await tx.plantPhoto.create({ data, select: catalogPhotos(true).select });
       // Claim an empty cover atomically, including when two uploads race.
-      await tx.plant.updateMany({
-        where: { ...where, primaryPhotoId: null },
-        data: { primaryPhotoId: created.id },
-      });
+      if (source === 'ARCHIVE')
+        await tx.plant.updateMany({
+          where: { ...where, primaryPhotoId: null },
+          data: { primaryPhotoId: created.id },
+        });
       if (!(await tx.plant.findUnique({ where, select: { id: true } })))
         throw new Error('Plant no longer published');
       return created;

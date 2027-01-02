@@ -467,17 +467,31 @@ test(
       let uploads = 0;
       app.post('/api/plants/1/photos/upload', (_req, res) => {
         if (++uploads === 1) return res.status(503).json({ error: 'Uploads temporarily disabled' });
-        plant.photos.push(community);
+
         res.json(community);
       });
       await upload.click();
       await gallery.getByText('Uploads temporarily disabled').waitFor();
       await upload.click();
-      await gallery.getByText('Community photo saved.').waitFor();
+      await gallery.getByText('Awaiting review. Manage your submission in Settings.').waitFor();
       assert.equal(uploads, 2);
       assert.equal(await name.count(), 0);
       await gallery.locator('img[src="/community.png"]').evaluate((img: HTMLImageElement) => img.decode());
       session = admin;
+      app.get('/api/admin/photos/pending', (_req, res) =>
+        res.json({
+          usage: { photos: 0, bytes: 0, maxPhotos: 50000, maxBytes: 10000000000 },
+          photos: plant.photos.length ? [] : [{ ...community, plant: { name: plant.name }, pending: true }],
+        }),
+      );
+      app.post('/api/admin/photos/1/approve', (_req, res) => {
+        plant.photos.push(community);
+        res.json({ id: 1 });
+      });
+      await page.goto(origin + '/admin');
+      await page.getByText('Review submissions (1)').click();
+      await page.getByRole('button', { name: 'Approve', exact: true }).click();
+      await page.getByText('No photos awaiting review.').waitFor();
       await page.goto(origin + '/plant/1');
       const addArchive = gallery.getByRole('button', { name: 'Add archive photo' });
       await addArchive.click();
@@ -773,6 +787,27 @@ test(
       await t.test('profile changes stay visible through retries and reset after saving', async () => {
         const profile = { displayName: 'Grower', username: 'grower' };
         app.get('/api/users/me', (_req, res) => res.json(profile));
+        let inventoryStatus = 'error';
+        app.get('/api/users/me/photos', (_req, res) => {
+          if (inventoryStatus === 'error') return res.sendStatus(503);
+          const empty = inventoryStatus === 'empty';
+          res.json({
+            usage: {
+              photos: empty ? 0 : 1,
+              bytes: empty ? 0 : 80000000,
+              maxBytes: 100000000,
+              maxPhotos: 500,
+              warning: !empty,
+            },
+            photos: empty ? [] : [{ ...community, pending: true, plant: { name: 'Violet' } }],
+          });
+        });
+        await page.goto(origin + '/settings');
+        await page.getByText('Could not load photos.').waitFor();
+        inventoryStatus = 'empty';
+        await page.getByRole('button', { name: 'Retry', exact: true }).click();
+        await page.getByText('No community photos yet.').waitFor();
+        inventoryStatus = 'warning';
         let attempts = 0;
         app.put('/api/users/me', (req, res) => {
           if (req.get('X-Catalog-Scope') !== admin.session.id + '/true') return res.sendStatus(409);
@@ -780,6 +815,11 @@ test(
           res.json({ ...profile, ...req.body });
         });
         await page.goto(origin + '/settings');
+        await page.getByText(/used at least 80%/).waitFor();
+        const manage = page.getByText('Manage photos (1)');
+        await manage.focus();
+        await page.keyboard.press('Enter');
+        await page.getByText('Awaiting review', { exact: true }).waitFor();
         const displayName = page.getByLabel('Display Name');
         await displayName.waitFor();
         assert.ok(await save.isDisabled());
