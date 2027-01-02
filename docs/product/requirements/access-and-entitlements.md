@@ -79,6 +79,14 @@ The grant is separate from verified purchases and the ACC-005 transition. It doe
 
 Only a verified administrator in private preview may reset a disposable sign-up. Require an explicitly approved address, an empty, unverified account and confirmation of the exact account. Preserve verified accounts, privileges, membership, grants, private data and contributions. A reset allows a fresh registration. General account deletion and retention policy remains open.
 
+### ACC-011 — Return after sign-in
+
+**Decided.** Pages require sign-in by default. Send signed-out visitors directly to sign-in unless the page is explicitly public. After sign-in, return them to the requested application page with its query and fragment intact. Apply the usual role, ownership and access checks. Catalog links with a search, filter, sort or page selection require sign-in. Keep the landing page, public profiles and account entry and recovery pages available without signing in. After successful email verification without an active session, open sign-in with the original destination.
+
+### ACC-012 — Profile edits
+
+**Decided.** Keep profile save and cancel actions visible within the profile form. Indicate unsaved changes, warn before leaving with them and preserve edits after a failed save. Saving establishes the new baseline for further edits. Avatar uploads, offline settings and access claims remain separate actions.
+
 ## Legacy distinction
 
 The current system is a perpetual local catalog snapshot with time-limited updates. The proposed system is active/inactive service access: an expired user retains personal data but loses restricted catalog details. This difference must be disclosed clearly during transition.

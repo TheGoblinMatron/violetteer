@@ -1,5 +1,7 @@
 import type { CatalogPlant } from '../../shared/api.ts';
 import type { Plants } from './props.ts';
+import StickyFormActions from './StickyFormActions.tsx';
+import { fieldsChanged, useUnsavedChanges } from '../hooks/useUnsavedChanges.ts';
 import CommunityPhotoUpload from './CommunityPhotoUpload.tsx';
 import { Navigate, useNavigate, useLocation, useParams } from 'react-router-dom';
 import { useEffect, useState, useRef } from 'react';
@@ -116,7 +118,7 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
   const converted = !!plant?.alias && plant.alias === plant.name;
   const proposedTranslation = /^Possibly:/i.test(plant?.engTrans ?? '');
 
-  const [formData, setFormData] = useState(() => ({
+  const [initial] = useState(() => ({
     name: plant?.name || '',
     regNum: plant?.regNum || '',
     regDate: plant?.regDate || '',
@@ -130,15 +132,21 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
     alias: plant?.alias || '',
   }));
 
+  const [formData, setFormData] = useState(initial);
+  const editable = (fields: typeof initial) =>
+    identityOnly ? { name: fields.name, regNum: fields.regNum } : fields;
+  const dirty = fieldsChanged(editable(initial), editable(formData));
+  const { blocker, markSaved } = useUnsavedChanges(dirty);
   const [uploading, setUploading] = useState(false);
   const handleChange = (field: keyof typeof formData) => (event: { target: { value: string } }) => {
+    setSaveError('');
     setFormData({ ...formData, [field]: event.target.value });
   };
 
   const submit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault();
-    if (saving || uploading || !formData.name.trim()) return;
-    const changes = identityOnly ? { name: formData.name, regNum: formData.regNum } : formData;
+    if (saving || uploading || !formData.name.trim() || !dirty) return;
+    const changes = editable(formData);
     setSaving(true);
     setSaveError('');
     try {
@@ -150,6 +158,7 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
         setSaving(false);
         return;
       }
+      markSaved();
       if (plant) back();
       else navigate(`/plant/${saved.id}`, { replace: true });
     } catch {
@@ -165,11 +174,20 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
       <Typography color="text.secondary" sx={{ mb: 2, overflowWrap: 'anywhere' }}>
         {plant ? (plant.names?.listing ?? plant.name) : 'Save the cultivar before adding a photo.'}
       </Typography>
-      <Paper component="form" onSubmit={submit} sx={{ p: { xs: 2, sm: 3 } }}>
+      <Paper component="form" onSubmit={submit} sx={{ pt: { xs: 2, sm: 3 } }}>
         <Box
           component="fieldset"
           disabled={saving}
-          sx={{ border: 0, p: 0, m: 0, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}
+          sx={{
+            border: 0,
+            p: 0,
+            px: { xs: 2, sm: 3 },
+            m: 0,
+            minWidth: 0,
+            display: 'flex',
+            flexDirection: 'column',
+            gap: 2,
+          }}
         >
           <TextField
             label="Cultivar Name"
@@ -316,19 +334,15 @@ function Editor({ plant, onSave }: Props & { plant: CatalogPlant | null }) {
           )}
           {plant && <CommunityPhotoUpload plantId={plant.id} onUploading={setUploading} />}
         </Box>
-        {saveError && (
-          <Alert severity="error" sx={{ mt: 2 }}>
-            {saveError}
-          </Alert>
-        )}
-        <Box sx={{ display: 'flex', justifyContent: 'flex-end', gap: 1, mt: 3 }}>
-          <Button type="button" onClick={back} disabled={saving}>
-            Cancel
-          </Button>
-          <Button type="submit" disabled={saving || uploading || !formData.name.trim()} variant="contained">
-            {saving ? 'Saving…' : plant ? 'Save Changes' : 'Add to Catalog'}
-          </Button>
-        </Box>
+        <StickyFormActions
+          dirty={dirty}
+          saving={saving}
+          saveLabel={plant ? 'Save Changes' : 'Add to Catalog'}
+          disabled={uploading || !formData.name.trim()}
+          error={saveError}
+          onCancel={back}
+          blocker={blocker}
+        />
       </Paper>
     </Container>
   );

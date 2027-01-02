@@ -36,6 +36,10 @@ Last reviewed: 2027-01-01
 | PD-030 | Decided | Track missing catalog thumbnails separately from failed offline downloads (OFF-003). | Collectors cannot repair a missing catalog file. Skip thumbnail 404s for this run and check again on the next sync so a repaired file can be saved automatically. |
 | PD-031 | Decided | Offer verification retries and restrict preview resets to administrator-confirmed, empty, unverified test sign-ups (ACC-010). | Lost links should be recoverable. A bounced test registration can block repeated sign-up testing, while a verified account can carry history and subscription rights. |
 | PD-032 | Decided | Offer offline access and download choices directly in the header sync panel as well as Settings (OFF-001). | Collectors can adjust downloads and check progress without losing their place. Wait for mode selection to settle so quick changes do not repeatedly clear and download photos. |
+| PD-033 | Decided | Keep cultivar edit actions visible and indicate unsaved changes (CAT-014). | Editors can correct a single field without scrolling past unrelated fields and photos. Explicit saving gives them a chance to review catalog changes. |
+| PD-034 | Decided | Return visitors to the protected page they requested after sign-in (ACC-011). | A bookmark or shared link should still reach its destination when a session expires. |
+| PD-035 | Decided | Use consistent save actions for cultivar, list and profile forms (CAT-014, COL-011, ACC-012). | People editing one field should see how to save it and whether their changes are pending, even on a phone. |
+| PD-036 | Decided | Require sign-in by default and explicitly identify public pages (ACC-011). | A new page should automatically bring visitors back after sign-in without requiring a separate return-path entry or a sign-in prompt. |
 
 ## Open decisions
 

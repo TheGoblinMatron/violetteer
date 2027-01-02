@@ -14,9 +14,15 @@ test('preserves catalog filters, repeated parameters and fragments through accou
   assert.equal(afterAuth(local(login)), catalog);
 });
 
-test('returns to the original plant or list after sign-in', () => {
+test('returns to local pages without maintaining a list of private routes', () => {
   for (const path of [
+    '/future/section/my-item?view=details#notes',
     '/plant/42?view=full#photos',
+    '/plant/34/edit?tab=details#registration',
+    '/plant/new',
+    '/settings',
+    '/admin',
+    '/admin/name-reviews',
     '/list/7?q=A%26B',
     '/list/new',
     '/list/7/edit',
@@ -35,6 +41,14 @@ test('does not redirect to external URLs or loop back to authentication', () => 
     '/..//example.org',
     '/login',
     '/register',
+    '/forgot-password',
+    '/EMAIL-verified/',
+    '/reset-password?token=synthetic',
+    '/%6cogin',
+    '/%2fexample.org',
+    '/%5Cexample.org',
+    '/api/auth/get-session',
+    '/bad%path',
   ]) {
     assert.equal(afterAuth(local('/login?page=2&returnTo=' + encodeURIComponent(target))), '/?page=2');
   }
