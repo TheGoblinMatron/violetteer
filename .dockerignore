@@ -22,4 +22,4 @@
 
 **/[Pp][Oo][Ww][Ee][Rr].[Dd][Aa][Tt]*
 !deploy/grants.sql
-!deploy/migrate.mjs
+!deploy/migrate.mts

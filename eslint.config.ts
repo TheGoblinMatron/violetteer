@@ -8,7 +8,7 @@ import { defineConfig, globalIgnores } from 'eslint/config';
 export default defineConfig([
   globalIgnores(['dist', '.deploy/']),
   {
-    files: ['**/*.{ts,tsx}'],
+    files: ['**/*.{ts,tsx,mts}'],
     extends: [
       js.configs.recommended,
       tseslint.configs.recommended,
@@ -31,11 +31,11 @@ export default defineConfig([
     },
   },
   {
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx,mts}'],
     languageOptions: { globals: globals.browser },
   },
   {
-    files: ['src/**/*.{ts,tsx}'],
+    files: ['src/**/*.{ts,tsx,mts}'],
     ignores: ['src/design-system/**', 'src/theme.ts'],
     rules: {
       'no-restricted-imports': [
@@ -59,7 +59,7 @@ export default defineConfig([
     },
   },
   {
-    files: ['*.ts', '{prisma,scripts,server,test}/**/*.ts'],
+    files: ['*.ts', 'deploy/**/*.mts', '{prisma,scripts,server,test}/**/*.ts'],
     languageOptions: { globals: globals.node },
   },
 ]);

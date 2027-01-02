@@ -27,7 +27,7 @@ COPY shared ./shared
 COPY server ./server
 COPY deploy/with-db.sh ./deploy/with-db.sh
 COPY deploy/grants.sql ./deploy/grants.sql
-COPY deploy/migrate.mjs ./deploy/migrate.mjs
+COPY deploy/migrate.mts ./deploy/migrate.mts
 ARG RELEASE_SHA=local
 ENV RELEASE_SHA=$RELEASE_SHA
 ENV NODE_ENV=production PORT=8080

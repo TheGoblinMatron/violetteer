@@ -179,7 +179,7 @@ resource runner 'Microsoft.Web/sites@2023-12-01' = {
     virtualNetworkSubnetId: dedicated ? '${network.id}/subnets/app' : null
     siteConfig: {
       linuxFxVersion: 'DOCKER|${image}'
-      appCommandLine: 'node deploy/migrate.mjs'
+      appCommandLine: 'node deploy/migrate.mts'
       acrUseManagedIdentityCreds: true
       acrUserManagedIdentityID: migrator.properties.clientId
       alwaysOn: false
