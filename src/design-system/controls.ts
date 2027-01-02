@@ -13,7 +13,21 @@ const field = {
 } as const;
 
 export const FieldInput = styled('input')(field);
-export const FieldSelect = styled('select')(field, { cursor: 'pointer' });
+export const FieldSelect = styled('select')(field, ({ theme }) => ({
+  appearance: 'none',
+  cursor: 'pointer',
+  paddingRight: 38,
+  textOverflow: 'ellipsis',
+  backgroundImage: `url("data:image/svg+xml,${encodeURIComponent(
+    `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 20 20"><path d="m5 8 5 5 5-5" fill="none" stroke="${theme.palette.text.secondary}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/></svg>`,
+  )}")`,
+  backgroundRepeat: 'no-repeat',
+  backgroundPosition: 'right 10px center',
+  backgroundSize: '18px',
+  '&:hover:enabled, &:focus-visible': { borderColor: 'var(--plum)' },
+  '&:disabled': { cursor: 'default' },
+  '@media (forced-colors: active)': { appearance: 'auto', backgroundImage: 'none' },
+}));
 export const SearchInput = styled('input')({
   background: 'transparent',
   font: 'inherit',

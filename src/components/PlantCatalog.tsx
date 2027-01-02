@@ -11,7 +11,6 @@ import {
   ViewListRounded,
   NotesRounded,
   TuneRounded,
-  KeyboardArrowDownRounded,
   ChevronLeft,
   ChevronRight,
 } from '../design-system/icons.ts';
@@ -313,14 +312,16 @@ export default function PlantCatalog({
           )}
           <div className="result-options">
             {fullCatalog && (
-              <label className="plant-sort">
-                <FieldSelect aria-label="Sort plants" value={sortBy} onChange={handleSortChange}>
-                  <option value="popularity">Most popular</option>
-                  <option value="name">A–Z</option>
-                  <option value="recent">Recently added</option>
-                </FieldSelect>
-                <KeyboardArrowDownRounded fontSize="small" />
-              </label>
+              <FieldSelect
+                className="plant-sort"
+                aria-label="Sort plants"
+                value={sortBy}
+                onChange={handleSortChange}
+              >
+                <option value="popularity">Most popular</option>
+                <option value="name">A–Z</option>
+                <option value="recent">Recently added</option>
+              </FieldSelect>
             )}
             <div className="view-controls" role="group" aria-label="Results view">
               <Tooltip title="Grid view">

@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 240 200">
+  <defs>
+    <linearGradient id="clay">
+      <stop stop-color="#ce7152"/>
+      <stop offset=".32" stop-color="#f59f73"/>
+      <stop offset="1" stop-color="#bf563e"/>
+    </linearGradient>
+    <g id="leaf">
+      <path fill="currentColor" d="M0 0C-19 4-30-7-28-19Q-34-29-25-37Q-26-48-15-52Q-9-63 1-61Q14-64 19-53Q30-50 28-38Q37-27 29-19Q32-6 19-2Q13 4 0 0Z"/>
+      <path fill="#183d35" opacity=".22" d="M0 0Q-5-33 1-61Q14-64 19-53Q30-50 28-38Q37-27 29-19Q32-6 19-2Q13 4 0 0Z"/>
+      <path fill="none" stroke="#d2e898" opacity=".7" stroke-width="1.8" stroke-linecap="round" d="M0 0Q-4-26 1-53M-1-12Q-13-16-22-29M-2-26Q-10-30-15-41M-1-16Q13-23 21-34M-1-32L11-45"/>
+    </g>
+    <g id="bloom">
+      <path fill="#be99eb" d="M0 2C-27-7-21-23-13-24Q-3-27 0-15C6-34 26-22 19-11Q15-4 0 2"/>
+      <path fill="#9964cf" d="M0 0C-14-18-32-10-28 3Q-24 18-4 9L0 0C14-19 32-8 28 5Q23 18 3 9Z"/>
+      <path fill="#8147b5" d="M0 0C-12 4-23 22-8 26Q0 30 6 26C24 24 13 3 0 0"/>
+      <path fill="none" stroke="#f4dbff" stroke-width="2.5" stroke-linecap="round" d="M-12 1L0 4L12 1M0 4V15M-5-8L0 2L6-8"/>
+      <g fill="#ffd665"><ellipse cx="-3" cy="1" rx="3.6" ry="5"/><ellipse cx="4" rx="3.5" ry="4.5"/></g>
+    </g>
+    <path id="star" fill="#e6ae49" d="M0-10Q1 0 8 0Q1 1 0 10Q-1 1-8 0Q-1-1 0-10"/>
+  </defs>
+  <ellipse cx="120" cy="184" rx="69" ry="6" fill="#9a76ba" opacity=".22"/>
+  <use href="#star" x="39" y="64"/>
+  <use href="#star" transform="translate(194 43) scale(.75)"/>
+  <use href="#star" transform="translate(205 137) scale(.6)"/>
+  <g fill="#b79bd3"><circle cx="55" cy="39" r="3"/><circle cx="212" cy="75" r="2.5"/><circle cx="43" cy="143" r="2.5"/></g>
+  <use href="#leaf" color="#4b8765" transform="translate(115 109) rotate(-52) scale(1.12)"/>
+  <use href="#leaf" color="#65996a" transform="translate(124 110) rotate(48) scale(1.12)"/>
+  <path fill="none" stroke="#35694e" stroke-width="5" d="M118 119Q119 72 91 60M119 120Q131 72 158 59M119 114L124 32"/>
+  <path fill="url(#clay)" d="M75 122H165L155 177C154 189 86 189 85 177Z"/>
+  <path fill="#9f482f" opacity=".48" d="M76 128H164L162 141Q117 149 78 139Z"/>
+  <path fill="url(#clay)" d="M69 112Q120 104 171 112L170 130Q169 138 120 138Q71 138 70 130Z"/>
+  <path stroke="#ffce95" stroke-width="3" stroke-linecap="round" fill="none" d="M92 147L96 171M79 122L80 127"/>
+  <use href="#leaf" color="#548761" transform="translate(115 108) rotate(-98) scale(1.26 .99)"/>
+  <use href="#leaf" color="#53895f" transform="translate(125 108) rotate(102) scale(1.32 1.03)"/>
+  <use href="#leaf" color="#7ba867" transform="translate(118 105) rotate(-132) scale(.8)"/>
+  <use href="#leaf" color="#63945c" transform="translate(124 105) rotate(145) scale(.78)"/>
+  <use href="#bloom" transform="translate(124 35) rotate(12) scale(.93)"/>
+  <use href="#bloom" transform="translate(88 65) rotate(-22)"/>
+  <use href="#bloom" transform="translate(157 66) rotate(20) scale(.84)"/>
+  <use href="#bloom" transform="translate(122 83) rotate(-5) scale(.76)"/>
+</svg>
