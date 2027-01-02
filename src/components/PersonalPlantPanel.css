@@ -35,11 +35,11 @@
 }
 .membership-search .search-field {
   margin-top: 12px;
-  padding-right: 10px;
 }
 .membership-option {
   min-height: 46px;
-  gap: 4px;
+  gap: 12px;
+  padding-inline: 8px;
   cursor: pointer;
   border-radius: 8px;
 }

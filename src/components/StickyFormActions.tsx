@@ -1,16 +1,7 @@
 import RetryNotice from './RetryNotice.tsx';
 import { useEffect, useRef, useState } from 'react';
-import type { Blocker } from 'react-router-dom';
-import {
-  Alert,
-  Box,
-  Button,
-  Dialog,
-  DialogActions,
-  DialogContent,
-  DialogTitle,
-  Typography,
-} from '../design-system/index.ts';
+import type { Blocker } from 'react-router';
+import { Alert, Button, Dialog, DialogActions, DialogContent, DialogTitle } from '../design-system/index.ts';
 
 interface Props {
   dirty: boolean;
@@ -63,47 +54,30 @@ export default function StickyFormActions({
 
   return (
     <>
-      <Box
-        ref={footer}
-        sx={{
-          position: 'sticky',
-          bottom: 0,
-          zIndex: 2,
-          mt: 3,
-          bgcolor: 'background.paper',
-          borderTop: 1,
-          borderColor: 'divider',
-          borderBottomLeftRadius: floating ? 0 : 'inherit',
-          borderBottomRightRadius: floating ? 0 : 'inherit',
-          boxShadow: floating ? '0 -4px 12px rgba(0,0,0,0.08)' : 'none',
-          px: { xs: 2, sm: 3 },
-          pt: 1.5,
-          pb: 'max(12px, env(safe-area-inset-bottom))',
-        }}
-      >
+      <div ref={footer} data-floating={floating} className="save-bar">
         {retrySeconds ? (
           <RetryNotice seconds={retrySeconds}>Too many changes.</RetryNotice>
         ) : (
           error && (
-            <Alert severity="error" sx={{ mb: 1, maxHeight: '25dvh', overflow: 'auto' }}>
+            <Alert severity="error" className="mb-8" style={{ maxHeight: '25dvh', overflow: 'auto' }}>
               {error}
             </Alert>
           )
         )}
-        <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1 }}>
-          <Typography role="status" variant="body2" color="text.secondary">
+        <div className="row center-items wrap gap-8">
+          <p role="status" className="detail muted">
             {dirty && !saving ? 'Unsaved changes' : ''}
-          </Typography>
-          <Box sx={{ display: 'flex', ml: 'auto', gap: 1 }}>
+          </p>
+          <div className="row gap-8" style={{ marginLeft: 'auto' }}>
             <Button className="neutral-action" type="button" onClick={onCancel} disabled={saving}>
               Cancel
             </Button>
-            <Button type="submit" disabled={!dirty || saving || disabled} variant="contained">
+            <Button type="submit" disabled={!dirty || saving || disabled} variant="primary">
               {saving ? 'Saving…' : saveLabel}
             </Button>
-          </Box>
-        </Box>
-      </Box>
+          </div>
+        </div>
+      </div>
       <div ref={end} />
       {!saving && blocker.state === 'blocked' && (
         <Dialog open onClose={blocker.reset} maxWidth="xs">
@@ -113,7 +87,7 @@ export default function StickyFormActions({
             <Button className="neutral-action" autoFocus onClick={blocker.reset}>
               Keep editing
             </Button>
-            <Button variant="contained" color="error" onClick={blocker.proceed}>
+            <Button variant="primary" color="error" onClick={blocker.proceed}>
               Discard changes
             </Button>
           </DialogActions>

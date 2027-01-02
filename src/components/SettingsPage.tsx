@@ -1,8 +1,9 @@
 import { profileLink } from '../../shared/profileLink.ts';
+import { usernameError } from '../../shared/username.ts';
 import PhotoStorage from './PhotoStorage.tsx';
 import { useNotification } from '../design-system/useNotification.tsx';
 import StickyFormActions from './StickyFormActions.tsx';
-import { fieldsChanged, useUnsavedChanges } from '../hooks/useUnsavedChanges.ts';
+import { useUnsavedChanges } from '../hooks/useUnsavedChanges.ts';
 import { OfflineSettings } from './OfflineAccess.tsx';
 /**
  * SettingsPage - User profile settings
@@ -12,32 +13,11 @@ import { OfflineSettings } from './OfflineAccess.tsx';
  */
 
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import {
-  Paper,
-  Typography,
-  TextField,
-  Button,
-  Box,
-  Switch,
-  FormControlLabel,
-  Alert,
-  CircularProgress,
-  InputAdornment,
-} from '../design-system/index.ts';
-import {
-  Person,
-  Instagram,
-  Facebook,
-  Twitter,
-  Language,
-  LocationOn,
-  Check,
-  Close,
-  Groups,
-} from '../design-system/icons.ts';
+import { useNavigate } from 'react-router';
+import { TextField, Button, SwitchField, Alert, CircularProgress } from '../design-system/index.ts';
+import { AtSign, Camera, Check, Globe, MapPin, User, Users, X } from '../design-system/icons.ts';
 import { useAuth } from '../context/useAuth.ts';
-import { useProfile } from '../hooks/useProfile.ts';
+import type { useProfile } from '../hooks/useProfile.ts';
 import AvatarUpload from './AvatarUpload.tsx';
 import PasskeySettings from './PasskeySettings.tsx';
 import FirstClassAccess from './FirstClassAccess.tsx';
@@ -65,32 +45,32 @@ function linkEdit(initial: string, value: string, message: string) {
   const invalid = Boolean(value && !profileLink(value));
   if (value === initial) {
     return {
-      update: undefined,
       error: false,
       helperText: invalid
         ? 'Hidden from your profile. Replace with an HTTPS address or clear this field.'
         : undefined,
     };
   }
-  return { update: value, error: invalid, helperText: invalid ? message : undefined };
+  return { error: invalid, helperText: invalid ? message : undefined };
 }
 
-export default function SettingsPage() {
+export default function SettingsPage({ account }: { account: ReturnType<typeof useProfile> }) {
   const navigate = useNavigate();
   const { readOnly } = useAuth();
-  const { profile, loading, error, saving, updateProfile, checkUsername, refetch } = useProfile();
+  const { profile, loading, error, saving, updateProfile, checkUsername, updateImage, refetch } = account;
 
   // A grant changes the session scope and remounts Settings. Keep the two
   // submissions separate so that refresh cannot discard a profile draft.
   const [claiming, setClaiming] = useState(false);
   const initial = profileFields(profile);
-  const [draft, setDraft] = useState<typeof initial | null>(null);
-  const formData = draft ?? initial;
-  const dirty = !!profile && fieldsChanged(initial, formData);
+  // A stale tab must never resubmit untouched privacy settings.
+  const [draft, setDraft] = useState<Partial<typeof initial>>({});
+  const formData = { ...initial, ...draft };
+  const dirty = !!profile && Object.keys(draft).length > 0;
   const { blocker } = useUnsavedChanges(dirty);
 
   const notify = useNotification();
-  const [checked, setChecked] = useState<{ username: string; available: boolean }>();
+  const [checked, setChecked] = useState<{ username: string; available: boolean | null }>();
   const username = formData.username !== initial.username ? formData.username : '';
   const availability = username && checked?.username === username ? checked.available : undefined;
   const website = linkEdit(initial.website, formData.website, 'Enter an HTTPS website address.');
@@ -99,21 +79,22 @@ export default function SettingsPage() {
     formData.socialFacebook,
     'Enter an HTTPS Facebook address.',
   );
-  const invalidUsername = availability === false;
+  const formatError = username ? usernameError(username) : undefined;
+  const invalidUsername = !!formatError || availability === false;
   const saveDisabled = readOnly || invalidUsername || website.error || facebook.error;
 
   useEffect(() => {
-    if (!username) return;
+    if (!username || formatError) return;
     let current = true;
     const timer = setTimeout(async () => {
-      const { available } = await checkUsername(username);
+      const available = await checkUsername(username);
       if (current) setChecked({ username, available });
     }, 500);
     return () => {
       current = false;
       clearTimeout(timer);
     };
-  }, [username, checkUsername]);
+  }, [username, formatError, checkUsername]);
 
   // Handle input changes
   const handleChange =
@@ -122,9 +103,11 @@ export default function SettingsPage() {
         event.target.type === 'checkbox' && 'checked' in event.target
           ? event.target.checked
           : event.target.value;
-      setDraft({
-        ...formData,
-        [field]: field === 'username' ? event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') : value,
+      const next = field === 'username' ? event.target.value.toLowerCase().replace(/[^a-z0-9_]/g, '') : value;
+      setDraft((current) => {
+        const changes = { ...current, [field]: next };
+        if (next === initial[field]) delete changes[field];
+        return changes;
       });
     };
 
@@ -133,71 +116,51 @@ export default function SettingsPage() {
     e.preventDefault();
 
     if (!dirty || saving || claiming || saveDisabled) return;
-    const result = await updateProfile({
-      ...formData,
-      website: website.update,
-      socialFacebook: facebook.update,
-    });
+    const result = await updateProfile(draft);
     if (result) {
-      setDraft(null);
+      setDraft({});
       notify('Profile saved.');
     }
   };
 
   if (readOnly && !profile) {
     return (
-      <Box sx={{ py: 4 }}>
+      <div className="py-32">
         <OfflineSettings />
-        {!readOnly && <PhotoStorage />}
         <Alert severity="info">Reconnect to edit your profile.</Alert>
-      </Box>
+      </div>
     );
   }
   if (loading && !profile) {
     return (
-      <Box sx={{ py: 4, textAlign: 'center' }}>
+      <div className="py-32 center-text">
         <CircularProgress />
-      </Box>
+      </div>
     );
   }
 
   const profileForm = profile && (
     <form noValidate onSubmit={handleSubmit}>
-      <Box
-        component="fieldset"
-        disabled={saving || claiming || readOnly}
-        sx={{ border: 0, m: 0, p: 0, minWidth: 0 }}
-      >
+      <fieldset disabled={saving || claiming || readOnly}>
         {/* Profile Section */}
-        <Paper sx={{ p: 3, mb: 3 }}>
-          <Box
-            sx={{
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              mb: 1,
-            }}
-          >
-            <Typography variant="h6">Profile</Typography>
+        <div className="panel mb-24">
+          <div className="row spread center-items wrap mb-8">
+            <h2 className="panel-title">Profile</h2>
             {profile.username && (
               <Button type="button" onClick={() => navigate(`/user/${profile.username}`)}>
                 View Profile
               </Button>
             )}
-          </Box>
+          </div>
 
           {/* Avatar Upload */}
-          <Box sx={{ mb: 3 }}>
+          <div className="mb-24">
             <AvatarUpload
               currentImage={profile?.image}
               displayName={formData.displayName || profile?.name}
-              onUploadSuccess={() => {
-                // Refetch profile to get updated image
-                refetch();
-              }}
+              onUploadSuccess={updateImage}
             />
-          </Box>
+          </div>
 
           <TextField
             fullWidth
@@ -206,15 +169,7 @@ export default function SettingsPage() {
             onChange={handleChange('displayName')}
             placeholder={profile?.name || 'Your display name'}
             margin="normal"
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Person fontSize="small" />
-                  </InputAdornment>
-                ),
-              },
-            }}
+            prefix={<User size={18} />}
           />
 
           <TextField
@@ -227,27 +182,26 @@ export default function SettingsPage() {
             margin="normal"
             helperText={
               invalidUsername
-                ? 'Choose an available username.'
-                : formData.username
-                  ? `Your profile URL: /user/${formData.username}`
-                  : 'Choose a unique username for your profile URL'
+                ? (formatError ?? 'Choose an available username.')
+                : availability === null
+                  ? 'Couldn’t check availability. We’ll check when you save.'
+                  : formData.username
+                    ? `Your profile URL: /user/${formData.username}`
+                    : 'Choose a unique username for your profile URL'
             }
-            slotProps={{
-              input: {
-                startAdornment: <InputAdornment position="start">@</InputAdornment>,
-                endAdornment: username && (
-                  <InputAdornment position="end">
-                    {availability === undefined ? (
-                      <CircularProgress size={20} />
-                    ) : availability ? (
-                      <Check color="success" />
-                    ) : (
-                      <Close color="error" />
-                    )}
-                  </InputAdornment>
-                ),
-              },
-            }}
+            prefix="@"
+            suffix={
+              username &&
+              !formatError &&
+              availability !== null &&
+              (availability === undefined ? (
+                <CircularProgress size={20} />
+              ) : availability ? (
+                <Check color="var(--success)" aria-label="Username available" />
+              ) : (
+                <X color="var(--error)" aria-label="Username unavailable" />
+              ))
+            }
           />
 
           <TextField
@@ -268,15 +222,7 @@ export default function SettingsPage() {
             onChange={handleChange('location')}
             placeholder="City, State"
             margin="normal"
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <LocationOn fontSize="small" />
-                  </InputAdornment>
-                ),
-              },
-            }}
+            prefix={<MapPin size={18} />}
           />
 
           <TextField
@@ -289,23 +235,13 @@ export default function SettingsPage() {
             type="url"
             error={website.error}
             helperText={website.helperText}
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Language fontSize="small" />
-                  </InputAdornment>
-                ),
-              },
-            }}
+            prefix={<Globe size={18} />}
           />
-        </Paper>
+        </div>
 
         {/* Social Links Section */}
-        <Paper sx={{ p: 3, mb: 3 }}>
-          <Typography variant="h6" gutterBottom>
-            Social Links
-          </Typography>
+        <div className="panel mb-24">
+          <h2 className="panel-title gutter">Social Links</h2>
 
           <TextField
             fullWidth
@@ -314,15 +250,7 @@ export default function SettingsPage() {
             onChange={handleChange('socialInstagram')}
             placeholder="username"
             margin="normal"
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Instagram fontSize="small" />
-                  </InputAdornment>
-                ),
-              },
-            }}
+            prefix={<Camera size={18} />}
           />
 
           <TextField
@@ -335,15 +263,7 @@ export default function SettingsPage() {
             onChange={handleChange('socialFacebook')}
             placeholder="https://facebook.com/yourprofile"
             margin="normal"
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Facebook fontSize="small" />
-                  </InputAdornment>
-                ),
-              },
-            }}
+            prefix={<Globe size={18} />}
           />
 
           <TextField
@@ -353,35 +273,20 @@ export default function SettingsPage() {
             onChange={handleChange('socialTwitter')}
             placeholder="username"
             margin="normal"
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Twitter fontSize="small" />
-                  </InputAdornment>
-                ),
-              },
-            }}
+            prefix={<AtSign size={18} />}
           />
-        </Paper>
+        </div>
 
         {/* Memberships Section */}
-        <Paper sx={{ p: 3, mb: 3 }}>
-          <Typography variant="h6" gutterBottom>
-            Memberships & Affiliations
-          </Typography>
+        <div className="panel mb-24">
+          <h2 className="panel-title gutter">Memberships & Affiliations</h2>
 
-          <FormControlLabel
-            control={<Switch checked={formData.isAvsaMember} onChange={handleChange('isAvsaMember')} />}
+          <SwitchField
+            checked={formData.isAvsaMember}
+            onChange={handleChange('isAvsaMember')}
             label="I am an AVSA member"
+            description="Membership is self-reported. This does not verify membership or grant access."
           />
-          <Typography
-            variant="caption"
-            color="text.secondary"
-            sx={{ display: 'block', ml: 6, mt: -1, mb: 2 }}
-          >
-            Membership is self-reported. This does not verify membership or grant access.
-          </Typography>
 
           <TextField
             fullWidth
@@ -390,15 +295,7 @@ export default function SettingsPage() {
             onChange={handleChange('localClub')}
             placeholder="e.g., Bay Area African Violet Society"
             margin="normal"
-            slotProps={{
-              input: {
-                startAdornment: (
-                  <InputAdornment position="start">
-                    <Groups fontSize="small" />
-                  </InputAdornment>
-                ),
-              },
-            }}
+            prefix={<Users size={18} />}
           />
 
           <TextField
@@ -411,37 +308,33 @@ export default function SettingsPage() {
             multiline
             rows={2}
           />
-        </Paper>
+        </div>
 
         {/* Privacy Section */}
-        <Paper sx={{ p: 3, mb: 3 }}>
-          <Typography variant="h6" gutterBottom>
-            Privacy
-          </Typography>
+        <div className="panel mb-24">
+          <h2 className="panel-title gutter">Privacy</h2>
 
-          <FormControlLabel
-            control={<Switch checked={formData.profileIsPublic} onChange={handleChange('profileIsPublic')} />}
+          <SwitchField
+            checked={formData.profileIsPublic}
+            onChange={handleChange('profileIsPublic')}
             label="Make my profile public"
+            description={`When enabled, others can view your profile at /user/${formData.username || 'username'}`}
           />
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 6, mt: -1 }}>
-            When enabled, others can view your profile at /user/{formData.username || 'username'}
-          </Typography>
 
-          <FormControlLabel
-            control={<Switch checked={formData.showEmail} onChange={handleChange('showEmail')} />}
+          <SwitchField
+            checked={formData.showEmail}
+            onChange={handleChange('showEmail')}
             label="Show email on public profile"
-            sx={{ mt: 2 }}
+            className="mt-16"
+            description="Display your email address on your public profile page"
           />
-          <Typography variant="caption" color="text.secondary" sx={{ display: 'block', ml: 6, mt: -1 }}>
-            Display your email address on your public profile page
-          </Typography>
-        </Paper>
-      </Box>
+        </div>
+      </fieldset>
       <StickyFormActions
         dirty={dirty}
         saving={saving}
         disabled={saveDisabled}
-        error={error ?? undefined}
+        error={dirty ? (error ?? undefined) : undefined}
         onCancel={() => navigate('/')}
         blocker={blocker}
       />
@@ -449,16 +342,14 @@ export default function SettingsPage() {
   );
 
   return (
-    <Box sx={{ py: 4 }}>
-      <Typography variant="h4" gutterBottom>
-        Settings
-      </Typography>
+    <div className="py-32">
+      <h1 className="page-title gutter">Settings</h1>
 
       <OfflineSettings />
       {!readOnly && <PhotoStorage />}
       {!readOnly && <PasskeySettings />}
       {!profile && error && (
-        <Alert severity="error" sx={{ mb: 2 }}>
+        <Alert severity="error" className="mb-16" action={<Button onClick={refetch}>Retry profile</Button>}>
           {error}
         </Alert>
       )}
@@ -472,6 +363,6 @@ export default function SettingsPage() {
         />
       )}
       {profileForm}
-    </Box>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import { useAuth } from '../context/useAuth.ts';
-import { Box, Button, ConfirmDialog, Typography } from '../design-system/index.ts';
-import { Delete } from '../design-system/icons.ts';
+import { Button, ConfirmDialog } from '../design-system/index.ts';
+import { Trash2 } from '../design-system/icons.ts';
 
 export default function DeletePhoto({
   id,
@@ -30,12 +30,12 @@ export default function DeletePhoto({
       <Button
         size="small"
         color="error"
-        startIcon={<Delete />}
         onClick={() => {
           setDenied(false);
           setOpen(true);
         }}
         aria-haspopup="dialog"
+        icon={<Trash2 />}
       >
         Delete photo
       </Button>
@@ -53,8 +53,7 @@ export default function DeletePhoto({
           }
         >
           {preview !== null && (
-            <Box
-              component="img"
+            <img
               alt="Photo to delete"
               src={typeof preview === 'string' ? preview : undefined}
               ref={(image: HTMLImageElement | null) => {
@@ -63,13 +62,14 @@ export default function DeletePhoto({
                 image.src = url;
                 return () => URL.revokeObjectURL(url);
               }}
-              sx={{ width: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 1, mb: 1 }}
+              className="mb-8"
+              style={{ width: '100%', maxHeight: 240, objectFit: 'contain', borderRadius: 'var(--radius)' }}
             />
           )}
-          <Typography>
+          <p className="body-copy">
             This removes the photo from the catalog for everyone and permanently deletes its stored image and
             thumbnail unless another photo uses them. The plant and its other photos will stay.
-          </Typography>
+          </p>
         </ConfirmDialog>
       )}
     </>

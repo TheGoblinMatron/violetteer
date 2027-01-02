@@ -1,6 +1,6 @@
 import { minutesLabel, rateLimits } from '../../shared/limits.ts';
 import { useState } from 'react';
-import { Alert, Button, Paper, TextField, Typography } from '../design-system/index.ts';
+import { Alert, Button, TextField } from '../design-system/index.ts';
 import { useAuth } from '../context/useAuth.ts';
 
 interface Props {
@@ -17,7 +17,7 @@ export default function FirstClassAccess({ claimed, profileBusy, pending, setPen
 
   if (fullCatalog && catalogExpiresAt) {
     return (
-      <Alert severity="success" sx={{ mb: 3 }}>
+      <Alert severity="success" className="mb-24">
         Full catalog access is active until {new Date(catalogExpiresAt).toLocaleString()}.
       </Alert>
     );
@@ -25,7 +25,7 @@ export default function FirstClassAccess({ claimed, profileBusy, pending, setPen
   if (!firstClassClaimsEnabled) return null;
   if (claimed || alreadyUsed) {
     return (
-      <Alert severity="info" sx={{ mb: 3 }}>
+      <Alert severity="info" className="mb-24">
         This account has already used its provisional year of First Class access.
       </Alert>
     );
@@ -61,14 +61,12 @@ export default function FirstClassAccess({ claimed, profileBusy, pending, setPen
   }
 
   return (
-    <Paper component="form" onSubmit={claim} sx={{ p: 3, mb: 3 }}>
-      <Typography variant="h6" component="h2" gutterBottom>
-        First Class access
-      </Typography>
-      <Typography>
+    <form onSubmit={claim} className="panel mb-24">
+      <h2 className="panel-title gutter">First Class access</h2>
+      <p className="body-copy">
         Enter your First Class update password for one year of full catalog access starting today. Passwords
         expiring up to two years before or after this month qualify.
-      </Typography>
+      </p>
       <TextField
         fullWidth
         required
@@ -85,13 +83,13 @@ export default function FirstClassAccess({ claimed, profileBusy, pending, setPen
         }
       />
       {error && (
-        <Alert severity="error" sx={{ my: 1 }}>
+        <Alert severity="error" className="my-8">
           {error}
         </Alert>
       )}
-      <Button type="submit" variant="contained" disabled={pending || profileBusy} sx={{ mt: 1 }}>
+      <Button type="submit" variant="primary" disabled={pending || profileBusy} className="mt-8">
         {pending ? 'Checking…' : 'Claim my year'}
       </Button>
-    </Paper>
+    </form>
   );
 }

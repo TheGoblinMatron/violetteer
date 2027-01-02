@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { Box, Button, Checkbox, FormControlLabel, Typography, Alert } from '../design-system/index.ts';
+import { Button, Checkbox, FormControlLabel, Alert } from '../design-system/index.ts';
 import { useAuth } from '../context/useAuth.ts';
 import PhotoPicker from './PhotoPicker.tsx';
 import type { Photo } from '../../shared/api.ts';
@@ -54,18 +54,13 @@ export default function CommunityPhotoUpload({
   }
 
   return (
-    <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0, 1fr)', gap: 1.5 }}>
+    <div className="photo-fields gap-12">
       {saved && (
         <>
-          <Box
-            component="img"
-            src={saved.imageUrl}
-            alt="Community photo"
-            sx={{ width: '100%', maxWidth: 480 }}
-          />
-          <Typography variant="caption" role="status">
+          <img src={saved.imageUrl} alt="Community photo" className="photo-frame" />
+          <span role="status" className="caption">
             Awaiting review. Manage your submission in Settings.
-          </Typography>
+          </span>
         </>
       )}
       <PhotoPicker
@@ -89,8 +84,8 @@ export default function CommunityPhotoUpload({
             }
             label="I took this photo and give Violetteer permission to display it on this site after review."
           />
-          <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap' }}>
-            <Button type="button" variant="contained" disabled={!affirmed || uploading} onClick={upload}>
+          <div className="row gap-8 wrap">
+            <Button type="button" variant="primary" disabled={!affirmed || uploading} onClick={upload}>
               {uploading ? 'Saving…' : 'Share photo'}
             </Button>
             <Button
@@ -101,9 +96,9 @@ export default function CommunityPhotoUpload({
             >
               Cancel
             </Button>
-          </Box>
+          </div>
         </>
       )}
-    </Box>
+    </div>
   );
 }

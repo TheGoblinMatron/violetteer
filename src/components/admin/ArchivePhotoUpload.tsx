@@ -10,11 +10,8 @@ import {
   DialogActions,
   TextField,
   Button,
-  Box,
+  InlineButton,
   Alert,
-  CircularProgress,
-  Typography,
-  Link,
 } from '../../design-system/index.ts';
 
 const EXAMPLE_NOTES = [
@@ -103,13 +100,13 @@ export default function ArchivePhotoUpload({
   return (
     <>
       {saved && (
-        <Typography variant="body2" role="status" sx={{ mb: 1 }}>
+        <p role="status" className="detail mb-8">
           Archive photo saved.{' '}
           {saved.preview &&
             (fullCatalog
               ? 'The gallery could not load the saved photo. Showing your local preview.'
               : 'This is your local preview. Viewing archive photos in the catalog requires full access.')}
-        </Typography>
+        </p>
       )}
       <PhotoFrame
         file={saved?.preview ?? null}
@@ -131,21 +128,11 @@ export default function ArchivePhotoUpload({
           }}
         />
       )}
-      <Dialog open={open} onClose={close} maxWidth="md" fullWidth>
+      <Dialog open={open} onClose={close} maxWidth="md">
         <DialogTitle>Add archive photo</DialogTitle>
         <DialogContent>
-          <Box
-            component="form"
-            id={formId}
-            onSubmit={handleSubmit}
-            sx={{
-              display: 'grid',
-              gap: 3,
-              gridTemplateColumns: { xs: 'minmax(0, 1fr)', md: 'minmax(0, 1fr) minmax(0, 1.2fr)' },
-              pt: 1,
-            }}
-          >
-            <Box sx={{ width: '100%', maxWidth: 360, mx: 'auto' }}>
+          <form id={formId} onSubmit={handleSubmit} className="photo-grid">
+            <div style={{ width: '100%', maxWidth: 360, marginInline: 'auto' }}>
               <PhotoPicker
                 file={file}
                 label="Choose photo"
@@ -155,12 +142,12 @@ export default function ArchivePhotoUpload({
                 onError={setError}
               />
               {error && (
-                <Alert severity="error" sx={{ mt: 1 }}>
+                <Alert severity="error" className="mt-8">
                   {error}
                 </Alert>
               )}
-            </Box>
-            <Box sx={{ display: 'grid', gridTemplateColumns: 'minmax(0,1fr)', gap: 2 }}>
+            </div>
+            <div className="photo-fields gap-16">
               <TextField
                 label="Photographer's name"
                 fullWidth
@@ -183,31 +170,25 @@ export default function ArchivePhotoUpload({
                 helperText="License, permission source, or origin"
               />
 
-              <Link
-                component="button"
-                type="button"
-                variant="caption"
-                onClick={(e) => {
-                  e.preventDefault();
-                  if (!loading) setShowExamples((s) => !s);
-                }}
-                sx={{ justifySelf: 'start', mt: -1 }}
+              <InlineButton
+                disabled={loading}
+                aria-expanded={showExamples}
+                onClick={() => setShowExamples((s) => !s)}
+                style={{ justifySelf: 'start', marginTop: -8 }}
               >
                 {showExamples ? 'Hide' : 'ⓘ More'} examples
-              </Link>
+              </InlineButton>
               {showExamples && (
-                <Box sx={{ mb: 2, pl: 2, borderLeft: '2px solid', borderColor: 'divider' }}>
+                <div
+                  className="mb-16"
+                  style={{ paddingLeft: 16, borderLeft: '2px solid', borderColor: 'var(--rule)' }}
+                >
                   {EXAMPLE_NOTES.map((ex, i) => (
-                    <Typography
-                      key={i}
-                      variant="caption"
-                      component="div"
-                      sx={{ mb: 1, color: 'text.secondary' }}
-                    >
+                    <div key={i} className="caption mb-8 muted">
                       {ex}
-                    </Typography>
+                    </div>
                   ))}
-                </Box>
+                </div>
               )}
 
               <TextField
@@ -217,20 +198,20 @@ export default function ArchivePhotoUpload({
                 value={caption}
                 onChange={(e) => setCaption(e.target.value)}
               />
-            </Box>
-          </Box>
+            </div>
+          </form>
         </DialogContent>
-        <DialogActions sx={{ px: 3, pb: 2 }}>
+        <DialogActions style={{ paddingInline: 24, paddingBottom: 16 }}>
           <Button className="neutral-action" type="button" onClick={close} disabled={loading}>
             Cancel
           </Button>
           <Button
             type="submit"
             form={formId}
-            variant="contained"
-            sx={{ minWidth: 164 }}
+            variant="primary"
             disabled={!canSubmit}
-            startIcon={loading && <CircularProgress size={16} color="inherit" aria-hidden="true" />}
+            loading={loading}
+            style={{ minWidth: 164 }}
           >
             <span aria-live="polite">
               {progress === 'saving'

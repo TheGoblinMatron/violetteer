@@ -2,14 +2,54 @@ import type { PlantList, ListEntry, CatalogPlant } from '../../shared/api.ts';
 import type { ListActions, UserPlants, AddPlants } from './props.ts';
 // ListView.tsx - Display plants in a specific list
 import pottedViolet from '../assets/potted-violet.svg';
-import { EmptyState, Typography, Box, IconButton, TextField, Button, Chip } from '../design-system/index.ts';
-import { Close, Edit, Save, Cancel, Public, Lock, Settings, Add, Print } from '../design-system/icons.ts';
+import { EmptyState, IconButton, Button, Chip } from '../design-system/index.ts';
+import { Earth, LockKeyhole, Pencil, Plus, Printer, Settings } from '../design-system/icons.ts';
 import { useAuth } from '../context/useAuth.ts';
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import PlantCard from './PlantCard.tsx';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router';
 import AddPlantToListDialog from './AddPlantToListDialog.tsx';
 import PrintLabelsDialog from './PrintLabelsDialog.tsx';
+import PrivateNoteEditor from './PrivateNoteEditor.tsx';
+
+function plantDisplay({ userPlant }: ListEntry) {
+  return (
+    userPlant.catalogPlant ?? {
+      name: userPlant.customName || 'Unavailable cultivar',
+      hybridizer: userPlant.customHybridizer,
+      habit: userPlant.customHabit,
+      primaryPhoto: null,
+    }
+  );
+}
+
+function ListNotes({ entry, update }: { entry: ListEntry; update: UserPlants['updateUserPlant'] }) {
+  const { readOnly } = useAuth();
+  const [editing, setEditing] = useState(false);
+  const { customNotes } = entry.userPlant;
+  if (editing)
+    return <PrivateNoteEditor plant={entry.userPlant} update={update} close={() => setEditing(false)} />;
+  return (
+    <div className="row gap-4" style={{ alignItems: 'flex-start' }}>
+      <span
+        className="caption muted wrap-text"
+        style={{ flex: 1, whiteSpace: 'pre-wrap', fontStyle: customNotes ? 'normal' : 'italic' }}
+      >
+        {customNotes || 'No notes'}
+      </span>
+      <IconButton
+        size="small"
+        disabled={readOnly}
+        aria-label="Edit plant notes"
+        onClick={() => setEditing(true)}
+        className="ml-4"
+        style={{ padding: 2 }}
+      >
+        <Pencil size={14} />
+      </IconButton>
+    </div>
+  );
+}
 
 export default function ListView({
   list,
@@ -19,9 +59,8 @@ export default function ListView({
   allPlantsError,
   fetchAllPlants,
   onAddPlants,
-  lists,
   allPlantsLoading,
-}: Omit<ListActions, 'onAddToList'> & {
+}: Pick<ListActions, 'onRemoveFromList'> & {
   allPlantsError: boolean;
   fetchAllPlants: () => Promise<void>;
   list: PlantList;
@@ -31,55 +70,23 @@ export default function ListView({
   onAddPlants: AddPlants;
 }) {
   const { fullCatalog, readOnly } = useAuth();
-  const [editingNotes, setEditingNotes] = useState<Record<number, boolean>>({});
-  const [notesValues, setNotesValues] = useState<Record<number, string>>({});
   const navigate = useNavigate();
   const editList = () => navigate(`/list/${list.id}/edit`, { state: { fromApp: true } });
   const [showAddPlantDialog, setShowAddPlantDialog] = useState(false);
   const [showPrintDialog, setShowPrintDialog] = useState(false);
 
-  // Note: allPlantsLoading is passed to AddPlantToListDialog for showing
-  // a loading state in the autocomplete. The list content itself (from
-  // list.listPlants) is already loaded via the lists API.
-
-  if (!list || !list.listPlants) {
-    return (
-      <Typography variant="h5" color="text.secondary">
-        List not found
-      </Typography>
-    );
-  }
-
-  const handleStartEditNotes = (listPlantId: number, currentNotes: string | null) => {
-    setEditingNotes({ ...editingNotes, [listPlantId]: true });
-    setNotesValues({ ...notesValues, [listPlantId]: currentNotes || '' });
-  };
-
-  const handleSaveNotes = async (listId: number, plantId: number, listPlantId: number) => {
-    const list = lists.find((l) => l.id === listId);
-    const listPlant = list?.listPlants?.find((lp) => lp.id === listPlantId);
-    if (listPlant?.userPlant) {
-      await onUpdateUserPlant(listPlant.userPlant.id, { customNotes: notesValues[listPlantId] });
-    }
-    setEditingNotes({ ...editingNotes, [listPlantId]: false });
-  };
-
-  const handleCancelEdit = (listPlantId: number) => {
-    setEditingNotes({ ...editingNotes, [listPlantId]: false });
-  };
-
-  const handleAddPlantClick = () => {
-    setShowAddPlantDialog(true);
-  };
-
+  const labels = useMemo(
+    () => (showPrintDialog ? list.listPlants.map(plantDisplay) : []),
+    [showPrintDialog, list.listPlants],
+  );
   const empty = list.listPlants.length === 0;
   const addButton = (
     <Button
-      variant="contained"
+      variant="primary"
       color="success"
-      startIcon={<Add />}
       disabled={readOnly}
-      onClick={handleAddPlantClick}
+      onClick={() => setShowAddPlantDialog(true)}
+      icon={<Plus />}
     >
       Add Plants
     </Button>
@@ -87,56 +94,43 @@ export default function ListView({
 
   return (
     <>
-      <Box
-        sx={{
-          mb: 3,
-          display: 'flex',
-          justifyContent: 'space-between',
-          alignItems: 'flex-start',
-          flexWrap: 'wrap',
-          gap: 1,
-        }}
-      >
-        <Box>
-          <Box sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 2, mb: 1 }}>
-            <Typography component="h1" variant="h5" sx={{ overflowWrap: 'anywhere' }} color="text.secondary">
+      <div className="mb-24 row spread wrap center-items gap-12">
+        <div>
+          <div className="list-heading">
+            <h1 className="section-title wrap-text">
               {list.name}
               {!empty && ` (${list.listPlants.length})`}
-            </Typography>
+            </h1>
             <Chip
-              icon={list.isPublic ? <Public fontSize="small" /> : <Lock fontSize="small" />}
+              icon={list.isPublic ? <Earth size={18} /> : <LockKeyhole size={18} />}
               label={list.isPublic ? 'Public' : 'Private'}
               size="small"
-              variant="outlined"
               color={list.isPublic ? 'primary' : 'default'}
+              outlined
             />
             <IconButton size="small" disabled={readOnly} onClick={editList} title="Edit list settings">
-              <Settings fontSize="small" />
+              <Settings size={18} />
             </IconButton>
-          </Box>
-          {list.description && (
-            <Typography variant="body2" color="text.secondary">
-              {list.description}
-            </Typography>
-          )}
-        </Box>
+          </div>
+          {list.description && <p className="detail muted">{list.description}</p>}
+        </div>
 
         {!empty && (
-          <Box sx={{ display: 'flex', gap: 1 }}>
+          <div className="list-actions">
             {fullCatalog && (
               <Button
-                variant="outlined"
-                startIcon={<Print />}
+                variant="outline"
                 disabled={readOnly}
                 onClick={() => setShowPrintDialog(true)}
+                icon={<Printer />}
               >
                 Print Labels
               </Button>
             )}
             {addButton}
-          </Box>
+          </div>
         )}
-      </Box>
+      </div>
       {empty && (
         <EmptyState
           illustration={pottedViolet}
@@ -147,90 +141,25 @@ export default function ListView({
       )}
       <div className={empty ? undefined : 'plant-grid personal-grid'}>
         {list.listPlants.map((listPlant) => {
-          const getPlantDisplay = (lp: ListEntry) =>
-            lp.userPlant.catalogPlant ?? {
-              name: lp.userPlant.customName || 'Unavailable cultivar',
-              hybridizer: lp.userPlant.customHybridizer,
-              habit: lp.userPlant.customHabit,
-              primaryPhoto: null,
-            };
-          const plantDisplay = getPlantDisplay(listPlant);
-          const customNotes = listPlant.userPlant?.customNotes;
           return (
-            <Box key={listPlant.id}>
-              <PlantCard
-                plant={plantDisplay}
-                onRemove={() => onRemoveFromList(list.id, listPlant.userPlantId)}
-              />
+            <div key={listPlant.id} className="personal-plant">
+              <div>
+                <PlantCard
+                  plant={plantDisplay(listPlant)}
+                  onRemove={() => onRemoveFromList(list.id, listPlant.userPlantId)}
+                />
 
-              {listPlant.userPlant.sourceNotes && (
-                <Typography variant="body2" sx={{ overflowWrap: 'anywhere' }}>
-                  {listPlant.userPlant.sourceNotes}
-                </Typography>
-              )}
-              {listPlant.userPlant.dateAcquired && (
-                <Typography variant="caption">
-                  Acquired {listPlant.userPlant.dateAcquired.slice(0, 10)}
-                </Typography>
-              )}
-              <Box sx={{ mt: 1, p: 1, bgcolor: 'background.inset', borderRadius: 1 }}>
-                {editingNotes[listPlant.id] ? (
-                  <Box>
-                    <TextField
-                      autoFocus
-                      slotProps={{ htmlInput: { 'aria-label': 'Plant notes' } }}
-                      fullWidth
-                      multiline
-                      rows={2}
-                      value={notesValues[listPlant.id] || ''}
-                      onChange={(e) => setNotesValues({ ...notesValues, [listPlant.id]: e.target.value })}
-                      placeholder="Add notes..."
-                      size="small"
-                      sx={{ mb: 0.5 }}
-                    />
-                    <Box sx={{ display: 'flex', gap: 0.5 }}>
-                      <Button
-                        size="small"
-                        variant="contained"
-                        disabled={readOnly}
-                        onClick={() => handleSaveNotes(list.id, listPlant.userPlantId, listPlant.id)}
-                        sx={{ minWidth: 0, px: 1.5 }}
-                      >
-                        Save
-                      </Button>
-                      <Button
-                        className="neutral-action"
-                        size="small"
-                        disabled={readOnly}
-                        onClick={() => handleCancelEdit(listPlant.id)}
-                        sx={{ minWidth: 0, px: 1 }}
-                      >
-                        Cancel
-                      </Button>
-                    </Box>
-                  </Box>
-                ) : (
-                  <Box sx={{ display: 'flex', alignItems: 'flex-start', gap: 0.5 }}>
-                    <Typography
-                      variant="caption"
-                      color="text.secondary"
-                      sx={{ flex: 1, overflowWrap: 'anywhere', fontStyle: customNotes ? 'normal' : 'italic' }}
-                    >
-                      {customNotes || 'No notes'}
-                    </Typography>
-                    <IconButton
-                      size="small"
-                      disabled={readOnly}
-                      aria-label="Edit plant notes"
-                      onClick={() => handleStartEditNotes(listPlant.id, customNotes)}
-                      sx={{ p: 0.25, ml: 0.5 }}
-                    >
-                      <Edit sx={{ fontSize: 14 }} />
-                    </IconButton>
-                  </Box>
+                {listPlant.userPlant.sourceNotes && (
+                  <p className="detail wrap-text">{listPlant.userPlant.sourceNotes}</p>
                 )}
-              </Box>
-            </Box>
+                {listPlant.userPlant.dateAcquired && (
+                  <span className="caption">Acquired {listPlant.userPlant.dateAcquired.slice(0, 10)}</span>
+                )}
+              </div>
+              <div className="plant-notes">
+                <ListNotes entry={listPlant} update={onUpdateUserPlant} />
+              </div>
+            </div>
           );
         })}
       </div>
@@ -249,19 +178,7 @@ export default function ListView({
 
       {/* Print Labels Dialog */}
       {!empty && fullCatalog && (
-        <PrintLabelsDialog
-          open={showPrintDialog}
-          onClose={() => setShowPrintDialog(false)}
-          plants={list.listPlants.map(
-            (lp) =>
-              lp.userPlant.catalogPlant ?? {
-                name: lp.userPlant.customName || 'Unavailable cultivar',
-                hybridizer: lp.userPlant.customHybridizer,
-                habit: lp.userPlant.customHabit,
-                primaryPhoto: null,
-              },
-          )}
-        />
+        <PrintLabelsDialog open={showPrintDialog} onClose={() => setShowPrintDialog(false)} plants={labels} />
       )}
     </>
   );

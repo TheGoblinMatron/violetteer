@@ -1,22 +1,3 @@
-import { createTheme, getContrastRatio, type Theme } from '@mui/material/styles';
-
-declare module '@mui/material/styles' {
-  interface Palette {
-    heading: string;
-    outline: string;
-    placeholderIcon: string;
-  }
-  interface PaletteOptions {
-    heading?: string;
-    outline?: string;
-    placeholderIcon?: string;
-  }
-  interface TypeBackground {
-    inset: string;
-    placeholder: string;
-  }
-}
-
 function createVioletTheme(mode: 'light' | 'dark') {
   const dark = mode === 'dark';
   const primary = dark
@@ -24,7 +5,7 @@ function createVioletTheme(mode: 'light' | 'dark') {
     : { main: '#643c89', dark: '#4e2b72', contrastText: '#ffffff' };
   const wash = dark ? '#3d324b' : '#f2edf9';
   const outline = dark ? '#405149' : '#e5e0ea';
-  return createTheme({
+  return {
     palette: {
       mode,
       primary,
@@ -55,101 +36,27 @@ function createVioletTheme(mode: 'light' | 'dark') {
       placeholderIcon: dark ? '#92ad9f' : '#776882',
       action: { hover: dark ? '#ffffff14' : '#643c8910', selected: wash },
     },
-    typography: {
-      fontFamily: 'system-ui, -apple-system, "Segoe UI", sans-serif',
-      button: { textTransform: 'none', fontWeight: 600, letterSpacing: 'normal' },
-      h4: { fontFamily: 'Georgia, serif', fontWeight: 700 },
-      h5: { fontFamily: 'Georgia, serif', fontWeight: 700 },
-    },
-    components: {
-      MuiButtonBase: {
-        defaultProps: { disableRipple: true },
-        styleOverrides: {
-          root: {
-            '&.Mui-focusVisible': { outline: '2px solid var(--plum)', outlineOffset: 2 },
-          },
-        },
-      },
-      MuiButton: {
-        defaultProps: { disableElevation: true },
-        styleOverrides: {
-          root: {
-            borderRadius: 9,
-            minHeight: 36,
-            // Switch foreground, border and surface together when the mode changes.
-            transition: 'none',
-            '&[aria-pressed="true"]:enabled': { backgroundColor: wash, borderColor: primary.main },
-          },
-          sizeLarge: { fontSize: '1rem', padding: '10px 20px', minHeight: 48 },
-          // Keep error text bright on dark surfaces, but use a muted fill for destructive actions.
-          contained: dark
-            ? {
-                '&.MuiButton-colorError:enabled': {
-                  backgroundColor: '#8c3535',
-                  color: '#fff',
-                  '&:hover': { backgroundColor: '#a34141' },
-                },
-              }
-            : {},
-          outlined: {
-            '&.MuiButton-colorPrimary': { borderColor: primary.main, '&:hover': { backgroundColor: wash } },
-          },
-          text: { '&.MuiButton-colorPrimary:hover': { backgroundColor: wash } },
-        },
-      },
-      MuiTab: {
-        styleOverrides: {
-          root: { textTransform: 'none', fontWeight: 600, '&.Mui-focusVisible': { outlineOffset: -4 } },
-        },
-      },
-      MuiTabs: { styleOverrides: { indicator: { height: 3 } } },
-      MuiOutlinedInput: {
-        styleOverrides: { root: { borderRadius: 9 }, notchedOutline: { borderColor: 'var(--stroke)' } },
-      },
-      MuiPaper: { styleOverrides: { root: { backgroundImage: 'none' }, rounded: { borderRadius: 12 } } },
-      MuiCard: { defaultProps: { variant: 'outlined' } },
-      MuiDialog: { styleOverrides: { paper: { borderRadius: 16 } } },
-      MuiChip: {
-        styleOverrides: {
-          root: {
-            variants: [
-              {
-                props: { color: 'default', variant: 'filled' },
-                style: { backgroundColor: wash, color: 'var(--ink)' },
-              },
-            ],
-          },
-          deleteIcon: { color: 'inherit', opacity: 0.7, '&:hover': { opacity: 1 } },
-        },
-      },
-      MuiPagination: {
-        defaultProps: { color: 'primary' },
-        styleOverrides: { ul: { justifyContent: 'center', margin: '32px 0' } },
-      },
-    },
-  });
+  };
 }
-
+type Theme = ReturnType<typeof createVioletTheme>;
 export const lightTheme = createVioletTheme('light');
 export const darkTheme = createVioletTheme('dark');
-
-export const headerPanel = {
-  position: {
-    anchorOrigin: { vertical: 'bottom', horizontal: 'right' },
-    transformOrigin: { vertical: -8, horizontal: 'right' },
-  },
-  paper: {
-    bgcolor: 'background.inset',
-    border: '1px solid',
-    borderColor: 'divider',
-    boxShadow: 8,
-  },
-} as const;
 
 // CSS layouts and portalled components share the active provider's palette.
 export function themeVariables({ palette }: Theme) {
   const dark = palette.mode === 'dark';
   return {
+    '--page': palette.background.default,
+    '--primary-ink': palette.primary.contrastText,
+    '--primary-hover': palette.primary.dark,
+    '--secondary': palette.secondary.main,
+    '--hover': palette.action.hover,
+    '--error': palette.error.main,
+    '--error-hover': palette.error.dark,
+    '--success-hover': palette.success.dark,
+    '--warning': palette.warning.main,
+    '--info': palette.info.main,
+    '--placeholder-icon': palette.placeholderIcon,
     '--plum': palette.primary.main,
     '--surface': palette.background.paper,
     '--inset': palette.background.inset,
@@ -168,27 +75,36 @@ export function themeVariables({ palette }: Theme) {
   };
 }
 
-// Blossom colors are data, so their labels must contrast with the swatch
-// even when MUI would normally replace the background on keyboard focus.
+// WCAG relative luminance for hex swatches and browser-computed RGB colors.
+function luminance(color: string) {
+  const hex = color.slice(1);
+  const channels = color.startsWith('#')
+    ? hex.length === 3
+      ? [...hex].map((c) => parseInt(c + c, 16))
+      : hex.match(/../g)?.map((c) => parseInt(c, 16))
+    : color.match(/[\d.]+/g)?.map(Number);
+  if (!channels || channels.length < 3) throw new Error('Expected a hex or RGB color');
+  const [r, g, b] = channels.map((channel) => {
+    const x = channel / 255;
+    return x <= 0.04045 ? x / 12.92 : ((x + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+}
+export function getContrastRatio(a: string, b: string) {
+  const x = luminance(a),
+    y = luminance(b);
+  return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05);
+}
+
 export function swatchForeground(color: string) {
-  // Old list records may contain a name instead of a hex swatch.
-  if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) return 'text.primary';
+  if (!/^#(?:[0-9a-f]{3}|[0-9a-f]{6})$/i.test(color)) return 'var(--ink)';
   return getContrastRatio(color, '#fff') >= 4.5 ? '#fff' : '#000';
 }
 
 export function blossomChip(color?: string | null) {
-  if (!color) return { bgcolor: 'action.selected', color: 'text.primary' };
-
   return {
-    bgcolor: color,
-    color: swatchForeground(color),
-    border: color === '#FFFFFF' ? '1px solid' : 'none',
-    borderColor: 'grey.400',
-    '&.Mui-focusVisible': {
-      bgcolor: color,
-      outline: '2px solid',
-      outlineColor: 'primary.main',
-      outlineOffset: 2,
-    },
+    backgroundColor: color || 'var(--wash)',
+    color: color ? swatchForeground(color) : 'var(--ink)',
+    borderColor: color?.toLowerCase() === '#ffffff' ? 'var(--stroke)' : 'transparent',
   };
 }

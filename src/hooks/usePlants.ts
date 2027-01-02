@@ -1,27 +1,5 @@
 import type { CatalogPlant, Pagination } from '../../shared/api.ts';
 import type { CultivarNames } from '../../shared/cultivarNames.ts';
-/**
- * usePlants - Custom hook for managing the plant catalog
- *
- * This hook handles:
- * - Fetching PAGINATED plants from the catalog
- * - Fetching all plants for autocomplete (user's plants + catalog)
- * - Adding new plants to the catalog
- * - Updating existing plants
- * - Deleting plants
- *
- * PAGINATION:
- * The catalog is paginated because we have 5,000+ plants. Loading all
- * at once would be slow. Instead, we load 50 at a time and let users
- * navigate through pages.
- *
- * WHY TWO FETCHES?
- * 1. catalogPlants - Paginated, for browsing the catalog UI
- * 2. allPlants - All plants, for autocomplete/search in dialogs
- *
- * Later optimization: Make autocomplete server-side too.
- */
-
 import { useState, useRef, useCallback } from 'react';
 
 import { useAuth } from '../context/useAuth.ts';
@@ -43,9 +21,8 @@ export function usePlants() {
 
   // All plants for autocomplete (lazy-loaded when needed)
   const [allPlants, setAllPlants] = useState<CatalogPlant[]>([]);
-  const [allPlantsLoading, setAllPlantsLoading] = useState(false);
+  const [suggestions, setSuggestions] = useState<'pending' | 'ready' | 'failed'>('pending');
   const allRequest = useRef<typeof catalogFetch | null>(null);
-  const [allPlantsError, setAllPlantsError] = useState(false);
 
   /**
    * Fetch a specific page of catalog plants
@@ -109,33 +86,23 @@ export function usePlants() {
     [catalogFetch],
   );
 
-  /**
-   * Fetch all plants for autocomplete (lazy-loaded)
-   *
-   * OPTIMIZATION: This is now called only when needed (e.g., when opening
-   * the "Add Plant" dialog) rather than on every page load. This prevents
-   * loading 5,000+ plants on initial app load.
-   *
-   * The data is cached - once fetched, subsequent calls return immediately.
-   */
+  // Share one request across searches until the session or catalog changes.
   const fetchAllPlants = useCallback(async () => {
     if (allRequest.current === catalogFetch) return;
     allRequest.current = catalogFetch;
-    setAllPlantsLoading(true);
+    setSuggestions('pending');
     try {
       const response = await catalogFetch(`${API_URL}/plants/all`);
       if (!response.ok) throw new Error('Catalog unavailable');
       const rows = await response.json();
       if (allRequest.current !== catalogFetch) return;
       setAllPlants(rows);
-      setAllPlantsError(false);
+      setSuggestions('ready');
     } catch {
       if (allRequest.current !== catalogFetch) return;
       allRequest.current = null;
       setAllPlants([]);
-      setAllPlantsError(true);
-    } finally {
-      setAllPlantsLoading(false);
+      setSuggestions('failed');
     }
   }, [catalogFetch]);
 
@@ -154,6 +121,7 @@ export function usePlants() {
     const saved: CatalogPlant = await response.json();
     // Catalog pages reload on navigation. Invalidate lazy autocomplete as well.
     allRequest.current = null;
+    setSuggestions('pending');
     setAllPlants([]);
     return saved;
   };
@@ -184,16 +152,6 @@ export function usePlants() {
     }
   };
 
-  /**
-   * Get a single plant by ID
-   *
-   * @param {number} plantId
-   * @returns {Object|undefined} The plant or undefined if not found
-   */
-  const getPlantById = (plantId: number) => {
-    return catalogPlants.find((p) => p.id === plantId);
-  };
-
   function applyReviewedNames(plantId: number, names: CultivarNames) {
     const update = (plants: CatalogPlant[]) =>
       plants.map((plant) => (plant.id === plantId ? { ...plant, names } : plant));
@@ -207,8 +165,8 @@ export function usePlants() {
     catalogPlants,
     allPlants,
     error,
-    allPlantsError,
-    allPlantsLoading, // True while fetching all plants for autocomplete
+    allPlantsError: suggestions === 'failed',
+    allPlantsLoading: suggestions === 'pending',
 
     // Pagination state and controls
     pagination, // { page, limit, total, totalPages }
@@ -220,8 +178,5 @@ export function usePlants() {
     // CRUD operations
     savePlant,
     deletePlant,
-
-    // Helpers
-    getPlantById,
   };
 }

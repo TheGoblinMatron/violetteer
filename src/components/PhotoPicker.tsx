@@ -1,8 +1,8 @@
 import { photoLimits, uploadSizeMB } from '../../shared/limits.ts';
 import { useCallback, useId, useRef } from 'react';
 import { FileInput } from '../design-system/FileInput.tsx';
-import { Box, Button, Typography } from '../design-system/index.ts';
-import { PhotoCamera } from '../design-system/icons.ts';
+import { Button } from '../design-system/index.ts';
+import { Camera } from '../design-system/icons.ts';
 
 export default function PhotoPicker({
   file,
@@ -83,7 +83,7 @@ export function PhotoFrame({
   );
 
   return (
-    <Box sx={{ width: '100%', maxWidth: 480 }}>
+    <div className="photo-frame">
       <Button
         type="button"
         autoFocus={autoFocus}
@@ -92,38 +92,26 @@ export function PhotoFrame({
         aria-describedby={hint}
         disabled={disabled}
         onClick={onClick}
-        sx={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 1,
-          width: compact && !file ? 112 : '100%',
-          aspectRatio: '4 / 3',
-          p: 0,
-          overflow: 'hidden',
-          borderRadius: 2,
-          bgcolor: 'background.inset',
-          border: file ? 'none' : '1px dashed',
-          borderColor: 'placeholderIcon',
-          '&:hover': { bgcolor: 'background.placeholder', borderColor: 'primary.main' },
-        }}
+        data-compact={compact && !file}
+        data-filled={!!file}
+        className="photo-picker-button"
       >
         {file ? (
-          <Box
-            component="img"
+          <img
             alt="Selected photo"
             ref={showPreview}
-            sx={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
+            style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'contain' }}
           />
         ) : (
           <>
-            <PhotoCamera sx={{ fontSize: compact ? 28 : 44 }} />
+            <Camera size={compact ? 28 : 44} />
             {!compact && label}
           </>
         )}
       </Button>
-      <Typography id={hint} variant="caption" color="text.secondary" sx={{ display: 'block', mt: 0.75 }}>
+      <span id={hint} className="caption muted" style={{ display: 'block', marginTop: 6 }}>
         {compact && !file && <>{label} · </>}1024 × 768 px recommended · Max {uploadSizeMB} MB
-      </Typography>
-    </Box>
+      </span>
+    </div>
   );
 }

@@ -16,14 +16,8 @@ export function SwatchButton({ label, color, selected, onSelect }: SwatchProps) 
       aria-label={label}
       aria-pressed={selected}
       onClick={onSelect}
-      sx={{
-        width: 40,
-        height: 40,
-        borderRadius: 1,
-        bgcolor: color,
-        color: swatchForeground(color),
-        '&:hover': { bgcolor: color, outline: '2px solid var(--stroke)', outlineOffset: 2 },
-      }}
+      className="swatch"
+      style={{ backgroundColor: color, color: swatchForeground(color) }}
     >
       {selected && <Check />}
     </IconButton>

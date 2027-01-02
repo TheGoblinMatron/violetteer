@@ -1,6 +1,5 @@
-import { createContext, useCallback, useContext, useRef, useState } from 'react';
-import Alert from '@mui/material/Alert';
-import Snackbar from '@mui/material/Snackbar';
+import { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
+import { Alert } from './actions.tsx';
 
 type Severity = 'success' | 'error';
 type Notify = (message: string | null, severity?: Severity) => void;
@@ -30,6 +29,12 @@ export function useNotificationBar(page: string) {
     [page],
   );
 
+  useEffect(() => {
+    if (!notice || notice.severity === 'error') return;
+    const timer = setTimeout(() => setNotice(null), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
   if (!notice) return { notify, bar: null };
   if (notice.page !== page) {
     setNotice(null);
@@ -38,45 +43,16 @@ export function useNotificationBar(page: string) {
   const error = notice.severity === 'error';
   const dismiss = () => setNotice(null);
   const bar = (
-    <Snackbar
-      key={notice.id}
-      open
-      anchorOrigin={{ vertical: 'top', horizontal: 'center' }}
-      style={{
-        position: 'absolute',
-        top: 'calc(100% + 12px)',
-        left: 16,
-        right: 16,
-        transform: 'none',
-        pointerEvents: 'none',
-      }}
-      autoHideDuration={error ? null : 5000}
-      onClose={(_, reason) => {
-        if (reason !== 'clickaway') dismiss();
-      }}
-    >
+    <div className="notice" key={notice.id}>
       <Alert
         severity={notice.severity}
         role={error ? 'alert' : 'status'}
         onClose={dismiss}
         closeText="Dismiss notification"
-        sx={{
-          pointerEvents: 'auto',
-          boxSizing: 'border-box',
-          maxWidth: 'min(32rem, 100%)',
-          overflowWrap: 'anywhere',
-          alignItems: 'center',
-          borderRadius: 3,
-          boxShadow: 3,
-          bgcolor: error ? 'var(--error-surface)' : 'var(--success-surface)',
-          color: error ? 'error.main' : 'success.main',
-          fontWeight: 600,
-          '& .MuiAlert-icon': { color: 'inherit', opacity: 1 },
-        }}
       >
         {notice.message}
       </Alert>
-    </Snackbar>
+    </div>
   );
   return { notify, bar };
 }

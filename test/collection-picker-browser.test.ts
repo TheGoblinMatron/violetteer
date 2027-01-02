@@ -41,7 +41,13 @@ test('collection picker and proposal filter', { skip: !engine }, async (t) => {
     { ...plant, id: 8, name: 'Rose', primaryPhoto: { thumbnailUrl: '/missing.jpg' } },
   ];
   const twins = [10, 11].map((id) => ({ id, name: 'Twilight', regNum: String(id) }));
-  app.get('/api/plants/all', (_req, res) => res.json([...suggestions, ...twins]));
+  let catalogReads = 0;
+  let failCatalog = false;
+  app.get('/api/plants/all', (_req, res) => {
+    catalogReads++;
+    if (failCatalog) return res.sendStatus(503);
+    res.json([...suggestions, ...twins]);
+  });
   let failDefaults = false;
   app.get('/api/plants', (req, res) => {
     if (failDefaults && !req.query.search) return res.sendStatus(503);
@@ -136,19 +142,32 @@ test('collection picker and proposal filter', { skip: !engine }, async (t) => {
 
   await t.test(
     'failed suggestions retry, ambiguous names require a choice and Escape discards it',
-    async () => {
+    async (t) => {
+      t.after(() => {
+        failDefaults = false;
+        failCatalog = false;
+      });
       await page.goto(origin + '/list/2');
       const picker = page.getByRole('dialog', { name: 'Add Plants to List' });
       const field = picker.getByRole('textbox');
       failDefaults = true;
       await page.getByRole('button', { name: 'Add Plants' }).press('Enter');
       await picker.getByRole('alert').waitFor();
-      assert.ok(await field.evaluate((input: HTMLInputElement) => input === document.activeElement));
+      await field.and(page.locator(':focus')).waitFor();
       failDefaults = false;
       await picker.getByRole('button', { name: 'Retry' }).click();
       await picker.getByText('Popular plants').waitFor();
+      assert.equal(catalogReads, 0);
+      failCatalog = true;
       await field.fill('Twilight');
+      await picker.getByRole('alert').waitFor();
+      failCatalog = false;
+      await picker.getByRole('button', { name: 'Retry' }).click();
       await picker.getByText('2 matches').waitFor();
+      await field.fill('Twil');
+      await picker.getByText('2 matches').waitFor();
+      assert.equal(catalogReads, 2);
+      await field.fill('Twilight');
       await field.press('Enter');
       await picker.getByText('0 selected').waitFor();
       await picker.getByRole('checkbox', { name: 'Twilight (#11)' }).check();

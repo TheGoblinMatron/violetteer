@@ -9,9 +9,7 @@ import {
   DialogActions,
   DialogContent,
   DialogTitle,
-  Stack,
   TextField,
-  Typography,
 } from '../design-system/index.ts';
 
 export default function PreviewAccountReset({ onReset }: { onReset: () => void }) {
@@ -65,32 +63,26 @@ export default function PreviewAccountReset({ onReset }: { onReset: () => void }
 
   return (
     <>
-      <Button variant="outlined" onClick={start}>
+      <Button variant="outline" onClick={start}>
         Reset test account
       </Button>
-      <Dialog
-        open={open}
-        onClose={() => !busy && setOpen(false)}
-        fullWidth
-        maxWidth="xs"
-        aria-labelledby="reset-title"
-      >
+      <Dialog open={open} onClose={() => !busy && setOpen(false)} maxWidth="xs" aria-labelledby="reset-title">
         <form onSubmit={submit} aria-busy={busy}>
           <DialogTitle id="reset-title">
             {userId && !done ? 'Delete this test account?' : 'Reset preview sign-up'}
           </DialogTitle>
           <DialogContent>
-            <Stack spacing={2} sx={{ overflowWrap: 'anywhere' }}>
+            <div className="stack wrap-text" style={{ gap: 16 }}>
               {done ? (
                 <Alert severity="success" role="status">
                   Test account deleted. You can sign up again. A reset won’t fix an email delivery problem.
                 </Alert>
               ) : userId ? (
                 <>
-                  <Typography>
+                  <p className="body-copy">
                     This permanently deletes the empty, unverified preview account for{' '}
                     <strong>{email}</strong> and its password. This cannot be undone.
-                  </Typography>
+                  </p>
                   <FormControlLabel
                     control={<Checkbox autoFocus required disabled={busy} />}
                     label="I’ve checked the test address"
@@ -98,9 +90,9 @@ export default function PreviewAccountReset({ onReset }: { onReset: () => void }
                 </>
               ) : (
                 <>
-                  <Typography>
+                  <p className="body-copy">
                     Enter an approved test address. Only empty, unverified sign-ups can be reset.
-                  </Typography>
+                  </p>
                   <TextField
                     label="Test email"
                     type="email"
@@ -114,7 +106,7 @@ export default function PreviewAccountReset({ onReset }: { onReset: () => void }
                 </>
               )}
               {error && <Alert severity="error">{error}</Alert>}
-            </Stack>
+            </div>
           </DialogContent>
           <DialogActions>
             <Button
@@ -126,7 +118,7 @@ export default function PreviewAccountReset({ onReset }: { onReset: () => void }
               {done ? 'Close' : 'Cancel'}
             </Button>
             {!done && (
-              <Button variant="contained" color={userId ? 'error' : 'primary'} type="submit" disabled={busy}>
+              <Button variant="primary" color={userId ? 'error' : 'primary'} type="submit" disabled={busy}>
                 {userId ? 'Delete test account' : 'Check account'}
               </Button>
             )}

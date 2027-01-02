@@ -1,5 +1,5 @@
 import { useEffect, useState, useRef } from 'react';
-import { Alert, Box, Button, EmptyState, Typography } from '../design-system/index.ts';
+import { Alert, Button, EmptyState } from '../design-system/index.ts';
 import { useAuth } from '../context/useAuth.ts';
 import { useNotification } from '../design-system/useNotification.tsx';
 
@@ -14,8 +14,8 @@ function RetrySession() {
   const seconds = connection && Math.ceil((connection.retryAt - now) / 1000);
   const limited = connection && connection.blockedUntil > now;
   return (
-    <Box sx={{ display: 'flex', gap: 1, flexWrap: 'wrap', alignItems: 'center', justifyContent: 'center' }}>
-      <Typography variant="body2">
+    <div className="row gap-8 wrap center-items" style={{ justifyContent: 'center' }}>
+      <p className="detail">
         {!offline.online
           ? 'Waiting for a connection.'
           : retrying
@@ -23,22 +23,22 @@ function RetrySession() {
             : seconds && seconds > 0
               ? `Retrying in ${seconds}s`
               : ''}
-      </Typography>
+      </p>
       <Button
         disabled={retrying || Boolean(limited)}
         onClick={() => refreshSession()}
-        variant="outlined"
+        variant="outline"
         size="small"
       >
         Retry now
       </Button>
-    </Box>
+    </div>
   );
 }
 
 export function SessionUnavailable({ forbidden }: { forbidden: boolean }) {
   return (
-    <Box component="main" sx={{ minHeight: '90dvh', display: 'grid', placeItems: 'center', px: 3 }}>
+    <main style={{ minHeight: '90dvh', display: 'grid', placeItems: 'center', paddingInline: 24 }}>
       <EmptyState
         illustration="/violet.svg"
         title={forbidden ? 'Access denied' : 'We can’t reach Violetteer'}
@@ -49,7 +49,7 @@ export function SessionUnavailable({ forbidden }: { forbidden: boolean }) {
         }
         action={<RetrySession />}
       />
-    </Box>
+    </main>
   );
 }
 
@@ -67,15 +67,7 @@ export function SessionWarning() {
   }, [connection, show, notify]);
   if (!show) return null;
   return (
-    <Alert
-      severity="warning"
-      role="status"
-      sx={{
-        borderRadius: 0,
-        justifyContent: 'center',
-        '& .MuiAlert-message': { display: 'flex', flexWrap: 'wrap', gap: 1, alignItems: 'center' },
-      }}
-    >
+    <Alert severity="warning" role="status" className="session-warning">
       Connection interrupted. Changes are paused.
       <RetrySession />
     </Alert>

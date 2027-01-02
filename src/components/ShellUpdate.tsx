@@ -77,9 +77,9 @@ export function ShellUpdate() {
     <Alert
       severity="info"
       role="status"
-      sx={{ borderRadius: 0, justifyContent: 'center' }}
+      style={{ borderRadius: 0, justifyContent: 'center' }}
       action={
-        <Button color="inherit" size="small" onClick={() => location.reload()}>
+        <Button className="neutral-action" size="small" onClick={() => location.reload()}>
           Reload
         </Button>
       }

@@ -2,7 +2,7 @@ import { useNotification } from '../design-system/useNotification.tsx';
 import type { Passkey } from '@better-auth/passkey';
 import { useAuth } from '../context/useAuth.ts';
 import { useState, useEffect } from 'react';
-import { Alert, Box, Button, ConfirmDialog, Paper, Typography } from '../design-system/index.ts';
+import { Alert, Button, ConfirmDialog } from '../design-system/index.ts';
 import { authClient } from '../lib/auth-client.ts';
 
 function addedAt(key: Passkey) {
@@ -65,33 +65,32 @@ export default function PasskeySettings() {
   }
 
   return (
-    <Paper sx={{ p: 3, mb: 3 }}>
-      <Typography variant="h6" component="h2" gutterBottom>
-        Passkeys
-      </Typography>
-      <Typography>
+    <div className="panel mb-24">
+      <h2 className="panel-title gutter">Passkeys</h2>
+      <p className="body-copy">
         Sign in with your fingerprint, face, device PIN or security key. You can still use your password.
-      </Typography>
+      </p>
       {keys === 'error' ? (
-        <Alert severity="error" sx={{ mt: 2 }} action={<Button onClick={() => setKeys(null)}>Retry</Button>}>
+        <Alert
+          severity="error"
+          action={<Button onClick={() => setKeys(null)}>Retry</Button>}
+          className="mt-16"
+        >
           Couldn’t load passkeys.
         </Alert>
       ) : keys === null ? (
         <div role="status">Loading passkeys…</div>
       ) : (
         <>
-          {!keys.length && <Typography sx={{ mt: 2 }}>No passkeys yet.</Typography>}
+          {!keys.length && <p className="body-copy mt-16">No passkeys yet.</p>}
           {keys.map((key) => {
             const name = key.name || 'Passkey';
             const label = key.createdAt
               ? name + ' · Added ' + new Date(key.createdAt).toLocaleString()
               : name;
             return (
-              <Box
-                key={key.id}
-                sx={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: 1, mt: 2 }}
-              >
-                <Typography sx={{ overflowWrap: 'anywhere' }}>{label}</Typography>
+              <div key={key.id} className="row center-items wrap gap-8 mt-16">
+                <p className="body-copy wrap-text">{label}</p>
                 <Button
                   disabled={busy}
                   aria-label={`Remove ${label}`}
@@ -102,17 +101,15 @@ export default function PasskeySettings() {
                 >
                   Remove
                 </Button>
-              </Box>
+              </div>
             );
           })}
           {window.PublicKeyCredential ? (
-            <Button variant="outlined" sx={{ mt: 2 }} disabled={busy} onClick={addPasskey}>
+            <Button variant="outline" disabled={busy} onClick={addPasskey} className="mt-16">
               Add a passkey
             </Button>
           ) : (
-            <Typography sx={{ mt: 2 }}>
-              Use a browser that supports passkeys over HTTPS to add one.
-            </Typography>
+            <p className="body-copy mt-16">Use a browser that supports passkeys over HTTPS to add one.</p>
           )}
         </>
       )}
@@ -137,6 +134,6 @@ export default function PasskeySettings() {
           Remove <strong>{removal.label}</strong> from this account? You can still sign in with your password.
         </ConfirmDialog>
       )}
-    </Paper>
+    </div>
   );
 }

@@ -1,7 +1,7 @@
 import { SessionWarning } from './SessionStatus.tsx';
 import { NotificationContext, useNotificationBar } from '../design-system/useNotification.tsx';
 import { SyncIndicator } from './OfflineAccess.tsx';
-import type { PlantList } from '../../shared/api.ts';
+import type { PlantList, Profile } from '../../shared/api.ts';
 /**
  * Layout.tsx - Shared header/layout with list navigation
  *
@@ -9,10 +9,8 @@ import type { PlantList } from '../../shared/api.ts';
  * - Login button when not authenticated
  * - User avatar menu when authenticated
  */
-import { useEffect, useState } from 'react';
+import { useEffect } from 'react';
 import {
-  Box,
-  Typography,
   IconButton,
   Button,
   Avatar,
@@ -21,22 +19,21 @@ import {
   Divider,
   CircularProgress,
 } from '../design-system/index.ts';
-import {
-  FavoriteBorder,
-  Logout,
-  PersonOutlined,
-  Settings,
-  AdminPanelSettings,
-  Translate,
-} from '../design-system/icons.ts';
-import { Link, useNavigate, useLocation } from 'react-router-dom';
+import { Heart, Languages, LogOut, Settings, ShieldCheck, UserRound } from '../design-system/icons.ts';
+import { Link, useNavigate, useLocation } from 'react-router';
 import { authLink, isAuthPage } from '../lib/auth-navigation.ts';
-import { headerPanel } from '../theme.ts';
 import { useAuth } from '../context/useAuth.ts';
-import { useProfile } from '../hooks/useProfile.ts';
-import './Catalog.css';
+import './Layout.css';
 
-export default function Layout({ children, lists = [] }: { children: React.ReactNode; lists?: PlantList[] }) {
+export default function Layout({
+  children,
+  lists = [],
+  profile,
+}: {
+  children: React.ReactNode;
+  lists?: PlantList[];
+  profile?: Profile | null;
+}) {
   const navigate = useNavigate();
   const location = useLocation();
   const { notify, bar } = useNotificationBar(location.key);
@@ -48,21 +45,8 @@ export default function Layout({ children, lists = [] }: { children: React.React
     notify(limitNotice, 'error');
     clearLimitNotice();
   }, [limitNotice, clearLimitNotice, notify]);
-  const { profile } = useProfile();
   const authPage = isAuthPage(location.pathname);
-  const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null);
-
-  // Handle user menu
-  const handleUserMenuOpen = (event: React.MouseEvent<HTMLElement>) => {
-    setUserMenuAnchor(event.currentTarget);
-  };
-
-  const handleUserMenuClose = () => {
-    setUserMenuAnchor(null);
-  };
-
   const handleLogout = () => {
-    handleUserMenuClose();
     // Let the form block this navigation before ending the session.
     navigate('/', { replace: true, state: { signOut: true } });
   };
@@ -78,17 +62,6 @@ export default function Layout({ children, lists = [] }: { children: React.React
   const path = location.pathname.replace(/\/+$/, '') || '/';
   const inWishlist = wishlistPath && (path === wishlistPath || path === wishlistPath + '/edit');
   const inCollections = path === '/collections' || (path.startsWith('/list/') && !inWishlist);
-
-  /**
-   * Get user initials for avatar
-   * Uses first letter of name, or first letter of email
-   */
-  const getUserInitials = () => {
-    if (!user) return '?';
-    if (user.name) return user.name[0].toUpperCase();
-    if (user.email) return user.email[0].toUpperCase();
-    return '?';
-  };
 
   return (
     <NotificationContext.Provider value={notify}>
@@ -108,126 +81,95 @@ export default function Layout({ children, lists = [] }: { children: React.React
               </Link>
               {wishlistPath && (
                 <Link to={wishlistPath} aria-current={inWishlist ? 'page' : undefined}>
-                  <FavoriteBorder fontSize="small" /> Wishlist
+                  <Heart size={18} /> Wishlist
                 </Link>
               )}
             </div>
           )}
           {isAuthenticated && <SyncIndicator />}
-          <Box sx={{ ml: 'auto' }}>
+          <div>
             {loading ? (
               <CircularProgress size={24} />
             ) : isAuthenticated ? (
               <>
                 {/* User Avatar - clickable to open menu */}
-                <IconButton
-                  aria-label="Account menu"
-                  aria-haspopup="menu"
-                  aria-expanded={Boolean(userMenuAnchor)}
-                  onClick={handleUserMenuOpen}
-                >
-                  <Avatar
-                    src={profile?.image ?? undefined}
-                    sx={{ bgcolor: 'primary.main', color: 'primary.contrastText', width: 36, height: 36 }}
-                  >
-                    {getUserInitials()}
-                  </Avatar>
-                </IconButton>
-
-                {/* User Menu Dropdown */}
                 <Menu
-                  anchorEl={userMenuAnchor?.closest('nav') ?? userMenuAnchor}
-                  open={Boolean(userMenuAnchor)}
-                  onClose={handleUserMenuClose}
-                  {...headerPanel.position}
-                  slotProps={{ paper: { sx: headerPanel.paper } }}
+                  header
+                  trigger={
+                    <IconButton aria-label="Account menu" aria-haspopup="menu">
+                      <Avatar size="small" src={profile?.image} name={user?.name || user?.email} />
+                    </IconButton>
+                  }
                 >
                   <MenuItem
                     onClick={() => {
                       if (profile?.username) {
-                        handleUserMenuClose();
                         navigate(`/user/${profile.username}`);
                       }
                     }}
-                    sx={{
-                      opacity: 1,
-                      cursor: profile?.username ? 'pointer' : 'default',
-                      '&:hover': {
-                        backgroundColor: profile?.username ? undefined : 'transparent',
-                      },
-                    }}
+                    disabled={!profile?.username}
                   >
-                    <Box>
-                      <Typography variant="body2" sx={{ fontWeight: 'medium' }}>
+                    <div>
+                      <p className="detail" style={{ fontWeight: 550 }}>
                         {user?.name || 'User'}
-                      </Typography>
-                      <Typography variant="caption" color="text.secondary">
-                        {user?.email}
-                      </Typography>
-                    </Box>
+                      </p>
+                      <span className="caption muted">{user?.email}</span>
+                    </div>
                   </MenuItem>
                   <Divider />
                   <MenuItem
                     onClick={() => {
-                      handleUserMenuClose();
                       navigate('/settings');
                     }}
                   >
-                    <Settings fontSize="small" sx={{ mr: 1 }} />
+                    <Settings size={18} className="mr-8" />
                     Settings
                   </MenuItem>
                   {isAdmin && (
                     <MenuItem
                       onClick={() => {
-                        handleUserMenuClose();
                         navigate('/admin');
                       }}
                     >
-                      <AdminPanelSettings fontSize="small" sx={{ mr: 1 }} />
+                      <ShieldCheck size={18} className="mr-8" />
                       Admin Dashboard
                     </MenuItem>
                   )}
                   {isAdmin && (
                     <MenuItem
                       onClick={() => {
-                        handleUserMenuClose();
                         navigate('/admin/name-reviews');
                       }}
                     >
-                      <Translate fontSize="small" sx={{ mr: 1 }} />
+                      <Languages size={18} className="mr-8" />
                       Review grower names
                     </MenuItem>
                   )}
                   <Divider />
                   <MenuItem onClick={handleLogout}>
-                    <Logout fontSize="small" sx={{ mr: 1 }} />
+                    <LogOut size={18} className="mr-8" />
                     Sign Out
                   </MenuItem>
                 </Menu>
               </>
             ) : authPage ? null : (
-              <Button
-                variant="outlined"
-                startIcon={<PersonOutlined />}
-                component={Link}
-                to={authLink('login', location)}
-              >
+              <Button variant="outline" to={authLink('login', location)} icon={<UserRound />}>
                 Sign in
               </Button>
             )}
-          </Box>
+          </div>
         </nav>
         <SessionWarning />
         {bar}
       </header>
 
       {/* Page Content - flex: 1 ensures it fills remaining space */}
-      <Box
+      <div
         className="page-width"
-        sx={{ flex: 1, py: authPage ? 0 : 3, display: authPage ? 'flex' : 'block' }}
+        style={{ flex: 1, paddingBlock: authPage ? 0 : 24, display: authPage ? 'flex' : 'block' }}
       >
         {children}
-      </Box>
+      </div>
     </NotificationContext.Provider>
   );
 }

@@ -1,0 +1,108 @@
+@layer garden {
+  .scrim {
+    position: fixed;
+    inset: 0;
+    z-index: 1200;
+    background: #100a1e75;
+    backdrop-filter: blur(3px);
+  }
+  .dialog {
+    --width: 580px;
+    position: fixed;
+    z-index: 1201;
+    top: 50%;
+    left: 50%;
+    transform: translate(-50%, -50%);
+    box-sizing: border-box;
+    width: min(var(--width), 100% - 24px);
+    max-height: calc(100dvh - 36px);
+    display: flex;
+    flex-direction: column;
+    border-radius: 18px;
+    background: var(--surface);
+    color: var(--ink);
+    box-shadow: 0 20px 80px #0c051837;
+    overflow: hidden;
+    outline: none;
+  }
+  .dialog[data-width='xs'] {
+    --width: 448px;
+  }
+  .dialog[data-width='md'] {
+    --width: 880px;
+  }
+  .dialog-title {
+    font-size: 1.45rem;
+    margin: 0;
+    padding: 20px var(--panel-pad) 14px;
+  }
+  .dialog > form {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+  }
+  .dialog-content {
+    min-height: 0;
+    flex: 1 1 auto;
+    overflow: auto;
+    overscroll-behavior: contain;
+    padding: 6px var(--panel-pad) 18px;
+  }
+  .dialog-actions {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    justify-content: flex-end;
+    gap: 8px;
+    border-top: 1px solid var(--rule);
+    padding: 14px var(--panel-pad);
+    background: var(--surface);
+  }
+  .dialog > .alert {
+    margin: 0 14px 10px;
+  }
+  .floating {
+    z-index: 1300;
+  }
+  .dropdown,
+  .floating-panel {
+    max-width: calc(100vw - 24px);
+    max-height: var(--available-height);
+    overflow: auto;
+    background: var(--inset);
+    border: 1px solid var(--rule);
+    box-shadow: 0 8px 30px #160e292b;
+    border-radius: 14px;
+    outline: none;
+  }
+  .dropdown {
+    padding: 6px;
+  }
+  .menu-item {
+    display: flex;
+    align-items: center;
+    cursor: pointer;
+    padding: 10px 12px;
+    border-radius: 8px;
+    outline: none;
+    font-size: 0.94rem;
+    overflow-wrap: anywhere;
+  }
+  .menu-item[data-highlighted] {
+    background: var(--wash);
+    color: var(--plum);
+  }
+  .menu-item[data-disabled] {
+    cursor: default;
+  }
+  .dropdown .rule {
+    margin: 5px;
+  }
+  .hint {
+    color: var(--surface);
+    background: var(--ink);
+    font-size: 0.8rem;
+    border-radius: 7px;
+    padding: 5px 9px;
+  }
+}

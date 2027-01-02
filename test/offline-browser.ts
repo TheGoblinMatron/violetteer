@@ -133,6 +133,10 @@ export async function checkBrowser(
     await page.keyboard.press('Escape');
     await panel.waitFor({ state: 'detached' });
     assert.ok(await page.getByLabel('Data only').isChecked());
+    // Closing the panel can finish before the debounced preference is committed.
+    await page.waitForFunction(
+      () => JSON.parse(localStorage.getItem('violetteer:offline') ?? 'null')?.photos === false,
+    );
     await page.waitForFunction(async () => !(await caches.keys()).includes('violetteer-thumbnails-v1'));
     assert.equal(requests, 5, 'removing photos should not reload saved records');
     missingOnce = true;
@@ -208,7 +212,7 @@ export async function checkBrowser(
     await account.press('Enter');
     const menu = page.getByRole('menu');
     await menu.getByRole('menuitem', { name: 'Settings' }).hover();
-    assert.deepEqual(await menu.locator('..').evaluate(measureSurface), surface);
+    assert.deepEqual(await menu.evaluate(measureSurface), surface);
     await page.keyboard.press('Escape');
     await menu.waitFor({ state: 'hidden' });
     assert.ok(await account.evaluate((element: HTMLElement) => element === document.activeElement));

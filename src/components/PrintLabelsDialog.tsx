@@ -14,21 +14,20 @@ import { useState, useRef, useEffect } from 'react';
 import { namesFor, nameLabel, labelOption, labelLines, labelCsv } from '../../shared/cultivarNames.ts';
 import QRCode from 'qrcode';
 import {
+  Alert,
+  IconButton,
   Dialog,
   DialogTitle,
   DialogContent,
   DialogActions,
   Button,
-  Box,
-  Typography,
-  FormControl,
   FormControlLabel,
   RadioGroup,
   Radio,
   Checkbox,
   Divider,
 } from '../design-system/index.ts';
-import { Print, Close, Download } from '../design-system/icons.ts';
+import { Download, Printer, X } from '../design-system/icons.ts';
 
 // Label size configurations - Avery compatible
 const LABEL_SIZES = {
@@ -38,7 +37,6 @@ const LABEL_SIZES = {
     height: '0.667in',
     fontSize: '8px',
     padding: '2px 4px',
-    supportsQR: false,
     columns: 4, // 4 columns per row on Avery sheet
   },
   large: {
@@ -47,7 +45,6 @@ const LABEL_SIZES = {
     height: '1in',
     fontSize: '10px',
     padding: '4px 6px',
-    supportsQR: true,
     qrSize: 60, // pixels
     columns: 3, // 3 columns per row on Avery sheet
   },
@@ -76,47 +73,44 @@ export default function PrintLabelsDialog({
   const [qrCodes, setQrCodes] = useState<Record<number, string>>({}); // Map of plant.id -> data URL
   const printRef = useRef<HTMLDivElement>(null);
 
-  // Generate QR codes when dialog opens or plants change
+  const [printError, setPrintError] = useState('');
+  const [qrFailed, setQrFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+
   useEffect(() => {
     if (!open || !includeQrCode) return;
-
-    const generateQRCodes = async () => {
+    let cancelled = false;
+    async function generate() {
       const codes: Record<number, string> = {};
       for (const plant of plants) {
-        if (!plant.id) continue;
-        try {
-          const url = `${PLANT_URL_BASE}/${plant.id}`;
-          codes[plant.id] = await QRCode.toDataURL(url, {
-            width: LABEL_SIZES.large.qrSize,
-            margin: 1,
-          });
-        } catch (err) {
-          console.error(`Failed to generate QR for plant ${plant.id}:`, err);
-        }
+        if (cancelled) return;
+        if (!plant.id || codes[plant.id]) continue;
+        codes[plant.id] = await QRCode.toDataURL(`${PLANT_URL_BASE}/${plant.id}`, {
+          width: LABEL_SIZES.large.qrSize,
+          margin: 1,
+        });
       }
-      setQrCodes(codes);
+      if (!cancelled) {
+        setQrCodes(codes);
+        setQrFailed(false);
+      }
+    }
+    void generate().catch(() => {
+      if (!cancelled) setQrFailed(true);
+    });
+    return () => {
+      cancelled = true;
     };
+  }, [open, plants, includeQrCode, attempt]);
 
-    generateQRCodes();
-  }, [open, plants, includeQrCode]);
-
-  // Auto-select large size when QR code is enabled
-  const handleQrCodeChange = (checked: boolean) => {
-    setIncludeQrCode(checked);
-    if (checked && labelSize === 'small') {
-      setLabelSize('large');
-    }
-  };
-
-  // Disable QR code when small size is selected
-  const handleSizeChange = (size: keyof typeof LABEL_SIZES) => {
-    setLabelSize(size);
-    if (size === 'small' && includeQrCode) {
-      setIncludeQrCode(false);
-    }
-  };
+  function close() {
+    setPrintError('');
+    setQrFailed(false);
+    onClose();
+  }
 
   const handlePrint = () => {
+    setPrintError('');
     const printContent = printRef.current;
     if (!printContent) return;
 
@@ -127,13 +121,15 @@ export default function PrintLabelsDialog({
         return !names?.parentElement || names.offsetHeight > names.parentElement.clientHeight;
       })
     ) {
-      alert('Some names do not fit. Choose a larger label, remove the QR code or select fewer name lines.');
+      setPrintError(
+        'Some names do not fit. Choose a larger label, remove the QR code or select fewer name lines.',
+      );
       return;
     }
     // Create a new window for printing
     const printWindow = window.open('', '_blank');
     if (!printWindow) {
-      alert('Please allow popups to print labels');
+      setPrintError('Allow pop-ups for this site, then try printing again.');
       return;
     }
 
@@ -156,7 +152,7 @@ export default function PrintLabelsDialog({
       () => printWindow.print(),
       () => {
         printWindow.close();
-        alert('Could not load QR codes. Please try again.');
+        setPrintError('Could not load QR codes. Please try again.');
       },
     );
   };
@@ -175,29 +171,26 @@ export default function PrintLabelsDialog({
   const sizeConfig = LABEL_SIZES[labelSize];
 
   return (
-    <Dialog open={open} onClose={onClose} maxWidth={previewOnly ? 'sm' : 'md'} fullWidth>
-      <DialogTitle sx={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-        <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
-          <Print />
+    <Dialog open={open} onClose={close} maxWidth={previewOnly ? 'sm' : 'md'}>
+      <DialogTitle className="row spread center-items">
+        <div className="row center-items gap-8">
+          <Printer />
           {previewOnly ? 'Preview label' : `Print labels (${plants.length})`}
-        </Box>
-        <Button aria-label="Close" onClick={onClose} sx={{ minWidth: 0 }}>
-          <Close />
-        </Button>
+        </div>
+        <IconButton aria-label="Close" onClick={close}>
+          <X />
+        </IconButton>
       </DialogTitle>
 
-      <DialogContent sx={{ px: { xs: 1.5, sm: 3 } }}>
-        <Box
+      <DialogContent onChange={() => setPrintError('')} className="form-inset">
+        <div
           ref={printRef}
-          sx={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            gap: 1,
-            p: 1.5,
+          className="row wrap gap-8 p-12"
+          style={{
             maxHeight: 250,
             overflow: 'auto',
-            bgcolor: 'background.placeholder',
-            borderRadius: 1,
+            backgroundColor: 'var(--placeholder)',
+            borderRadius: 'var(--radius)',
           }}
         >
           {plants.map((plant, index) => {
@@ -245,24 +238,23 @@ export default function PrintLabelsDialog({
               </div>
             );
           })}
-        </Box>
-        <Typography variant="caption" color="text.secondary">
+        </div>
+        <span className="caption muted">
           Check that long names fit before printing.{' '}
           {previewOnly && 'Print or export from one of your lists.'}
-        </Typography>
+        </span>
         {available.size > 0 && (
-          <Box sx={{ mt: 2 }}>
-            <Typography variant="subtitle2">Names on the label</Typography>
-            <Typography variant="body2" color="text.secondary">
+          <div className="mt-16">
+            <p className="label">Names on the label</p>
+            <p className="detail muted">
               The catalog name stays first. Extra lines appear only when available.
-            </Typography>
+            </p>
             {[...available].map(([kind, label]) => (
               <FormControlLabel
                 key={kind}
                 label={label}
                 control={
                   <Checkbox
-                    size="small"
                     checked={!!selected[kind]}
                     onChange={(e) => setSelected({ ...selected, [kind]: e.target.checked })}
                   />
@@ -276,10 +268,8 @@ export default function PrintLabelsDialog({
                 const id = plant.id;
                 if (!choice || id == null) return null;
                 return (
-                  <FormControl key={plant.id} component="fieldset" fullWidth sx={{ mt: 1 }}>
-                    <Typography component="legend" variant="body2">
-                      {listing}
-                    </Typography>
+                  <fieldset key={plant.id} className="field-group mt-8">
+                    <legend className="detail">{listing}</legend>
                     <RadioGroup
                       value={selected.variants?.[id] ? 'alternate' : 'original'}
                       onChange={(e) =>
@@ -289,72 +279,70 @@ export default function PrintLabelsDialog({
                         })
                       }
                     >
-                      <FormControlLabel
+                      <Radio
                         value="original"
-                        control={<Radio size="small" />}
+
                         label={choice.text}
                       />
-                      <FormControlLabel
+                      <Radio
                         value="alternate"
-                        control={<Radio size="small" />}
+
                         label={choice.variant}
                       />
                     </RadioGroup>
-                  </FormControl>
+                  </fieldset>
                 );
               })}
             {hasSuggestions && (
-              <Typography variant="caption" sx={{ display: 'block' }} color="text.secondary">
+              <span className="caption muted" style={{ display: 'block' }}>
                 Suggested names are unverified and print with a question mark.
-              </Typography>
+              </span>
             )}
-          </Box>
+          </div>
         )}
-        <Divider sx={{ my: 1.5 }} />
+        <Divider className="my-12" />
         {/* Options */}
-        <Box sx={{ mb: 1.5 }}>
-          <Typography variant="subtitle2" gutterBottom>
-            Label size
-          </Typography>
-          <FormControl>
+        <div className="mb-12">
+          <p className="label gutter">Label size</p>
+          <div className="field-group">
             <RadioGroup
               value={labelSize}
-              onChange={(e) => handleSizeChange(e.target.value as keyof typeof LABEL_SIZES)}
+              onChange={(e) => {
+                const size = e.target.value === 'small' ? 'small' : 'large';
+                setLabelSize(size);
+                if (size === 'small') setIncludeQrCode(false);
+              }}
             >
               {Object.entries(LABEL_SIZES).map(([key, config]) => (
-                <FormControlLabel
+                <Radio
                   key={key}
                   value={key}
-                  control={<Radio size="small" />}
+
                   label={config.name}
                 />
               ))}
             </RadioGroup>
-          </FormControl>
-        </Box>
+          </div>
+        </div>
 
-        <Box sx={{ mb: 1.5 }}>
-          <Typography variant="subtitle2" gutterBottom>
-            Other details
-          </Typography>
+        <div className="mb-12">
+          <p className="label gutter">Other details</p>
           <FormControlLabel
             control={
               <Checkbox
                 checked={includeQrCode}
-                onChange={(e) => handleQrCodeChange(e.target.checked)}
-                size="small"
+                onChange={(e) => {
+                  setQrFailed(false);
+                  setIncludeQrCode(e.target.checked);
+                }}
                 disabled={labelSize === 'small'}
               />
             }
             label={
-              <Box component="span">
+              <span>
                 Include QR code
-                {labelSize === 'small' && (
-                  <Typography component="span" variant="caption" color="text.secondary" sx={{ ml: 1 }}>
-                    — requires Large size
-                  </Typography>
-                )}
-              </Box>
+                {labelSize === 'small' && <span className="caption muted ml-8">— requires Large size</span>}
+              </span>
             }
           />
           <FormControlLabel
@@ -362,28 +350,45 @@ export default function PrintLabelsDialog({
               <Checkbox
                 checked={includeDescription}
                 onChange={(e) => setIncludeDescription(e.target.checked)}
-                size="small"
               />
             }
             label="Include description"
           />
-        </Box>
+        </div>
       </DialogContent>
 
+      {includeQrCode && qrFailed && (
+        <Alert
+          severity="error"
+          action={
+            <Button
+              onClick={() => {
+                setQrFailed(false);
+                setAttempt((n) => n + 1);
+              }}
+            >
+              Retry
+            </Button>
+          }
+        >
+          Could not create QR codes. Retry or turn off QR codes.
+        </Alert>
+      )}
+      {printError && <Alert severity="error">{printError}</Alert>}
       <DialogActions>
-        <Button className={previewOnly ? undefined : 'neutral-action'} onClick={onClose}>
+        <Button className={previewOnly ? undefined : 'neutral-action'} onClick={close}>
           {previewOnly ? 'Done' : 'Cancel'}
         </Button>
         {!previewOnly && (
           <>
-            <Button variant="outlined" startIcon={<Download />} onClick={handleDownloadCSV}>
+            <Button variant="outline" onClick={handleDownloadCSV} icon={<Download />}>
               Download CSV
             </Button>
             <Button
-              disabled={includeQrCode && plants.some((plant) => plant.id && !qrCodes[plant.id])}
-              variant="contained"
-              startIcon={<Print />}
+              disabled={includeQrCode && (qrFailed || plants.some((plant) => plant.id && !qrCodes[plant.id]))}
+              variant="primary"
               onClick={handlePrint}
+              icon={<Printer />}
             >
               Print Labels
             </Button>

@@ -1,3 +1,4 @@
+import { usernameError } from '../shared/username.ts';
 import { profileLink } from '../shared/profileLink.ts';
 import { ImageQueueFull } from './lib/imageQueue.ts';
 import { registerAccessControls } from './lib/accessControls.ts';
@@ -69,7 +70,7 @@ app.use((_req, res, next) => {
       "frame-ancestors 'none'",
       "form-action 'self'",
       "img-src 'self' data: blob:",
-      // Material UI injects styles at runtime. Scripts remain same-origin only.
+      // Base UI positions overlays with inline styles. Scripts remain same-origin only.
       "style-src 'self' 'unsafe-inline'",
     ].join('; '),
     'X-Frame-Options': 'DENY',
@@ -265,7 +266,7 @@ app.get('/api/media/*path', requireAuth, async (req, res) => {
 
 // Reads and saves must establish the same baseline for the Settings form.
 // A past grant still counts after expiry or revocation. Never send grant records.
-const ownerProfileSelect = {
+const profileFields = {
   id: true,
   name: true,
   email: true,
@@ -284,6 +285,10 @@ const ownerProfileSelect = {
   localClub: true,
   otherAffiliation: true,
   createdAt: true,
+} satisfies Prisma.UserSelect;
+
+const ownerProfileSelect = {
+  ...profileFields,
   _count: { select: { catalogGrants: { where: { source: firstClassSource } } } },
 } satisfies Prisma.UserSelect;
 
@@ -358,14 +363,8 @@ app.put('/api/users/me', requireAuth, async (req, res) => {
     // concurrent saves of a chosen username.
     if (updateData.username === '') updateData.username = null;
     if (updateData.username) {
-      if (!/^[a-z0-9_]+$/.test(updateData.username)) {
-        return res.status(400).json({
-          error: 'Username can only contain lowercase letters, numbers, and underscores',
-        });
-      }
-      if (updateData.username.length < 3 || updateData.username.length > 30) {
-        return res.status(400).json({ error: 'Username must be between 3 and 30 characters' });
-      }
+      const error = usernameError(updateData.username);
+      if (error) return res.status(400).json({ error });
     }
 
     if (updateData.website && !profileLink(updateData.website)) {
@@ -399,16 +398,9 @@ app.put('/api/users/me', requireAuth, async (req, res) => {
 app.get('/api/users/check-username/:username', async (req, res) => {
   const { username } = req.params;
 
-  // Validate format
-  const usernameRegex = /^[a-z0-9_]+$/;
-  if (!usernameRegex.test(username)) {
-    return res.json({ available: false, reason: 'Invalid format' });
-  }
-
-  const existing = await prisma.user.findUnique({
-    where: { username },
-  });
-
+  const reason = usernameError(username);
+  if (reason) return res.json({ available: false, reason });
+  const existing = await prisma.user.findUnique({ where: { username }, select: { id: true } });
   res.json({ available: !existing });
 });
 
@@ -487,8 +479,12 @@ app.delete('/api/users/me/avatar', requireAuth, async (req, res) => {
 app.get('/api/users/:username', optionalAuth, async (req, res) => {
   const visiblePlant = { catalogPlant: { is: publishedPlant } };
   const user = await prisma.user.findUnique({
-    where: { username: String(req.params.username) },
-    include: {
+    where: {
+      username: String(req.params.username),
+      OR: req.user ? [{ profileIsPublic: true }, { id: req.user.id }] : [{ profileIsPublic: true }],
+    },
+    select: {
+      ...profileFields,
       lists: {
         where: { isPublic: true },
         include: {
@@ -499,14 +495,7 @@ app.get('/api/users/:username', optionalAuth, async (req, res) => {
     },
   });
 
-  if (!user) {
-    return res.status(404).json({ error: 'User not found' });
-  }
-
-  // Check privacy - allow if public OR if viewing own profile
-  if (!user.profileIsPublic && req.user?.id !== user.id) {
-    return res.status(404).json({ error: 'Profile not found' });
-  }
+  if (!user) return res.status(404).json({ error: 'Profile not found' });
 
   // Calculate stats for the profile
   const [totalPlantsResult, photosContributed, reviewsWritten] = await Promise.all([
@@ -520,11 +509,11 @@ app.get('/api/users/:username', optionalAuth, async (req, res) => {
     }),
     // Photos contributed
     prisma.plantPhoto.count({
-      where: { userId: user.id, pending: false },
+      where: { userId: user.id, AND: [catalogPhotos(false).where, { plant: publishedPlant }] },
     }),
     // Reviews written
     prisma.review.count({
-      where: { userId: user.id },
+      where: { userId: user.id, plant: publishedPlant },
     }),
   ]);
 

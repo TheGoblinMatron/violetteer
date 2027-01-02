@@ -1,5 +1,7 @@
 import { ShellUpdate } from './components/ShellUpdate.tsx';
-import type { AddPlants, PlantChoice } from './components/props.ts';
+import { useProfile } from './hooks/useProfile.ts';
+import './components/Workspace.css';
+import type { Lists, AddPlants, PlantChoice } from './components/props.ts';
 /**
  * App.tsx - Main routing component
  *
@@ -18,19 +20,10 @@ import type { AddPlants, PlantChoice } from './components/props.ts';
  * AFTER: ~120 lines focused on routing/layout
  */
 import { namesFor } from '../shared/cultivarNames.ts';
-import { Alert, Button, ConfirmDialog } from './design-system/index.ts';
+import { Alert, Button, CircularProgress, ConfirmDialog } from './design-system/index.ts';
 import { DesignProvider } from './design-system/DesignProvider.tsx';
-import { useEffect, useState } from 'react';
-import {
-  createBrowserRouter,
-  RouterProvider,
-  Navigate,
-  Outlet,
-  Routes,
-  Route,
-  useParams,
-  useLocation,
-} from 'react-router-dom';
+import { lazy, Suspense, useState } from 'react';
+import { createBrowserRouter, Navigate, Outlet, Routes, Route, useParams, useLocation } from 'react-router';
 import { authLink, isCatalogLink } from './lib/auth-navigation.ts';
 import AuthPage from './components/AuthPage.tsx';
 import LandingPage from './components/LandingPage.tsx';
@@ -43,7 +36,7 @@ import PlantEditorPage from './components/PlantEditorPage.tsx';
 import PlantDetail from './components/PlantDetail.tsx';
 import SettingsPage from './components/SettingsPage.tsx';
 import PublicProfilePage from './components/PublicProfilePage.tsx';
-import AdminDashboard from './components/AdminDashboard.tsx';
+import { RouterProvider } from 'react-router/dom';
 import NameReviewPage from './components/NameReviewPage.tsx';
 import ForgotPasswordPage from './components/ForgotPasswordPage.tsx';
 import ResetPasswordPage from './components/ResetPasswordPage.tsx';
@@ -52,6 +45,8 @@ import { AuthProvider } from './context/AuthContext.tsx';
 import { useAuth } from './context/useAuth.ts';
 import { usePlants } from './hooks/usePlants.ts';
 import { useLists } from './hooks/useLists.ts';
+
+const AdminDashboard = lazy(() => import('./components/AdminDashboard.tsx'));
 
 // A data router lets forms block navigation, including browser Back and Forward.
 const router = createBrowserRouter([{ path: '*', element: <AppContent /> }]);
@@ -100,6 +95,7 @@ function AppContent() {
 }
 
 function SignedInApp() {
+  const account = useProfile();
   const { fullCatalog, readOnly } = useAuth();
   const location = useLocation();
 
@@ -202,7 +198,7 @@ function SignedInApp() {
   );
 
   return (
-    <Layout lists={lists}>
+    <Layout lists={lists} profile={account.profile}>
       {removal && removalList && removalPlant && (
         <ConfirmDialog
           title="Remove plant?"
@@ -263,7 +259,7 @@ function SignedInApp() {
           <Route path="/list/:id/edit" element={listEditor} />
           <Route path="/plant/new" element={<PlantEditorPage onSave={savePlant} />} />
           <Route path="/plant/:id/edit" element={<PlantEditorPage onSave={savePlant} />} />
-          <Route path="/settings" element={<SettingsPage />} />
+          <Route path="/settings" element={<SettingsPage account={account} />} />
         </Route>
 
         {/* List view - uses URL param to find the list */}
@@ -271,6 +267,8 @@ function SignedInApp() {
           path="/list/:id"
           element={
             <ListViewWrapper
+              error={listsError}
+              retry={refetchLists}
               lists={lists}
               allPlants={allPlants}
               allPlantsError={allPlantsError}
@@ -300,7 +298,14 @@ function SignedInApp() {
         />
 
         {/* Admin dashboard (admin only) */}
-        <Route path="/admin" element={<AdminDashboard />} />
+        <Route
+          path="/admin"
+          element={
+            <Suspense fallback={<CircularProgress aria-label="Loading admin dashboard" />}>
+              <AdminDashboard />
+            </Suspense>
+          }
+        />
         <Route
           path="/admin/name-reviews"
           element={
@@ -319,60 +324,24 @@ function SignedInApp() {
   );
 }
 
-/**
- * ListViewWrapper - Wrapper that extracts list ID from URL params
- *
- * This allows us to use a single route "/list/:id" instead of
- * dynamically creating routes for each list. This fixes issues
- * where navigating to a list URL before lists are loaded would
- * result in "no routes matched" errors.
- *
- * OPTIMIZATION: Triggers lazy-loading of all plants when visiting a list.
- * This data is needed for the "Add Plant" dialog's autocomplete.
- */
 function ListViewWrapper({
   lists,
-  allPlantsError,
-  allPlants,
-  allPlantsLoading,
-  fetchAllPlants,
-  onRemoveFromList,
-  onUpdateUserPlant,
-  onAddPlants,
-}: Omit<React.ComponentProps<typeof ListView>, 'list'>) {
+  error,
+  retry,
+  ...props
+}: Omit<React.ComponentProps<typeof ListView>, 'list'> & {
+  lists: Lists['lists'];
+  error: boolean;
+  retry: () => void;
+}) {
   const { id } = useParams();
-  const { fullCatalog } = useAuth();
-  const list = lists.find((l) => l.id === parseInt(id ?? ''));
-
-  // Trigger lazy-load of all plants when user visits a list
-  // This data is needed for the "Add Plant" dialog
-  useEffect(() => {
-    if (fullCatalog) fetchAllPlants();
-  }, [fetchAllPlants, fullCatalog]);
-
-  if (!list) {
-    return <div>List not found</div>;
-  }
-
-  return (
-    <>
-      {allPlantsError && (
-        <Alert severity="error" action={<Button onClick={fetchAllPlants}>Retry</Button>}>
-          Catalog suggestions are unavailable.
-        </Alert>
-      )}
-      <ListView
-        key={list.id}
-        allPlantsError={allPlantsError}
-        fetchAllPlants={fetchAllPlants}
-        list={list}
-        allPlants={allPlants}
-        allPlantsLoading={allPlantsLoading}
-        onRemoveFromList={onRemoveFromList}
-        onUpdateUserPlant={onUpdateUserPlant}
-        onAddPlants={onAddPlants}
-        lists={lists}
-      />
-    </>
-  );
+  const list = lists.find((item) => String(item.id) === id);
+  if (!list && error)
+    return (
+      <Alert severity="error" action={<Button onClick={retry}>Retry</Button>}>
+        Could not load your lists.
+      </Alert>
+    );
+  if (!list) return <Alert severity="info">List not found.</Alert>;
+  return <ListView key={list.id} list={list} {...props} />;
 }

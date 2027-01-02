@@ -1,18 +1,27 @@
-import { FieldSelect, SearchInput, FilterCheckbox } from '../design-system/controls.ts';
+import './Catalog.css';
+import { FieldSelect } from '../design-system/controls.ts';
 import type { CatalogPlant, Pagination as PageInfo } from '../../shared/api.ts';
 import type { ListActions, Plants, UserPlants } from './props.ts';
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
-import { Button, Chip, IconButton, Pagination, Tooltip, useMediaQuery } from '../design-system/index.ts';
+import { useNavigate, useSearchParams } from 'react-router';
 import {
-  Add,
-  Search,
-  GridViewRounded,
-  ViewListRounded,
-  NotesRounded,
-  TuneRounded,
+  Button,
+  Chip,
+  IconButton,
+  Pagination,
+  Tooltip,
+  useMediaQuery,
+  SearchField,
+  Checkbox,
+} from '../design-system/index.ts';
+import {
+  AlignLeft,
   ChevronLeft,
   ChevronRight,
+  LayoutGrid,
+  List,
+  Plus,
+  SlidersHorizontal,
 } from '../design-system/icons.ts';
 import PlantCard from './PlantCard.tsx';
 import { useAuth } from '../context/useAuth.ts';
@@ -41,7 +50,6 @@ export default function PlantCatalog({
   const [searchParams, setSearchParams] = useSearchParams();
 
   const wide = useMediaQuery('(min-width: 900px)');
-  const small = useMediaQuery('(max-width: 599px)');
   const narrowSearch = useMediaQuery('(max-width: 515px)');
   const [listView, setListView] = useState(false);
   const [filtersOpen, setFiltersOpen] = useState(false);
@@ -202,37 +210,31 @@ export default function PlantCatalog({
           handleSearch();
         }}
       >
-        <div className="search-field">
-          <Search fontSize="small" />
-          <SearchInput
-            type="search"
-            aria-label="Search names, Cyrillic, translations or aliases"
-            placeholder={narrowSearch ? 'Name' : 'Name, Cyrillic, translation or alias'}
-            value={searchInput}
-            onChange={(event) => setSearchInput(event.target.value)}
-          />
-          <Button variant="contained" type="submit" className="search-submit">
-            Search
-          </Button>
-        </div>
+        <SearchField
+          submitLabel="Search"
+          label="Search names, Cyrillic, translations or aliases"
+          placeholder={narrowSearch ? 'Name' : 'Name, Cyrillic, translation or alias'}
+          value={searchInput}
+          onChange={(event) => setSearchInput(event.target.value)}
+        />
         {fullCatalog && !wide && (
           <Button
-            variant="outlined"
+            variant="outline"
             type="button"
             className="filter-toggle"
             aria-expanded={filtersOpen}
             aria-controls="catalog-filters"
             onClick={() => setFiltersOpen(!filtersOpen)}
           >
-            <TuneRounded fontSize="small" /> Filters{filterCount > 0 && ` (${filterCount})`}
+            <SlidersHorizontal size={18} /> Filters{filterCount > 0 && ` (${filterCount})`}
           </Button>
         )}
         {isAdmin && (
           <Button
             className="add-plant"
             type="button"
-            startIcon={<Add />}
             onClick={() => navigate('/plant/new', { state: { from: '/' } })}
+            icon={<Plus />}
           >
             Add plant
           </Button>
@@ -242,12 +244,12 @@ export default function PlantCatalog({
       {fullCatalog && (
         <aside id="catalog-filters" aria-label="Filter plants" hidden={!wide && !filtersOpen}>
           <div className="filter-heading">
-            <TuneRounded fontSize="small" />
+            <SlidersHorizontal size={18} />
             <h2>Filters</h2>
             <Button
               type="button"
               onClick={handleClearAllFilters}
-              sx={{ visibility: filterCount ? 'visible' : 'hidden' }}
+              style={{ visibility: filterCount ? 'visible' : 'hidden' }}
             >
               Clear all
             </Button>
@@ -257,8 +259,8 @@ export default function PlantCatalog({
             <div className="color-options">
               {colorTags.map((tag) => (
                 <label key={tag.id}>
-                  <FilterCheckbox
-                    type="checkbox"
+                  <Checkbox
+                    compact
                     checked={selectedTags.includes(tag.name)}
                     onChange={() => handleToggleTag(tag.name)}
                   />
@@ -269,7 +271,7 @@ export default function PlantCatalog({
             </div>
           </fieldset>
           <label className="photo-option">
-            <FilterCheckbox type="checkbox" checked={hasPhotosOnly} onChange={handleToggleHasPhotos} />
+            <Checkbox compact checked={hasPhotosOnly} onChange={handleToggleHasPhotos} />
             With photos only
           </label>
         </aside>
@@ -327,12 +329,12 @@ export default function PlantCatalog({
                   aria-pressed={!listView}
                   onClick={() => setListView(false)}
                 >
-                  <GridViewRounded fontSize="small" />
+                  <LayoutGrid size={18} />
                 </IconButton>
               </Tooltip>
               <Tooltip title="List view">
                 <IconButton aria-label="List view" aria-pressed={listView} onClick={() => setListView(true)}>
-                  <ViewListRounded fontSize="small" />
+                  <List size={18} />
                 </IconButton>
               </Tooltip>
               {fullCatalog && (
@@ -342,7 +344,7 @@ export default function PlantCatalog({
                     aria-pressed={showDescriptions}
                     onClick={() => setShowDescriptions(!showDescriptions)}
                   >
-                    <NotesRounded fontSize="small" />
+                    <AlignLeft size={18} />
                   </IconButton>
                 </Tooltip>
               )}
@@ -355,7 +357,7 @@ export default function PlantCatalog({
                   disabled={currentPage <= 1}
                   onClick={() => handlePageChange(currentPage - 1)}
                 >
-                  <ChevronLeft fontSize="small" />
+                  <ChevronLeft size={18} />
                 </IconButton>
                 {currentPage} / {pagination.totalPages}
                 <IconButton
@@ -364,7 +366,7 @@ export default function PlantCatalog({
                   disabled={currentPage >= pagination.totalPages}
                   onClick={() => handlePageChange(currentPage + 1)}
                 >
-                  <ChevronRight fontSize="small" />
+                  <ChevronRight size={18} />
                 </IconButton>
               </div>
             )}
@@ -403,15 +405,7 @@ export default function PlantCatalog({
           </div>
         )}
         {pagination.totalPages > 1 && (
-          <Pagination
-            count={pagination.totalPages}
-            page={currentPage}
-            onChange={(_, page) => handlePageChange(page)}
-            size={small ? 'small' : 'medium'}
-            siblingCount={small ? 0 : 1}
-            showFirstButton={!small}
-            showLastButton={!small}
-          />
+          <Pagination count={pagination.totalPages} page={currentPage} onChange={handlePageChange} />
         )}
       </section>
     </main>

@@ -1,5 +1,5 @@
 import { isAzureSite } from '../lib/session-fetch.ts';
-import { Box, Button, CircularProgress } from '../design-system/index.ts';
+import { Button, CircularProgress } from '../design-system/index.ts';
 import { SessionUnavailable } from '../components/SessionStatus.tsx';
 /**
  * AuthContext - React Context for Authentication State
@@ -36,7 +36,7 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
       <main role="alert" style={{ maxWidth: '30rem', margin: '10vh auto', padding: '1.5rem' }}>
         <h1>Reconnect to Violetteer</h1>
         <p>Microsoft couldn’t confirm your access. Sign in again with your invited account.</p>
-        <Button variant="contained" href="/.auth/login/aad?post_login_redirect_uri=%2F">
+        <Button variant="primary" href="/.auth/login/aad?post_login_redirect_uri=%2F">
           Sign in with Microsoft
         </Button>
         <Button onClick={value.refreshSession}>Retry</Button>
@@ -44,9 +44,9 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
     );
   if (isPending)
     return (
-      <Box role="status" sx={{ minHeight: '80dvh', display: 'grid', placeItems: 'center' }}>
+      <div role="status" style={{ minHeight: '80dvh', display: 'grid', placeItems: 'center' }}>
         <CircularProgress aria-label="Checking session" />
-      </Box>
+      </div>
     );
 
   // Isolate all cached pages, autocomplete, detail dialogs, lists and late

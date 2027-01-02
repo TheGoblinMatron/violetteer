@@ -2,9 +2,9 @@ import { useAuth } from '../context/useAuth.ts';
 import PlantPhoto from './PlantPhoto.tsx';
 import type { PlantDisplay } from '../../shared/api.ts';
 import { namesFor, nameLabel, searchKey, matchName } from '../../shared/cultivarNames.ts';
-import { Link } from 'react-router-dom';
+import { Link } from 'react-router';
 import { IconButton } from '../design-system/index.ts';
-import { CheckCircle, AddCircleOutlined, Favorite, FavoriteBorder, Close } from '../design-system/icons.ts';
+import { CircleCheck, CirclePlus, Heart, X } from '../design-system/icons.ts';
 
 export default function PlantCard({
   plant,
@@ -68,7 +68,7 @@ export default function PlantCard({
       )}
       {!readOnly && onRemove && (
         <IconButton className="plant-remove" size="small" onClick={onRemove} title="Remove">
-          <Close fontSize="small" />
+          <X size={18} />
         </IconButton>
       )}
       {readOnly && (isOwned || isWishlisted) && (
@@ -86,7 +86,7 @@ export default function PlantCard({
               aria-pressed={!!isOwned}
               title={isOwned ? 'Remove from collection' : 'Add to collection'}
             >
-              {isOwned ? <CheckCircle fontSize="small" /> : <AddCircleOutlined fontSize="small" />}
+              {isOwned ? <CircleCheck size={18} /> : <CirclePlus size={18} />}
             </IconButton>
           )}
           {onToggleWishlist && (
@@ -97,7 +97,7 @@ export default function PlantCard({
               aria-pressed={!!isWishlisted}
               title={isWishlisted ? 'Remove from wishlist' : 'Add to wishlist'}
             >
-              {isWishlisted ? <Favorite fontSize="small" /> : <FavoriteBorder fontSize="small" />}
+              {isWishlisted ? <Heart fill="currentColor" size={18} /> : <Heart size={18} />}
             </IconButton>
           )}
         </div>

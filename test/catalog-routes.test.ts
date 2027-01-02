@@ -834,6 +834,17 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
         data: { name: 'Unpublished fixture', contributionStatus: 'pending' },
       });
       const pending = await db.userPlant.create({ data: { userId, catalogPlantId: hidden.id } });
+      await db.plantPhoto.createMany({
+        data: [
+          { userId, plantId: catalogPlantId, imageUrl: 'published' },
+          { userId, plantId: catalogPlantId, imageUrl: 'pending', pending: true },
+          { userId, plantId: catalogPlantId, imageUrl: 'archive', source: 'ARCHIVE' },
+          { userId, plantId: hidden.id, imageUrl: 'unpublished' },
+        ],
+      });
+      await db.review.createMany({
+        data: [catalogPlantId, hidden.id].map((plantId) => ({ plantId, userId, content: 'Fixture' })),
+      });
       for (const name of ['First', 'Second']) {
         const list = await db.list.create({ data: { userId, name, isPublic: true } });
         await db.listPlant.createMany({
@@ -845,6 +856,10 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
         assert.equal(profile.website, null);
         assert.equal(profile.socialFacebook, null);
         assert.equal(profile.selfReportedAvsaMember, true);
+        assert.equal(profile.stats.publicLists, 2);
+        assert.equal(profile.stats.photosContributed, 1);
+        assert.equal(profile.stats.reviewsWritten, 1);
+        assert.doesNotMatch(JSON.stringify(profile), /Private|Unpublished fixture/);
         assert.ok(!('isAvsaMember' in profile));
         assert.equal(profile.stats.totalPlants, 1);
         assert.deepEqual(
@@ -886,6 +901,19 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
     assert.equal(response.headers.get('referrer-policy'), 'no-referrer');
     assert.equal(response.headers.get('x-powered-by'), null);
     assert.match(response.headers.get('content-security-policy') ?? '', /frame-ancestors 'none'/);
+  });
+
+  await t.test('username checks and saves agree on format and length', async () => {
+    for (const username of ['me', 'bad-name', 'x'.repeat(31)]) {
+      const check = await request<{ available: boolean; reason: string }>(
+        null,
+        '/users/check-username/' + username,
+      );
+      assert.equal(check.available, false);
+      const save = await request<{ error: string }>('free', '/users/me', 400, 'PUT', { username });
+      assert.equal(save.error, check.reason);
+    }
+    assert.deepEqual(await request(null, '/users/check-username/abc'), { available: true });
   });
 
   await t.test('session rate limits do not block password or passkey sign-in', async () => {
