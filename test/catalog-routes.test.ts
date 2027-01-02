@@ -1,3 +1,4 @@
+import { rateLimits } from '../shared/limits.ts';
 import type { Datasets } from '../shared/offline.ts';
 import type { Photo, PlantDetail, PlantList, UserPlant, ReviewItem, Pagination } from '../shared/api.ts';
 import type { CultivarNames } from '../shared/cultivarNames.ts';
@@ -787,4 +788,25 @@ test('catalog HTTP boundary', { skip: process.env.CATALOG_ROUTE_TESTS !== '1' },
       );
     },
   );
+
+  await t.test('session rate limits do not block password or passkey sign-in', async () => {
+    let response: Response | undefined;
+    for (let i = 0; i <= rateLimits.sessionChecks.limit; i++) {
+      response = await fetch(base + '/auth/get-session');
+      await response.text();
+      if (response.status === 429) break;
+      assert.equal(response.status, 200);
+    }
+    assert.equal(response?.status, 429);
+    assert.ok(Number(response.headers.get('Retry-After')) > 0);
+    await request(
+      null,
+      '/auth/sign-in/email',
+      200,
+      'POST',
+      { email: 'free@example.invalid', password },
+      { origin },
+    );
+    await request(null, '/auth/passkey/generate-authenticate-options', 200, 'GET', undefined, { origin });
+  });
 });

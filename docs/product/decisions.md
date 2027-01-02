@@ -46,6 +46,8 @@ Last reviewed: 2027-01-02
 | PD-040 | Decided | Limit community photo bytes, counts and upload rates (ACC-013), and review submissions before publication (CAT-015). | Open registration creates storage and moderation risks. Separate limits protect processing capacity and preserve collector history through changes in paid access. |
 | PD-041 | Decided | Add account and mail controls (ACC-014), personal record ceilings (COL-014) and review limits (CAT-016). | Photo limits alone leave database growth, account abuse and outbound email costs unbounded. Reversible controls preserve collector history and let admins respond without deleting accounts. |
 | PD-042 | Decided | Keep sign-in and collection drafts available during a single inline retry countdown (ACC-014, COL-011). | Conflicting errors led users to change valid names. A visible wait and manual retry preserve intent without repeating writes or sending passwords automatically. |
+| PD-043 | Decided | Offer optional passkeys alongside email and password for all accounts (ACC-015). | Growers can sign in with a device they already use without a messaging provider or a separate code app. Password access keeps accounts usable after device loss. |
+| PD-044 | Decided | Separate session checks from sign-in limits and recover transient failures in place (ACC-016). | Background tabs sharing a request budget could lock growers out and discard drafts. Pausing changes preserves work while the server is unreachable. |
 
 ## Open decisions
 

@@ -1,3 +1,5 @@
+import { SessionWarning } from './SessionStatus.tsx';
+import { NotificationContext, useNotificationBar } from '../design-system/useNotification.tsx';
 import { SyncIndicator } from './OfflineAccess.tsx';
 import type { PlantList } from '../../shared/api.ts';
 /**
@@ -37,9 +39,15 @@ import './Catalog.css';
 export default function Layout({ children, lists = [] }: { children: React.ReactNode; lists?: PlantList[] }) {
   const navigate = useNavigate();
   const location = useLocation();
+  const { notify, bar } = useNotificationBar(location.key);
 
   // Auth state
-  const { user, isAuthenticated, isAdmin, loading, signOut } = useAuth();
+  const { user, isAuthenticated, isAdmin, loading, signOut, limitNotice, clearLimitNotice } = useAuth();
+  useEffect(() => {
+    if (!limitNotice) return;
+    notify(limitNotice, 'error');
+    clearLimitNotice();
+  }, [limitNotice, clearLimitNotice, notify]);
   const { profile } = useProfile();
   const authPage = isAuthPage(location.pathname);
   const [userMenuAnchor, setUserMenuAnchor] = useState<HTMLElement | null>(null);
@@ -83,7 +91,7 @@ export default function Layout({ children, lists = [] }: { children: React.React
   };
 
   return (
-    <>
+    <NotificationContext.Provider value={notify}>
       <header className="site-header">
         <nav className="site-nav page-width" aria-label="Main">
           <Link className="site-brand" to="/">
@@ -209,6 +217,8 @@ export default function Layout({ children, lists = [] }: { children: React.React
             )}
           </Box>
         </nav>
+        <SessionWarning />
+        {bar}
       </header>
 
       {/* Page Content - flex: 1 ensures it fills remaining space */}
@@ -218,6 +228,6 @@ export default function Layout({ children, lists = [] }: { children: React.React
       >
         {children}
       </Box>
-    </>
+    </NotificationContext.Provider>
   );
 }

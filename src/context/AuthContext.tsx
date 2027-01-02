@@ -1,6 +1,6 @@
-import { useState } from 'react';
 import { isAzureSite } from '../lib/session-fetch.ts';
-import { Button, Snackbar } from '../design-system/index.ts';
+import { Box, Button, CircularProgress } from '../design-system/index.ts';
+import { SessionUnavailable } from '../components/SessionStatus.tsx';
 /**
  * AuthContext - React Context for Authentication State
  *
@@ -29,14 +29,8 @@ import { AuthContext, useAuthValue } from './useAuth.ts';
  *   </AuthProvider>
  */
 export function AuthProvider({ children }: React.PropsWithChildren) {
-  const { limitNotice, clearLimitNotice, checking, isPending, error, revalidate, scope, value } =
-    useAuthValue();
-  // Better Auth marks a guest session pending again on tab focus. Keep the
-  // public form mounted during that refresh, never a signed-in account tree.
-  const [guestReady, setGuestReady] = useState(false);
-  const guest = !value.isAuthenticated && !error;
-  if (!isPending && guestReady !== guest) setGuestReady(guest);
-  if (checking || (isPending && !(guestReady && guest))) return <div role="status">Checking session…</div>;
+  const { isPending, blocked, forbidden, scope, value } = useAuthValue();
+  const error = value.error;
   if (error && isAzureSite(location) && [401, 403].includes(error.status))
     return (
       <main role="alert" style={{ maxWidth: '30rem', margin: '10vh auto', padding: '1.5rem' }}>
@@ -45,27 +39,21 @@ export function AuthProvider({ children }: React.PropsWithChildren) {
         <Button variant="contained" href="/.auth/login/aad?post_login_redirect_uri=%2F">
           Sign in with Microsoft
         </Button>
-        <Button onClick={revalidate}>Retry</Button>
+        <Button onClick={value.refreshSession}>Retry</Button>
       </main>
     );
-  if (error)
+  if (isPending)
     return (
-      <div role="alert">
-        Could not check your session. <Button onClick={revalidate}>Retry</Button>
-      </div>
+      <Box role="status" sx={{ minHeight: '80dvh', display: 'grid', placeItems: 'center' }}>
+        <CircularProgress aria-label="Checking session" />
+      </Box>
     );
 
   // Isolate all cached pages, autocomplete, detail dialogs, lists and late
   // responses by session and grant. A remount discards the previous state.
   return (
     <AuthContext.Provider key={scope} value={value}>
-      {children}
-      <Snackbar
-        open={!!limitNotice}
-        message={limitNotice}
-        autoHideDuration={7000}
-        onClose={clearLimitNotice}
-      />
+      {blocked ? <SessionUnavailable forbidden={!!forbidden} /> : children}
     </AuthContext.Provider>
   );
 }

@@ -20,6 +20,7 @@
 
 import { reserveMail } from './mailBudget.ts';
 import { textLimits } from '../../shared/limits.ts';
+import { getAuthenticatorName, passkey } from '@better-auth/passkey';
 import { issueStagingGrant } from './staging-grant.ts';
 import { customSession } from 'better-auth/plugins';
 import { canResetPreviewAccounts, catalogAccess } from './auth-helpers.ts';
@@ -73,6 +74,17 @@ export const auth = betterAuth({
   }),
 
   plugins: [
+    passkey({
+      rpName: 'Violetteer',
+      registration: {
+        afterVerification: ({ verification }) => ({
+          name: getAuthenticatorName(verification.registrationInfo?.aaguid),
+        }),
+      },
+      rpID: new URL(FRONTEND_URL).hostname,
+      origin: new URL(FRONTEND_URL).origin,
+      authenticatorSelection: { residentKey: 'required', userVerification: 'required' },
+    }),
     customSession(
       async ({ user, session }) => ({
         user,

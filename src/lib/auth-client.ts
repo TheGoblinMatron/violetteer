@@ -17,6 +17,7 @@
  * 4. useSession checks that cookie to know if you're logged in
  */
 
+import { passkeyClient } from '@better-auth/passkey/client';
 import { sessionFetch } from './session-fetch.ts';
 import type { auth } from '../../server/lib/auth.ts';
 import { customSessionClient } from 'better-auth/client/plugins';
@@ -24,10 +25,11 @@ import { createAuthClient } from 'better-auth/react';
 
 // Create the auth client pointing to your Express server
 export const authClient = createAuthClient({
-  plugins: [customSessionClient<typeof auth>()],
+  plugins: [passkeyClient(), customSessionClient<typeof auth>()],
   baseURL: window.location.origin,
   fetchOptions: { customFetchImpl: sessionFetch },
-  sessionOptions: { refetchInterval: 60 },
+  // useSessionMonitor schedules visible-tab polling and recovery.
+  sessionOptions: { refetchOnWindowFocus: false },
 });
 
 // Destructure the methods we'll use throughout the app.

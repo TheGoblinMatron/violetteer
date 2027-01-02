@@ -33,6 +33,17 @@ export default defineConfig([
   {
     files: ['src/**/*.{ts,tsx,mts}'],
     languageOptions: { globals: globals.browser },
+    rules: {
+      'no-restricted-globals': [
+        'error',
+        {
+          globals: [
+            { name: 'confirm', message: 'Use the shared React ConfirmDialog from src/design-system.' },
+          ],
+          checkGlobalObject: true,
+        },
+      ],
+    },
   },
   {
     files: ['src/**/*.{ts,tsx,mts}'],

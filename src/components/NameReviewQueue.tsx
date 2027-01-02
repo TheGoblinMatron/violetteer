@@ -1,3 +1,4 @@
+import { useNotification } from '../design-system/useNotification.tsx';
 import { ChoiceButton, FieldInput, FieldSelect } from '../design-system/controls.ts';
 import { Button } from '../design-system/index.ts';
 import type { ReviewItem, ReviewResult } from '../../shared/api.ts';
@@ -165,7 +166,7 @@ export default function NameReviewQueue({
   const [query, setQuery] = useState('');
   const [selected, setSelected] = useState('');
   const [saving, setSaving] = useState(false);
-  const [notice, setNotice] = useState('');
+  const notify = useNotification();
   const currentRow = useRef<HTMLButtonElement>(null);
   const pendingCount = items.filter((row) => !row.approved).length;
   const group = items.filter((row) => Boolean(row.approved) === reviewed);
@@ -194,7 +195,7 @@ export default function NameReviewQueue({
 
   async function save(item: ReviewItem, value: string) {
     setSaving(true);
-    setNotice('');
+    notify(null);
     try {
       const result = await approve(item, value);
       const replacements = new Map(result.items.map((row) => [keyOf(row), row]));
@@ -203,7 +204,7 @@ export default function NameReviewQueue({
         const next = filtered[filtered.indexOf(item) + 1];
         setSelected(next ? keyOf(next) : '');
       }
-      setNotice(`Approved “${value}” for ${item.listing}.`);
+      notify(`Approved “${value}” for ${item.listing}.`);
       onReviewed(item.plantId, result.names);
     } finally {
       setSaving(false);
@@ -254,14 +255,6 @@ export default function NameReviewQueue({
           disabled={saving}
         />
       </div>
-      {notice && (
-        <p className="review-notice" role="status">
-          {notice}{' '}
-          <Button disabled={saving} onClick={() => setNotice('')}>
-            Dismiss
-          </Button>
-        </p>
-      )}
       {active ? (
         <div className="review-body">
           <div className="review-list" aria-label="Proposals">
