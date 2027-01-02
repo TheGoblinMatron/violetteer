@@ -21,11 +21,20 @@ import {
 import PlantPhoto from './PlantPhoto.tsx';
 
 const limit = 12;
-const choiceKey = (choice: PlantChoice) => choice.catalogId ?? choice.name.toLowerCase();
+const choiceKey = (choice: PlantChoice) => choice.catalogId ?? `custom:${choice.name.toLowerCase()}`;
 const catalogChoice = (plant: CatalogPlant): PlantChoice => ({
   catalogId: plant.id,
   name: namesFor(plant).listing + (plant.regNum ? ` (#${plant.regNum})` : ''),
 });
+
+function suggestionHeading(query: string, total: number, fullCatalog: boolean) {
+  if (!query) {
+    if (!total) return 'No suggestions available. Search to add a custom plant.';
+    return fullCatalog ? 'Popular plants' : 'Browse plants';
+  }
+  if (!total) return 'No matches found';
+  return total === 1 ? '1 match' : `${total} matches`;
+}
 
 export default function AddPlantToListDialog({
   open,
@@ -48,7 +57,7 @@ export default function AddPlantToListDialog({
   const query = searchQuery.trim();
   const [selected, setSelected] = useState<PlantChoice[]>([]);
   const [saving, setSaving] = useState(false);
-  const [saveError, setSaveError] = useState(false);
+  const [failedChoices, setFailedChoices] = useState<PlantChoice[]>([]);
   const [retry, setRetry] = useState(0);
   const { fullCatalog, catalogFetch, readOnly } = useAuth();
   const [remote, setRemote] = useState<{
@@ -112,11 +121,11 @@ export default function AddPlantToListDialog({
   const custom = { name: query };
   const hasChoice = (choice: PlantChoice) => selected.some((item) => choiceKey(item) === choiceKey(choice));
   function toggle(choice: PlantChoice) {
-    setSaveError(false);
+    const previous = failedChoices.find((item) => choiceKey(item) === choiceKey(choice));
     setSelected(
       hasChoice(choice)
         ? selected.filter((item) => choiceKey(item) !== choiceKey(choice))
-        : [...selected, choice],
+        : [...selected, previous ?? choice],
     );
   }
 
@@ -124,19 +133,18 @@ export default function AddPlantToListDialog({
     setSelected([]);
     setSearchQuery('');
     setRemote(null);
-    setSaveError(false);
+    setFailedChoices([]);
     onClose();
   }
 
   async function save() {
     if (!selected.length || saving || readOnly) return;
     setSaving(true);
-    setSaveError(false);
     try {
       const remaining = await onAddPlants(list.id, selected);
       if (!remaining.length) return closeDialog();
       setSelected(remaining);
-      setSaveError(true);
+      setFailedChoices(remaining);
     } finally {
       setSaving(false);
     }
@@ -248,9 +256,9 @@ export default function AddPlantToListDialog({
             ))}
           </Box>
         )}
-        {saveError && (
+        {!saving && failedChoices.some(hasChoice) && (
           <Alert severity="error" sx={{ mt: 1 }}>
-            Couldn’t add the selected plants. Press OK to retry.
+            Some plants couldn’t be added. Press OK to retry.
           </Alert>
         )}
         <Box key={query} sx={{ mt: 1.5, overflowY: 'auto' }}>
@@ -278,15 +286,7 @@ export default function AddPlantToListDialog({
           ) : (
             <>
               <Typography component="p" variant="caption" color="text.secondary" sx={{ mb: 0.5 }}>
-                {query
-                  ? total
-                    ? `${total} ${total === 1 ? 'match' : 'matches'}`
-                    : 'No matches found'
-                  : matches.length
-                    ? fullCatalog
-                      ? 'Popular plants'
-                      : 'Browse plants'
-                    : 'No more suggestions. Search to add a custom plant.'}
+                {suggestionHeading(query, total, fullCatalog)}
               </Typography>
               {matches
                 .slice(0, limit)

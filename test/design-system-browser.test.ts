@@ -636,7 +636,7 @@ test(
         assert.equal(await tab.count(), 1);
         assert.equal(await tab.getAttribute('aria-selected'), 'true');
         assert.equal(attempts, 2);
-        app.post('/api/lists/4/user-plants/2', (_req, res) => res.sendStatus(200));
+        app.post('/api/lists/4/user-plants/2', (_req, res) => res.json({ id: 20, userPlantId: 2 }));
         await page.goto(origin + '/plant/1');
         const fromPlant = page.getByRole('button', { name: 'Create New List', exact: true });
         await fromPlant.click();

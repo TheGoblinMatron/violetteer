@@ -1,11 +1,11 @@
-import type { PlantList, ListFields } from '../../shared/api.ts';
+import type { PlantList, ListFields, UserPlant } from '../../shared/api.ts';
 /**
  * useLists - Custom hook for managing user lists
  *
  * After the UserPlant refactor, lists contain UserPlant records rather than
  * Plant records directly. Key changes from the old version:
  *
- * - linkUserPlant(listId, userPlantId) — refresh lists once after a batch
+ * - linkUserPlant(listId, userPlant) — apply a confirmed membership
  * - removeUserPlantFromList(listId, userPlantId) — replaces removeFromList
  * - updateNotes is removed — notes now live on UserPlant (use useUserPlants.updateUserPlant)
  * - getListsForPlant(catalogPlantId) still works but now looks through userPlant.catalogPlantId
@@ -30,6 +30,7 @@ export function useLists() {
     async function read(): Promise<PlantList[] | undefined> {
       const startedAt = revision.current;
       const response = await catalogFetch(`${API_URL}/lists`);
+      if (response.status >= 500) throw new Error('Could not refresh lists');
       const data: PlantList[] = response.ok ? await response.json() : [];
       if (request !== latestRead.current) return;
       // Retry an overlapping read so other membership changes are not lost.
@@ -99,18 +100,24 @@ export function useLists() {
     }
   };
 
-  /**
-   * Add a UserPlant to a list.
-   * @param {number} listId
-   * @param {number} userPlantId — the UserPlant.id (not a catalog Plant.id)
-   */
-  const linkUserPlant = async (listId: number, userPlantId: number) => {
+  // Use the membership returned by the POST. Its nested userPlant lacks
+  // catalog details, so retain the account-scoped plant we already loaded.
+  const linkUserPlant = async (listId: number, userPlant: UserPlant) => {
     try {
-      const response = await catalogFetch(`${API_URL}/lists/${listId}/user-plants/${userPlantId}`, {
+      const response = await catalogFetch(`${API_URL}/lists/${listId}/user-plants/${userPlant.id}`, {
         method: 'POST',
       });
       if (!response.ok) return false;
+      const { id }: { id: number } = await response.json();
+      const entry = { id, userPlantId: userPlant.id, userPlant };
       revision.current++;
+      setLists((current) =>
+        current.map((list) =>
+          list.id !== listId || list.listPlants.some((item) => item.id === id)
+            ? list
+            : { ...list, listPlants: [...list.listPlants, entry] },
+        ),
+      );
       return true;
     } catch (error) {
       console.error('Error adding UserPlant to list:', error);

@@ -24,7 +24,10 @@ test('collection picker and proposal filter', { skip: !engine }, async (t) => {
   let session: object = admin;
   app.get('/api/auth/get-session', (_req, res) => res.json(session));
   const entries: object[] = [];
-  app.get('/api/lists', (_req, res) => res.json([{ id: 2, name: 'Favorites', listPlants: entries }]));
+  let failRefresh = false;
+  app.get('/api/lists', (_req, res) =>
+    failRefresh ? res.sendStatus(503) : res.json([{ id: 2, name: 'Favorites', listPlants: entries }]),
+  );
   app.get('/api/user-plants', (_req, res) => res.json([]));
   const plant = { id: 1, name: 'Violet' };
   const suggestions = [
@@ -37,8 +40,11 @@ test('collection picker and proposal filter', { skip: !engine }, async (t) => {
     },
     { ...plant, id: 8, name: 'Rose', primaryPhoto: { thumbnailUrl: '/missing.jpg' } },
   ];
-  app.get('/api/plants/all', (_req, res) => res.json(suggestions));
+  const twins = [10, 11].map((id) => ({ id, name: 'Twilight', regNum: String(id) }));
+  app.get('/api/plants/all', (_req, res) => res.json([...suggestions, ...twins]));
+  let failDefaults = false;
   app.get('/api/plants', (req, res) => {
+    if (failDefaults && !req.query.search) return res.sendStatus(503);
     const plants = !req.query.search ? suggestions : [plant];
     res.json({ plants, total: plants.length, totalPages: 1, page: 1, limit: 20 });
   });
@@ -109,6 +115,7 @@ test('collection picker and proposal filter', { skip: !engine }, async (t) => {
       await page.getByRole('button', { name: 'Add Plants' }).click();
       const picker = page.getByRole('dialog', { name: 'Add Plants to List' });
       await picker.getByText('Browse plants').waitFor();
+      assert.equal(await picker.locator('img').count(), 0);
       await picker.getByRole('checkbox', { name: 'Blue Moon' }).check();
       const field = picker.getByRole('textbox');
       await field.fill('Alias');
@@ -127,12 +134,41 @@ test('collection picker and proposal filter', { skip: !engine }, async (t) => {
     }
   });
 
+  await t.test(
+    'failed suggestions retry, ambiguous names require a choice and Escape discards it',
+    async () => {
+      await page.goto(origin + '/list/2');
+      const picker = page.getByRole('dialog', { name: 'Add Plants to List' });
+      const field = picker.getByRole('textbox');
+      failDefaults = true;
+      await page.getByRole('button', { name: 'Add Plants' }).press('Enter');
+      await picker.getByRole('alert').waitFor();
+      assert.ok(await field.evaluate((input: HTMLInputElement) => input === document.activeElement));
+      failDefaults = false;
+      await picker.getByRole('button', { name: 'Retry' }).click();
+      await picker.getByText('Popular plants').waitFor();
+      await field.fill('Twilight');
+      await picker.getByText('2 matches').waitFor();
+      await field.press('Enter');
+      await picker.getByText('0 selected').waitFor();
+      await picker.getByRole('checkbox', { name: 'Twilight (#11)' }).check();
+      await field.clear();
+      await picker.getByText('Popular plants').waitFor();
+      await picker.getByRole('button', { name: 'Twilight (#11)' }).press('Delete');
+      await picker.getByText('0 selected').waitFor();
+      await picker.getByRole('checkbox', { name: 'Rose' }).check();
+      await page.keyboard.press('Escape');
+      await picker.waitFor({ state: 'hidden' });
+    },
+  );
+
   await t.test('plant selections survive searches and only failed additions are retried', async () => {
     const links: number[] = [];
     const created: unknown[] = [];
     app.post('/api/user-plants', (req, res) => {
       created.push(req.body);
-      res.json({ id: req.body.catalogPlantId ?? 9, ...req.body });
+      const catalogPlant = suggestions.find((item) => item.id === req.body.catalogPlantId) ?? null;
+      res.json({ id: req.body.catalogPlantId ?? 9, catalogPlant, ...req.body });
     });
     app.post('/api/lists/2/user-plants/:id', (req, res) => {
       const id = Number(req.params.id);
@@ -149,7 +185,7 @@ test('collection picker and proposal filter', { skip: !engine }, async (t) => {
           customName: catalogPlant ? null : 'My NOID',
         },
       });
-      res.sendStatus(200);
+      res.json({ id, userPlantId: id });
     });
     await page.goto(origin + '/list/2');
     const open = page.getByRole('button', { name: 'Add Plants' });
@@ -196,13 +232,20 @@ test('collection picker and proposal filter', { skip: !engine }, async (t) => {
     assert.ok(await moon.isChecked());
     assert.deepEqual(created, []);
     assert.deepEqual(links, []);
+    failRefresh = true;
     await ok.click();
     await picker.getByRole('alert').waitFor();
     await picker.getByText('1 selected').waitFor();
     assert.ok(await moon.isDisabled());
     assert.deepEqual(links, [7, 8, 9]);
+    await field.fill('My NOID');
+    const custom = picker.getByRole('checkbox', { name: /custom plant/ });
+    await custom.uncheck();
+    assert.ok(await ok.isDisabled());
+    await custom.check();
     await ok.click();
     await picker.waitFor({ state: 'hidden' });
+    await page.getByRole('heading', { name: 'Favorites (3)' }).waitFor();
     assert.deepEqual(links, [7, 8, 9, 9]);
     assert.deepEqual(created, [{ catalogPlantId: 7 }, { catalogPlantId: 8 }, { customName: 'My NOID' }]);
   });

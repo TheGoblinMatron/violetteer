@@ -1,4 +1,4 @@
-import type { PlantList } from '../../shared/api.ts';
+import type { PlantList, UserPlant } from '../../shared/api.ts';
 import type { useLists } from '../hooks/useLists.ts';
 import type { usePlants } from '../hooks/usePlants.ts';
 import type { useUserPlants } from '../hooks/useUserPlants.ts';
@@ -22,7 +22,7 @@ export interface PlantChoice {
   name: string;
   catalogId?: number;
   // Reuse a created personal plant if only the membership request failed.
-  userPlantId?: number;
+  userPlant?: UserPlant;
 }
 
 export type AddPlants = (listId: number, choices: PlantChoice[]) => Promise<PlantChoice[]>;

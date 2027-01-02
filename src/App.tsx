@@ -152,25 +152,21 @@ function SignedInApp() {
   const handleAddPlants: AddPlants = async (listId, choices) => {
     const failed: PlantChoice[] = [];
     for (const choice of choices) {
-      const userPlantId =
-        choice.userPlantId ??
+      const userPlant =
+        choice.userPlant ??
         (choice.catalogId !== undefined
           ? await findOrCreateUserPlant(choice.catalogId)
-          : await createCustomUserPlant({ customName: choice.name })
-        )?.id;
-      if (!userPlantId || !(await linkUserPlant(listId, userPlantId))) {
-        failed.push({ ...choice, userPlantId });
+          : await createCustomUserPlant({ customName: choice.name }));
+      if (!userPlant || !(await linkUserPlant(listId, userPlant))) {
+        failed.push({ ...choice, userPlant: userPlant ?? undefined });
       }
     }
-    if (failed.length < choices.length) await refetchLists();
     return failed;
   };
 
   const handleAddCatalogPlantToList = async (listId: number, catalogId: number) => {
     const plant = await findOrCreateUserPlant(catalogId);
-    if (!plant || !(await linkUserPlant(listId, plant.id))) return false;
-    await refetchLists();
-    return true;
+    return plant ? linkUserPlant(listId, plant) : false;
   };
 
   /**
