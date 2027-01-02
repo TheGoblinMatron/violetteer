@@ -15,15 +15,7 @@ import CultivarNames from './CultivarNames.tsx';
  * Responsive: stacks to single column on mobile
  */
 import { useState, useEffect, useRef } from 'react';
-import {
-  ConfirmDialog,
-  Typography,
-  Button,
-  Box,
-  Paper,
-  IconButton,
-  Chip,
-} from '../design-system/index.ts';
+import { ConfirmDialog, Typography, Button, Box, Paper, IconButton, Chip } from '../design-system/index.ts';
 import { ArrowBack, Edit, Delete, Favorite, Collections } from '../design-system/icons.ts';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import { useAuth } from '../context/useAuth.ts';
