@@ -11,5 +11,5 @@
 </p>
 
 <p align="center">
-  Private preview · <a href="CONTRIBUTING.md">Contributing and local setup</a> · <a href="LICENSE">MIT License</a>
+  Private preview · <a href="CONTRIBUTING.md">Contributing and local setup</a> · <a href="docs/cloud-handoff.md">Cloud operations</a> · <a href="LICENSE">MIT License</a>
 </p>
