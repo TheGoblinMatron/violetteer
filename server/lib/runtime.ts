@@ -63,13 +63,31 @@ export function azureGate(env: NodeJS.ProcessEnv, key?: CryptoKey) {
   const testers = new Set(env.AZURE_TESTER_IDS!.toLowerCase().split(','));
   const getKey = key ? async () => key : createRemoteJWKSet(new URL(authority + '/discovery/v2.0/keys'));
   return async (
-    req: { get(name: string): string | undefined; tester?: string },
-    res: { sendStatus(status: number): unknown },
+    req: { method: string; path: string; get(name: string): string | undefined; tester?: string },
+    res: { sendStatus(status: number): unknown; status(code: number): { send(html: string): unknown } },
     next: () => void,
   ) => {
+    function deny() {
+      // The React recovery screen cannot load when Azure denies the document itself.
+      // Keep the denial and never forward query strings, tokens or external return URLs.
+      if (
+        req.method !== 'GET' ||
+        req.get('Sec-Fetch-Dest') !== 'document' ||
+        /^\/api(?:\/|$)/i.test(req.path)
+      )
+        return res.sendStatus(403);
+      const target = /^\/(?:collections|settings|list\/\d+|plant\/\d+)?$/.test(req.path) ? req.path : '/';
+      return res.status(403).send(`<!doctype html><html lang="en"><meta charset="utf-8">
+        <meta name="viewport" content="width=device-width,initial-scale=1">
+        <title>Reconnect to Violetteer</title>
+        <style>html{color-scheme:light dark;font:1rem/1.5 system-ui}main{max-width:30rem;margin:10vh auto;padding:1.5rem}</style>
+        <main><h1>Reconnect to Violetteer</h1>
+        <p>Microsoft couldn’t confirm your access. Sign in again with your invited account.</p>
+        <a href="/.auth/login/aad?post_login_redirect_uri=${encodeURIComponent(target)}">Sign in with Microsoft</a></main></html>`);
+    }
     try {
       const token = req.get('X-MS-TOKEN-AAD-ID-TOKEN');
-      if (!token) return res.sendStatus(403);
+      if (!token) return deny();
       const { payload } = await jwtVerify(token, getKey, {
         algorithms: ['RS256'],
         issuer,
@@ -82,10 +100,10 @@ export function azureGate(env: NodeJS.ProcessEnv, key?: CryptoKey) {
         typeof payload.oid !== 'string' ||
         !testers.has(payload.oid.toLowerCase())
       )
-        return res.sendStatus(403);
+        return deny();
       req.tester = payload.sub;
     } catch {
-      return res.sendStatus(403);
+      return deny();
     }
     next();
   };

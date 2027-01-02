@@ -51,6 +51,16 @@ test('Azure preview protects the shell, deep links and API independently of app 
   for (const path of ['/', '/plant/1', '/sw.js', '/api/users/me']) {
     assert.equal((await get(base + path, { headers: { 'X-MS-CLIENT-PRINCIPAL-ID': tester } })).status, 403);
   }
+  const navigation = { headers: { 'Sec-Fetch-Dest': 'document' } };
+  const denied = await get(base + '/plant/1?token=synthetic', navigation);
+  assert.equal(denied.status, 403);
+  assert.equal(denied.headers.get('cache-control'), 'private, no-store');
+  const recovery = await denied.text();
+  assert.match(recovery, /href="\/\.auth\/login\/aad\?post_login_redirect_uri=%2Fplant%2F1"/);
+  assert.doesNotMatch(recovery, /synthetic|<script|id="root"/);
+  const deniedApi = await get(base + '/api/auth/get-session', navigation);
+  assert.equal(deniedApi.status, 403);
+  assert.equal(await deniedApi.text(), 'Forbidden');
   const home = await get(base + '/', { headers });
   assert.equal(home.status, 200);
   assert.equal(home.headers.get('strict-transport-security'), 'max-age=31536000');

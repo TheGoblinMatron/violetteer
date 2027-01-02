@@ -57,12 +57,18 @@ test('only signed, current, allowlisted Entra identities for this tenant and app
   };
   async function run(token?: string) {
     const req: Parameters<typeof gate>[0] = {
+      method: 'GET',
+      path: '/',
       get: (name) => (name === 'X-MS-TOKEN-AAD-ID-TOKEN' ? token : 'spoofed'),
     };
     let result: number | string | undefined;
-    await gate(req, { sendStatus: (status) => (result = status) }, () => {
-      result = req.tester;
-    });
+    await gate(
+      req,
+      { sendStatus: (status) => (result = status), status: () => assert.fail('Unexpected document') },
+      () => {
+        result = req.tester;
+      },
+    );
     return result;
   }
   assert.equal(await run(), 403);

@@ -4,7 +4,15 @@ declare const FILES: string[];
 declare const self: ServiceWorkerGlobalScope;
 
 self.addEventListener('install', (event) => {
-  event.waitUntil(caches.open(SHELL).then((cache) => cache.addAll(FILES)));
+  // A sign-in redirect must never replace the last working offline shell.
+  // Activate only a complete release. Leave open documents and drafts alone.
+  event.waitUntil(
+    (async () => {
+      const cache = await caches.open(SHELL);
+      await cache.addAll(FILES.map((path) => new Request(path, { redirect: 'error', cache: 'reload' })));
+      await self.skipWaiting();
+    })(),
+  );
 });
 self.addEventListener('activate', (event) => {
   event.waitUntil(
